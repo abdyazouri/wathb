@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.viewmodels.JobCreateUiState
+import com.yawmiyati.app.viewmodels.JobFormInput
 import com.yawmiyati.app.viewmodels.JobCreateViewModel
 import java.util.Calendar
 import java.util.TimeZone
@@ -63,24 +64,6 @@ fun JobCreateScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var locationAddress by remember { mutableStateOf("") }
-    var locationCity by remember { mutableStateOf("") }
-    var workDate by remember { mutableStateOf("") }
-    var startTime by remember { mutableStateOf("") }
-    var endTime by remember { mutableStateOf("") }
-
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showStartTimePicker by remember { mutableStateOf(false) }
-    var showEndTimePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState()
-    val startTimeState = rememberTimePickerState(is24Hour = false)
-    val endTimeState = rememberTimePickerState(is24Hour = false)
-    var numWorkers by remember { mutableStateOf("1") }
-    var wageAmount by remember { mutableStateOf("") }
-    var wageBasis by remember { mutableStateOf("PER_DAY") }
 
     LaunchedEffect(uiState) {
         when (val s = uiState) {
@@ -109,118 +92,159 @@ fun JobCreateScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
-                .imePadding()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Spacer(Modifier.height(4.dp))
+        JobForm(
+            submitLabel = "نشر الوظيفة",
+            isLoading = uiState is JobCreateUiState.Loading,
+            onSubmit = { viewModel.createJob(it) },
+            modifier = Modifier.padding(padding)
+        )
+    }
+}
 
+/**
+ * The job form a business fills in. Payment is always Jawwal Pay, set by the server — nothing to choose.
+ * Shared by «نشر وظيفة جديدة» (the business) and «إضافة وظيفة نيابة عن المنشأة» (an admin).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JobForm(
+    submitLabel: String,
+    isLoading: Boolean,
+    onSubmit: (JobFormInput) -> Unit,
+    modifier: Modifier = Modifier,
+    footnote: String = "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه."
+) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var locationAddress by remember { mutableStateOf("") }
+    var locationCity by remember { mutableStateOf("") }
+    var workDate by remember { mutableStateOf("") }
+    var startTime by remember { mutableStateOf("") }
+    var endTime by remember { mutableStateOf("") }
+
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showStartTimePicker by remember { mutableStateOf(false) }
+    var showEndTimePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState()
+    val startTimeState = rememberTimePickerState(is24Hour = false)
+    val endTimeState = rememberTimePickerState(is24Hour = false)
+    var numWorkers by remember { mutableStateOf("1") }
+    var wageAmount by remember { mutableStateOf("") }
+    var wageBasis by remember { mutableStateOf("PER_DAY") }
+
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .imePadding()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Spacer(Modifier.height(4.dp))
+
+        OutlinedTextField(
+            value = title, onValueChange = { title = it },
+            label = { Text("عنوان الوظيفة") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = description, onValueChange = { description = it },
+            label = { Text("وصف الوظيفة") }, minLines = 2, maxLines = 4,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = locationCity, onValueChange = { locationCity = it },
+            label = { Text("المدينة") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = locationAddress, onValueChange = { locationAddress = it },
+            label = { Text("العنوان التفصيلي") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = workDate,
+            onValueChange = {},
+            label = { Text("تاريخ العمل") },
+            readOnly = true,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            trailingIcon = {
+                IconButton(onClick = { showDatePicker = true }) {
+                    Icon(Icons.Filled.DateRange, contentDescription = "اختر التاريخ")
+                }
+            }
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                value = title, onValueChange = { title = it },
-                label = { Text("عنوان الوظيفة") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = description, onValueChange = { description = it },
-                label = { Text("وصف الوظيفة") }, minLines = 2, maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = locationCity, onValueChange = { locationCity = it },
-                label = { Text("المدينة") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = locationAddress, onValueChange = { locationAddress = it },
-                label = { Text("العنوان التفصيلي") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = workDate,
+                value = if (startTime.isBlank()) "" else formatArabicTime(startTime),
                 onValueChange = {},
-                label = { Text("تاريخ العمل") },
+                label = { Text("وقت البداية") },
                 readOnly = true,
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 trailingIcon = {
-                    IconButton(onClick = { showDatePicker = true }) {
-                        Icon(Icons.Filled.DateRange, contentDescription = "اختر التاريخ")
+                    IconButton(onClick = { showStartTimePicker = true }) {
+                        Icon(Icons.Filled.Schedule, contentDescription = "اختر الوقت")
                     }
                 }
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = if (startTime.isBlank()) "" else formatArabicTime(startTime),
-                    onValueChange = {},
-                    label = { Text("وقت البداية") },
-                    readOnly = true,
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    trailingIcon = {
-                        IconButton(onClick = { showStartTimePicker = true }) {
-                            Icon(Icons.Filled.Schedule, contentDescription = "اختر الوقت")
-                        }
-                    }
-                )
-                OutlinedTextField(
-                    value = if (endTime.isBlank()) "" else formatArabicTime(endTime),
-                    onValueChange = {},
-                    label = { Text("وقت النهاية") },
-                    readOnly = true,
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    trailingIcon = {
-                        IconButton(onClick = { showEndTimePicker = true }) {
-                            Icon(Icons.Filled.Schedule, contentDescription = "اختر الوقت")
-                        }
-                    }
-                )
-            }
             OutlinedTextField(
-                value = numWorkers, onValueChange = { numWorkers = it.filter { c -> c.isDigit() } },
-                label = { Text("عدد العمال المطلوبين") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = wageAmount, onValueChange = { wageAmount = it.filter { c -> c.isDigit() } },
-                label = { Text("الأجر (بالشيكل الكامل)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Wage basis selector
-            Text("أساس الأجر", style = MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("PER_DAY" to "يومي", "PER_HOUR" to "بالساعة", "PER_TASK" to "بالمهمة").forEach { (code, label) ->
-                    FilterChip(
-                        selected = wageBasis == code,
-                        onClick = { wageBasis = code },
-                        label = { Text(label) }
-                    )
+                value = if (endTime.isBlank()) "" else formatArabicTime(endTime),
+                onValueChange = {},
+                label = { Text("وقت النهاية") },
+                readOnly = true,
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                trailingIcon = {
+                    IconButton(onClick = { showEndTimePicker = true }) {
+                        Icon(Icons.Filled.Schedule, contentDescription = "اختر الوقت")
+                    }
                 }
-            }
-
-            // Payment: always Jawwal Pay, set by the server — nothing to choose.
-            Text(
-                "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        OutlinedTextField(
+            value = numWorkers, onValueChange = { numWorkers = it.filter { c -> c.isDigit() } },
+            label = { Text("عدد العمال المطلوبين") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = wageAmount, onValueChange = { wageAmount = it.filter { c -> c.isDigit() } },
+            label = { Text("الأجر (بالشيكل الكامل)") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth()
+        )
 
-            Spacer(Modifier.height(8.dp))
+        // Wage basis selector
+        Text("أساس الأجر", style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("PER_DAY" to "يومي", "PER_HOUR" to "بالساعة", "PER_TASK" to "بالمهمة").forEach { (code, label) ->
+                FilterChip(
+                    selected = wageBasis == code,
+                    onClick = { wageBasis = code },
+                    label = { Text(label) }
+                )
+            }
+        }
 
-            Button(
-                onClick = {
-                    viewModel.createJob(
+        // Payment: always Jawwal Pay, set by the server — nothing to choose.
+        Text(
+            footnote,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Button(
+            onClick = {
+                onSubmit(
+                    JobFormInput(
                         title = title,
                         description = description,
                         locationAddress = locationAddress,
@@ -232,23 +256,23 @@ fun JobCreateScreen(
                         wageAmountIls = wageAmount.toLongOrNull() ?: 0L,
                         wageBasis = wageBasis
                     )
-                },
-                enabled = uiState !is JobCreateUiState.Loading,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (uiState is JobCreateUiState.Loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.height(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text("نشر الوظيفة", style = MaterialTheme.typography.labelLarge)
-                }
+                )
+            },
+            enabled = !isLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.height(20.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            } else {
+                Text(submitLabel, style = MaterialTheme.typography.labelLarge)
             }
-
-            Spacer(Modifier.height(24.dp))
         }
+
+        Spacer(Modifier.height(24.dp))
     }
 
     if (showDatePicker) {

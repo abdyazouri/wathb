@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.AlertDialog
 import com.yawmiyati.app.ui.components.passwordTransformation
 import com.yawmiyati.app.ui.components.PasswordVisibilityToggle
+import com.yawmiyati.app.ui.components.SupportWhatsappButton
 
 @Composable
 fun LoginScreen(
@@ -62,6 +63,7 @@ fun LoginScreen(
     var phone    by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var showForgotPassword by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     // After a password login: offer fingerprint/face for next time (once per login).
@@ -102,6 +104,8 @@ fun LoginScreen(
             else -> {}
         }
     }
+
+    if (showForgotPassword) ForgotPasswordDialog(onDismiss = { showForgotPassword = false })
 
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
         Column(
@@ -189,7 +193,14 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(Modifier.height(28.dp))
+                TextButton(
+                    onClick = { showForgotPassword = true },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("نسيت كلمة المرور؟", style = MaterialTheme.typography.bodyMedium, color = WathbTeal)
+                }
+
+                Spacer(Modifier.height(12.dp))
 
                 Button(
                     onClick = { viewModel.login(phone, password) },
@@ -220,4 +231,22 @@ fun LoginScreen(
             }
         }
     }
+}
+
+/** No SMS reset yet: the user reaches support on WhatsApp (number from the app config). */
+@Composable
+private fun ForgotPasswordDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("نسيت كلمة المرور؟") },
+        text = {
+            Column {
+                Text("استعادة كلمة المرور عبر رسالة SMS غير مفعّلة بعد. تواصل مع الدعم لنساعدك.")
+                Spacer(Modifier.height(16.dp))
+                SupportWhatsappButton()
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } }
+    )
 }

@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Push notifications: app/google-services.json (gitignored; the repo is public) configures Firebase.
+// Without it the app builds and runs, just without push.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.yawmiyati.app"
     compileSdk = 36
@@ -45,8 +51,8 @@ android {
         // RELEASE RULE: raise versionCode whenever backend accounts/consent.py
         // bumps CONSENT_VERSION — old clients must update before they can register.
         // Every distributed build needs a higher versionCode (testers update over the old one).
-        versionCode = 4
-        versionName = "0.9.0-trial.2"
+        versionCode = 5
+        versionName = "0.9.0-trial.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -108,6 +114,10 @@ dependencies {
     implementation(libs.okhttp.logging)
     implementation(libs.gson)
     implementation(libs.play.services.auth.api.phone)
+
+    // Push notifications
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     // Image loading
     implementation(libs.coil.compose)

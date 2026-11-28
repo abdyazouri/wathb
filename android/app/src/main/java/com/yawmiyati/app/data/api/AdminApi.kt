@@ -32,8 +32,30 @@ interface AdminApi {
         @Body request: AdminWorkerActionRequest
     ): Response<AdminWorkerProfile>
 
-    @GET("admin/reports/pilot-summary/")
-    suspend fun getPilotSummary(): Response<PilotSummaryResponse>
+    /** Every business's jobs, newest first; `status` is comma-separated, null means all. */
+    @GET("jobs/")
+    suspend fun listJobs(
+        @Query("status") status: String? = null,
+        @Query("page") page: Int = 1
+    ): Response<PaginatedResponse<JobListingResponse>>
+
+    /** Every job of one business (drafts included), newest first. */
+    @GET("admin/businesses/{pk}/jobs/")
+    suspend fun businessJobs(@Path("pk") pk: Int): Response<List<JobListingResponse>>
+
+    /** A draft created on behalf of the business; the server audits it and notifies the business. */
+    @POST("admin/businesses/{pk}/jobs/")
+    suspend fun createJobForBusiness(
+        @Path("pk") pk: Int,
+        @Body request: JobCreateRequest
+    ): Response<JobListingResponse>
+
+    /** Publishes only the version the admin confirmed (409 if the terms changed since). */
+    @POST("admin/jobs/{id}/publish/")
+    suspend fun publishJobForBusiness(
+        @Path("id") id: String,
+        @Body request: AdminPublishRequest
+    ): Response<JobListingResponse>
 
     @GET("disputes/")
     suspend fun listDisputes(

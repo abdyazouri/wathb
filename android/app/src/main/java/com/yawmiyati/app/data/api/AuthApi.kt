@@ -20,7 +20,7 @@ interface AuthApi {
     suspend fun refreshToken(@Body request: RefreshRequest): Response<RefreshResponse>
 
     @POST("auth/logout/")
-    suspend fun logout(@Body request: RefreshRequest): Response<Unit>
+    suspend fun logout(@Body request: LogoutRequest): Response<Unit>
 
     @GET("auth/me/")
     suspend fun me(): Response<UserResponse>
@@ -28,3 +28,9 @@ interface AuthApi {
     @POST("auth/delete-account/")
     suspend fun deleteAccount(@Body request: DeleteAccountRequest): Response<Unit>
 }
+
+/** Sign-out; with this device's push token the server stops pushing to it. */
+data class LogoutRequest(
+    val refresh: String,
+    @com.google.gson.annotations.SerializedName("device_token") val deviceToken: String? = null,
+)

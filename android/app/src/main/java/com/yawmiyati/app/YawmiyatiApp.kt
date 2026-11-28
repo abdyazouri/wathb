@@ -3,6 +3,8 @@ package com.yawmiyati.app
 import android.app.Application
 import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.auth.TokenManager
+import com.yawmiyati.app.data.push.PushTokens
+import com.yawmiyati.app.data.push.WathbMessagingService
 import org.osmdroid.config.Configuration
 
 class YawmiyatiApp : Application() {
@@ -19,6 +21,8 @@ class YawmiyatiApp : Application() {
         instance = this
         Configuration.getInstance().load(this, getSharedPreferences("osm_prefs", MODE_PRIVATE))
         Configuration.getInstance().userAgentValue = packageName
+        WathbMessagingService.createChannel(this)
+        PushTokens.registerInBackground()  // refreshes the token for a saved session
     }
 
     companion object {

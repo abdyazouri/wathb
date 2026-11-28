@@ -4,10 +4,11 @@ import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.api.ApiErrors
 import com.yawmiyati.app.data.api.DeleteAccountRequest
 import com.yawmiyati.app.data.api.LoginRequest
-import com.yawmiyati.app.data.api.RefreshRequest
+import com.yawmiyati.app.data.api.LogoutRequest
 import com.yawmiyati.app.data.api.RegisterBusinessRequest
 import com.yawmiyati.app.data.api.RegisterWorkerRequest
 import com.yawmiyati.app.data.api.UserResponse
+import com.yawmiyati.app.data.push.PushTokens
 
 sealed class AuthResult<out T> {
     data class Success<T>(val data: T) : AuthResult<T>()
@@ -27,6 +28,7 @@ class AuthRepository(private val tokenManager: TokenManager) {
                 if (meResponse.isSuccessful) {
                     val user = meResponse.body()!!
                     tokenManager.saveRole(user.role)
+                    PushTokens.registerInBackground()
                     AuthResult.Success(user)
                 } else {
                     AuthResult.Error("تعذّر تحميل ملف المستخدم")
@@ -52,6 +54,7 @@ class AuthRepository(private val tokenManager: TokenManager) {
                 // Registration returns tokens — save them so user is logged in immediately
                 tokenManager.saveTokens(body.access, body.refresh)
                 tokenManager.saveRole(body.user.role)
+                PushTokens.registerInBackground()
                 AuthResult.Success(body.user)
             } else {
                 AuthResult.Error(parseErrorMessage(response.errorBody()?.string()))
@@ -79,6 +82,7 @@ class AuthRepository(private val tokenManager: TokenManager) {
                 val body = response.body()!!
                 tokenManager.saveTokens(body.access, body.refresh)
                 tokenManager.saveRole(body.user.role)
+                PushTokens.registerInBackground()
                 AuthResult.Success(body.user)
             } else {
                 AuthResult.Error(parseErrorMessage(response.errorBody()?.string()))
@@ -111,7 +115,9 @@ class AuthRepository(private val tokenManager: TokenManager) {
     suspend fun logout() {
         val refresh = tokenManager.getRefreshToken()
         if (refresh != null) {
-            try { api.logout(RefreshRequest(refresh)) } catch (_: Exception) {}
+            // Sends this device's push token so the server stops pushing to it.
+            val deviceToken = try { PushTokens.current() } catch (_: Exception) { null }
+            try { api.logout(LogoutRequest(refresh, deviceToken)) } catch (_: Exception) {}
         }
         tokenManager.clear()
     }

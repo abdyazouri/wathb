@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon for push notifications: the launcher mark, white on transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="140" android:viewportHeight="140">
+    <group android:translateX="-30" android:translateY="-35">
+        <path android:pathData="M34,134 L78,134" android:strokeColor="#FFFFFFFF" android:strokeWidth="14" android:strokeLineCap="round"/>
+        <path android:pathData="M122,134 L166,134" android:strokeColor="#FFFFFFFF" android:strokeWidth="14" android:strokeLineCap="round"/>
+        <path android:pathData="M130.61,119.54 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M125.38,107.67 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M119.19,96.21 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M111.45,85.80 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M79.02,89.49 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M71.98,100.38 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M66.20,112.02 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M83.00,76.00 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

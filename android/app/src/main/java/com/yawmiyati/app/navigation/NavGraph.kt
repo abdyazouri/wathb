@@ -1,7 +1,16 @@
 package com.yawmiyati.app.navigation
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -9,6 +18,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yawmiyati.app.YawmiyatiApp
 import com.yawmiyati.app.data.auth.SessionEventBus
+import com.yawmiyati.app.data.push.PushRouting
+import com.yawmiyati.app.data.push.PushTarget
 import com.yawmiyati.app.ui.screens.NotificationsScreen
 import com.yawmiyati.app.ui.screens.admin.AdminMainScreen
 import com.yawmiyati.app.ui.screens.auth.ConsentScreen
@@ -32,10 +43,28 @@ fun startRouteFor(isLoggedIn: Boolean, biometricLogin: Boolean, homeRoute: Strin
     else -> homeRoute
 }
 
+/** Routes where nobody is signed in yet (or the saved session is still locked). */
+private val signedOutRoutes = setOf(Screen.Login.route, Screen.Unlock.route, Screen.Consent.route)
+
 @Composable
-fun YawmiyatiNavGraph() {
+fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit = {}) {
     val navController = rememberNavController()
     val tokenManager = YawmiyatiApp.instance.tokenManager
+    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    val signedIn = currentRoute != null && currentRoute !in signedOutRoutes &&
+        !currentRoute.startsWith(Screen.Register.route)
+
+    // A tapped push opens its screen once someone is signed in (after the lock screen if it is on).
+    LaunchedEffect(pendingPush, signedIn) {
+        val target = pendingPush ?: return@LaunchedEffect
+        if (!signedIn) return@LaunchedEffect
+        PushRouting.routeFor(tokenManager.getRole(), target)
+            ?.takeIf { it != currentRoute }
+            ?.let { navController.navigate(it) { launchSingleTop = true } }
+        onPushHandled()
+    }
+
+    if (signedIn) NotificationPermissionOnce()
 
     val homeRoute = when (tokenManager.getRole()) {
         "WORKER"   -> Screen.WorkerHome.route
@@ -297,6 +326,23 @@ fun YawmiyatiNavGraph() {
                     }
                 }
             )
+        }
+    }
+}
+
+/** Android 13+: asks once for permission to show notifications, after the user has signed in. */
+@Composable
+private fun NotificationPermissionOnce() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("push_prefs", Context.MODE_PRIVATE)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted && !prefs.getBoolean("asked_notifications", false)) {
+            prefs.edit().putBoolean("asked_notifications", true).apply()
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }

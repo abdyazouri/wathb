@@ -19,6 +19,7 @@ sealed class AdminUiState {
 sealed class VerifyActionState {
     object Idle : VerifyActionState()
     object Loading : VerifyActionState()
+    data class Done(val message: String) : VerifyActionState()
     data class Error(val message: String) : VerifyActionState()
 }
 
@@ -56,7 +57,7 @@ class AdminViewModel(
             _actionState.value = VerifyActionState.Loading
             when (val result = repository.verifyBusiness(pk, action, reason)) {
                 is AdminResult.Success -> {
-                    _actionState.value = VerifyActionState.Idle
+                    _actionState.value = VerifyActionState.Done("تم تحديث حالة المنشأة")
                     // Refresh the list so the updated status is visible.
                     loadBusinesses(currentFilter)
                 }

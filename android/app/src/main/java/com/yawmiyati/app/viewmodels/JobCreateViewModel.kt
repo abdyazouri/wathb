@@ -17,6 +17,33 @@ sealed class JobCreateUiState {
     data class Error(val message: String) : JobCreateUiState()
 }
 
+/** What the job form collects; shared by the business («نشر وظيفة جديدة») and the admin (on behalf). */
+data class JobFormInput(
+    val title: String,
+    val description: String,
+    val locationAddress: String,
+    val locationCity: String,
+    val workDate: String,       // YYYY-MM-DD
+    val startTime: String,      // HH:MM
+    val endTime: String,        // HH:MM
+    val numWorkers: Int,
+    val wageAmountIls: Long,    // in full ILS — converted to agorot (×100) here
+    val wageBasis: String
+) {
+    fun toRequest() = JobCreateRequest(
+        title = title.trim(),
+        description = description.trim(),
+        locationAddress = locationAddress.trim(),
+        locationCity = locationCity.trim(),
+        workDate = workDate.trim(),
+        startTime = startTime.trim(),
+        endTime = endTime.trim(),
+        numWorkersNeeded = numWorkers,
+        wageAmount = wageAmountIls * 100,   // store in minor units
+        wageBasis = wageBasis
+    )
+}
+
 class JobCreateViewModel(
     private val repository: JobRepository = JobRepository()
 ) : ViewModel() {
@@ -24,33 +51,10 @@ class JobCreateViewModel(
     private val _uiState = MutableStateFlow<JobCreateUiState>(JobCreateUiState.Idle)
     val uiState: StateFlow<JobCreateUiState> = _uiState
 
-    fun createJob(
-        title: String,
-        description: String,
-        locationAddress: String,
-        locationCity: String,
-        workDate: String,       // YYYY-MM-DD
-        startTime: String,      // HH:MM
-        endTime: String,        // HH:MM
-        numWorkers: Int,
-        wageAmountIls: Long,    // in full ILS — we convert to agorot (×100) here
-        wageBasis: String
-    ) {
+    fun createJob(input: JobFormInput) {
         viewModelScope.launch {
             _uiState.value = JobCreateUiState.Loading
-            val request = JobCreateRequest(
-                title = title.trim(),
-                description = description.trim(),
-                locationAddress = locationAddress.trim(),
-                locationCity = locationCity.trim(),
-                workDate = workDate.trim(),
-                startTime = startTime.trim(),
-                endTime = endTime.trim(),
-                numWorkersNeeded = numWorkers,
-                wageAmount = wageAmountIls * 100,   // store in minor units
-                wageBasis = wageBasis
-            )
-            _uiState.value = when (val result = repository.createJob(request)) {
+            _uiState.value = when (val result = repository.createJob(input.toRequest())) {
                 is JobResult.Success -> JobCreateUiState.Success(result.data)
                 is JobResult.Error   -> JobCreateUiState.Error(result.message)
             }

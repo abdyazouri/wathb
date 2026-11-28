@@ -7,7 +7,10 @@ import com.yawmiyati.app.data.api.AdminWorkerActionRequest
 import com.yawmiyati.app.data.api.AdminWorkerProfile
 import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.api.ApiErrors
-import com.yawmiyati.app.data.api.PilotSummaryResponse
+import com.yawmiyati.app.data.api.AdminPublishRequest
+import com.yawmiyati.app.data.api.JobCreateRequest
+import com.yawmiyati.app.data.api.JobListingResponse
+import com.yawmiyati.app.data.api.PaginatedResponse
 import com.yawmiyati.app.data.api.WageObligationResponse
 
 sealed class AdminResult<out T> {
@@ -52,11 +55,54 @@ class AdminRepository {
         }
     }
 
-    suspend fun getPilotSummary(): AdminResult<PilotSummaryResponse> {
+    suspend fun listJobs(status: String?, page: Int): AdminResult<PaginatedResponse<JobListingResponse>> {
         return try {
-            val response = api.getPilotSummary()
+            val response = api.listJobs(status = status, page = page)
             if (response.isSuccessful) AdminResult.Success(response.body()!!)
             else AdminResult.Error(parseError(response.errorBody()?.string()), response.code() == 401)
+        } catch (e: Exception) {
+            AdminResult.Error(networkMessage(e))
+        }
+    }
+
+    suspend fun businessJobs(businessId: Int): AdminResult<List<JobListingResponse>> {
+        return try {
+            val response = api.businessJobs(businessId)
+            if (response.isSuccessful) AdminResult.Success(response.body() ?: emptyList())
+            else AdminResult.Error(parseError(response.errorBody()?.string()), response.code() == 401)
+        } catch (e: Exception) {
+            AdminResult.Error(networkMessage(e))
+        }
+    }
+
+    suspend fun createJobForBusiness(businessId: Int, request: JobCreateRequest): AdminResult<JobListingResponse> {
+        return try {
+            val response = api.createJobForBusiness(businessId, request)
+            if (response.isSuccessful) AdminResult.Success(response.body()!!)
+            else {
+                val code = response.code()
+                val msg = if (code == 403) "المنشأة غير موافق عليها أو موقوفة، أو ليس لديك صلاحية إدارية"
+                          else parseError(response.errorBody()?.string())
+                AdminResult.Error(msg, code == 401)
+            }
+        } catch (e: Exception) {
+            AdminResult.Error(networkMessage(e))
+        }
+    }
+
+    suspend fun publishJobForBusiness(jobId: String, version: Int, reason: String): AdminResult<JobListingResponse> {
+        return try {
+            val response = api.publishJobForBusiness(jobId, AdminPublishRequest(version, reason))
+            if (response.isSuccessful) AdminResult.Success(response.body()!!)
+            else {
+                val code = response.code()
+                val msg = when (code) {
+                    409 -> "تغيّرت شروط الوظيفة بعد فتح هذه الشاشة. ارجع وأعد فتحها لمراجعة الشروط الجديدة."
+                    403 -> "ليس لديك صلاحية إدارية"
+                    else -> parseError(response.errorBody()?.string())
+                }
+                AdminResult.Error(msg, code == 401)
+            }
         } catch (e: Exception) {
             AdminResult.Error(networkMessage(e))
         }

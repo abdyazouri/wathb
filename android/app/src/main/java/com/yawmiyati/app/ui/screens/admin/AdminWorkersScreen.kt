@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -24,6 +25,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +58,7 @@ fun AdminWorkersScreen(
 
     var verifiedFilter by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var suspendTarget by remember { mutableStateOf<AdminWorkerProfile?>(null) }
 
     LaunchedEffect(actionState) {
         if (actionState is WorkerActionState.Error) {
@@ -147,7 +150,7 @@ fun AdminWorkersScreen(
                                     worker = worker,
                                     isActionLoading = isActionLoading,
                                     onVerify  = { viewModel.verifyWorker(worker.id) },
-                                    onSuspend = { viewModel.suspendWorker(worker.id) }
+                                    onSuspend = { suspendTarget = worker }
                                 )
                             }
                             item { Spacer(Modifier.height(16.dp)) }
@@ -156,6 +159,20 @@ fun AdminWorkersScreen(
                 }
             }
         }
+    }
+
+    suspendTarget?.let { worker ->
+        AlertDialog(
+            onDismissRequest = { suspendTarget = null },
+            title = { Text("إيقاف العامل") },
+            text = { Text("هل تريد إيقاف ${worker.fullName}؟") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.suspendWorker(worker.id); suspendTarget = null }) {
+                    Text("إيقاف", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { suspendTarget = null }) { Text("إلغاء") } }
+        )
     }
 }
 
