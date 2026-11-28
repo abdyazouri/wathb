@@ -104,10 +104,12 @@ FIREBASE_APP_ID="..." scripts/distribute_trial.sh "إصلاح ظهور زر تأ
 2. أنشئ إصدار GitHub بالملف **باسم `wathb.apk` دائمًا** (الاسم ثابت في كل إصدار، وإلا يتوقف الرابط):
 
 ```
-gh release create v0.9.0-trial.3 "android/app/build/outputs/apk/release/app-release.apk#wathb.apk" \
-  -R abdyazouri/wathb --target main --title "وَثْب 0.9.0-trial.3 (تجربة خاصة)" --notes "…" --latest
+cp android/app/build/outputs/apk/release/app-release.apk /tmp/wathb.apk
+gh release create v0.9.0-trial.4 /tmp/wathb.apk \
+  -R abdyazouri/wathb --target main --title "وَثْب 0.9.0-trial.4 (تجربة خاصة)" --notes "…" --latest
 ```
 
+   - انسخ الملف باسم `wathb.apk` قبل الرفع: الصيغة `app-release.apk#wathb.apk` تغيّر العنوان المعروض فقط، ويبقى اسم الملف `app-release.apk` فيتوقف الرابط (404).
    - لا تعلّمه **pre-release** ولا **draft**: رابط `releases/latest` يتجاهلهما.
    - على جهاز المطوّر استخدم `/usr/local/bin/gh` (الأمر `gh` وحده يشير لأداة أخرى).
 3. حدّث رقم النسخة المكتوب في `site/apk/index.html` وادفعه.
