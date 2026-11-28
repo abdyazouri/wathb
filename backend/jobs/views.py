@@ -39,6 +39,10 @@ class JobListView(generics.ListCreateAPIView):
         category = self.request.query_params.get("category")
         if category:
             qs = qs.filter(category=category)
+        # ?status=PUBLISHED,FILLED — admins and businesses see every status; workers only see published.
+        statuses = [s for s in self.request.query_params.get("status", "").split(",") if s]
+        if statuses and user.role in (Role.ADMIN, Role.BUSINESS):
+            qs = qs.filter(status__in=statuses)
         return qs
 
     def get_permissions(self):

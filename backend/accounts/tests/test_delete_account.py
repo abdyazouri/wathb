@@ -1,5 +1,6 @@
 import datetime
 
+from django.core.cache import cache
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -63,6 +64,10 @@ def make_obligation(assignment, wage_status):
 
 class DeleteAccountTestBase(APITestCase):
 
+    def setUp(self):
+        # The login and delete throttles count in the process-wide cache; each test starts from zero.
+        cache.clear()
+
     def login(self, phone):
         response = self.client.post(reverse("auth-login"), {"phone": phone, "password": PASSWORD})
         self.assertEqual(response.status_code, 200, response.data)
@@ -76,6 +81,7 @@ class DeleteAccountTestBase(APITestCase):
 class DeleteAccountAuthTests(DeleteAccountTestBase):
 
     def setUp(self):
+        super().setUp()
         self.worker = make_worker("0599060001")
 
     def test_requires_authentication(self):
@@ -103,6 +109,7 @@ class DeleteAccountBlockedTests(DeleteAccountTestBase):
     """409 while anything is still open — and nothing is changed."""
 
     def setUp(self):
+        super().setUp()
         self.biz, self.bp = make_business("0599060101")
         self.worker = make_worker("0599060102")
         self.job = make_job(self.bp, JobListingStatus.FILLED)
@@ -134,6 +141,7 @@ class DeleteAccountBlockedTests(DeleteAccountTestBase):
         ):
             WageObligation.objects.all().delete()
             make_obligation(assignment, wage_status)
+            cache.clear()  # one login per status: stay under the per-phone login limit
             user = self.assert_blocked("0599060101", "unsettled_wages")
             self.assertEqual(user.business_profile.contact_phone, "0599111222")
 
@@ -154,6 +162,7 @@ class DeleteAccountBlockedTests(DeleteAccountTestBase):
 class DeleteWorkerAccountTests(DeleteAccountTestBase):
 
     def setUp(self):
+        super().setUp()
         self.biz, self.bp = make_business("0599060201")
         self.worker = make_worker("0599060202")
         job = make_job(self.bp, JobListingStatus.COMPLETED)
@@ -277,6 +286,7 @@ class DeleteWorkerAccountTests(DeleteAccountTestBase):
 class DeleteBusinessAccountTests(DeleteAccountTestBase):
 
     def setUp(self):
+        super().setUp()
         self.biz, self.bp = make_business("0599060301")
         self.worker = make_worker("0599060302")
         past_job = make_job(self.bp, JobListingStatus.COMPLETED)
