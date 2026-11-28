@@ -306,21 +306,6 @@ struct AdminWorker: Decodable, Identifiable, Hashable {
     let locationCity: String?
 }
 
-struct PilotSummary: Decodable {
-    let verifiedBusinesses: Int
-    let verifiedWorkers: Int
-    let publishedJobs: Int
-    let applications: Int
-    let acceptedAssignments: Int
-    let completedWorkerDays: Int
-    let wageObligationsCreated: Int
-    let paymentsDeclared: Int
-    let paymentsVerifiedPaid: Int
-    let totalVerifiedPaidMinorUnits: Int
-    let disputesOpened: Int
-    let disputesResolved: Int
-}
-
 struct Dispute: Decodable, Identifiable, Hashable {
     let id: String
     let category: String

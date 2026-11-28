@@ -158,8 +158,6 @@ enum API {
 
 extension API {
 
-    static func pilotSummary() async throws -> PilotSummary { try await c.get("admin/reports/pilot-summary/") }
-
     static func adminBusinesses(status: String?) async throws -> [AdminBusiness] {
         let page: Page<AdminBusiness> = try await c.get("admin/businesses/",
                                                        query: status.map { ["verification_status": $0] } ?? [:])
@@ -168,6 +166,13 @@ extension API {
 
     static func verifyBusiness(_ id: Int, action: String, reason: String) async throws -> AdminBusiness {
         try await c.patch("admin/businesses/\(id)/verify/", AdminVerifyRequest(action: action, reason: reason))
+    }
+
+    /// Every business's jobs, newest first; `statuses` empty means all.
+    static func adminJobs(statuses: [String], page: Int) async throws -> Page<Job> {
+        var query = ["page": String(page)]
+        if !statuses.isEmpty { query["status"] = statuses.joined(separator: ",") }
+        return try await c.get("jobs/", query: query)
     }
 
     /// Every job of one business (drafts included), newest first.

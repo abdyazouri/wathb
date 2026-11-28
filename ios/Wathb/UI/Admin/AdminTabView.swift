@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Admin home (android AdminMainScreen): «اللوحة»، «المنشآت»، «العمال»، «الاعتراضات».
+/// Admin home: «المنشآت»، «الوظائف»، «العمال»، «الاعتراضات».
 struct AdminTabView: View {
     var body: some View {
         TabView {
-            NavigationStack { AdminDashboardView() }
-                .tabItem { Label("اللوحة", systemImage: "square.grid.2x2.fill") }
             NavigationStack { AdminBusinessesView() }
                 .tabItem { Label("المنشآت", systemImage: "building.2.fill") }
+            NavigationStack { AdminJobsView() }
+                .tabItem { Label("الوظائف", systemImage: "briefcase.fill") }
             NavigationStack { AdminWorkersView() }
                 .tabItem { Label("العمال", systemImage: "person.2.fill") }
             NavigationStack { AdminDisputesView() }
@@ -36,68 +36,6 @@ struct FilterChips<Value: Hashable>: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
         }
-    }
-}
-
-// MARK: - «اللوحة»
-
-struct AdminDashboardView: View {
-    @State private var summary: PilotSummary?
-    @State private var error: String?
-    @State private var deleting = false
-    @State private var toast: String?
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if let s = summary {
-                    section("الحسابات الموثّقة", ("منشآت موثّقة", s.verifiedBusinesses), ("عمال موثّقون", s.verifiedWorkers))
-                    section("الوظائف والتقديمات", ("وظائف منشورة", s.publishedJobs), ("تقديمات", s.applications))
-                    section("المهام", ("مهام مقبولة", s.acceptedAssignments), ("أيام عمل مكتملة", s.completedWorkerDays))
-                    section("الأجور", ("التزامات مُنشأة", s.wageObligationsCreated), ("مدفوعات مُعلنة", s.paymentsDeclared))
-                    metrics(("مدفوعات موثّقة", s.paymentsVerifiedPaid), ("إجمالي موثّق (₪)", s.totalVerifiedPaidMinorUnits / 100))
-                    section("النزاعات", ("نزاعات مفتوحة", s.disputesOpened), ("نزاعات محلولة", s.disputesResolved))
-                } else if let error {
-                    MessageView(message: error, isError: true) { Task { await load() } }
-                } else {
-                    LoadingView().frame(height: 400)
-                }
-                SupportWhatsappButton().padding(.top, 8)
-                AccountSection(deleting: $deleting, toast: $toast).padding(.top, 8)
-            }
-            .padding(16)
-        }
-        .background(Brand.background)
-        .refreshable { await load() }
-        .task { await load() }
-        .navigationTitle("لوحة التحكم")
-        .navigationBarTitleDisplayMode(.inline)
-        .toast($toast)
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ a: (String, Int), _ b: (String, Int)) -> some View {
-        Text(title).font(.wathb(13, .bold)).foregroundStyle(Brand.primary).padding(.top, 4)
-        metrics(a, b)
-    }
-
-    private func metrics(_ a: (String, Int), _ b: (String, Int)) -> some View {
-        HStack(spacing: 12) { metric(a); metric(b) }
-    }
-
-    private func metric(_ m: (String, Int)) -> some View {
-        VStack(spacing: 4) {
-            Text(m.1.arabic).font(.wathb(24, .bold))
-            Text(m.0).font(.wathb(12)).foregroundStyle(Brand.muted)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(16)
-        .background(Brand.border.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func load() async {
-        do { summary = try await API.pilotSummary(); error = nil }
-        catch { if summary == nil { self.error = error.localizedDescription } }
     }
 }
 
@@ -166,14 +104,32 @@ struct AdminBusinessesView: View {
 struct BusinessVerifySheet: View {
     let business: AdminBusiness
     let onDone: (String) -> Void
-    @State private var action = "approve"
+    @State private var action: String
     @State private var reason = ""
     @State private var busy = false
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
+    init(business: AdminBusiness, onDone: @escaping (String) -> Void) {
+        self.business = business
+        self.onDone = onDone
+        _action = State(initialValue: Self.actions(for: business.verificationStatus).first?.0 ?? "suspend")
+    }
+
+    /// Only the actions that change the current status: an approved business can only be suspended.
+    static func actions(for status: String) -> [(String, String)] {
+        switch status {
+        case "APPROVED": return [("suspend", "إيقاف المنشأة")]
+        case "REJECTED": return [("approve", "موافقة")]
+        case "SUSPENDED": return [("approve", "إعادة التفعيل")]
+        default: return [("approve", "موافقة"), ("reject", "رفض")]
+        }
+    }
+
     private var needsReason: Bool { action != "approve" }
+    private var actions: [(String, String)] { Self.actions(for: business.verificationStatus) }
+    @State private var showStatusChange = false
 
     var body: some View {
         NavigationStack {
@@ -195,23 +151,17 @@ struct BusinessVerifySheet: View {
                     detail("تاريخ التوثيق", business.verifiedAt.map { ArabicFormat.date($0) })
                     detail("سبب الإيقاف", business.suspensionReason)
 
-                    Text("اختر الإجراء:").font(.wathb(15, .bold)).padding(.top, 8)
-                    Picker("الإجراء", selection: $action) {
-                        Text("موافقة").tag("approve")
-                        Text("رفض").tag("reject")
-                        Text("إيقاف").tag("suspend")
+                    if business.verificationStatus == "APPROVED" {
+                        // Already approved: its jobs come first; suspending stays folded away.
+                        AdminBusinessJobsSection(business: business)
+                        Divider().padding(.vertical, 6)
+                        DisclosureGroup("تغيير الحالة", isExpanded: $showStatusChange) { statusChange }
+                            .font(.wathb(15, .bold))
+                    } else {
+                        Text("اختر الإجراء:").font(.wathb(15, .bold)).padding(.top, 8)
+                        statusChange
+                        AdminBusinessJobsSection(business: business)
                     }
-                    .pickerStyle(.segmented)
-                    if needsReason {
-                        FormField(label: "السبب (مطلوب)", text: $reason)
-                        Text("لا تكتب اسمًا أو رقم هاتف في الملاحظة").font(.wathb(12)).foregroundStyle(Brand.muted)
-                    }
-                    if let error { Text(error).font(.wathb(14)).foregroundStyle(Brand.error) }
-                    LoadingButton(title: "تأكيد", loading: busy, color: action == "approve" ? Brand.primary : Brand.error) { submit() }
-                        .disabled(needsReason && reason.isBlank)
-                        .padding(.top, 8)
-
-                    AdminBusinessJobsSection(business: business)
                 }
                 .padding(20)
             }
@@ -224,6 +174,27 @@ struct BusinessVerifySheet: View {
 
     @ViewBuilder private func detail(_ label: String, _ value: String?) -> some View {
         if let value, !value.isBlank { DetailRow(label: label, value: value) }
+    }
+
+    @ViewBuilder private var statusChange: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if actions.count > 1 {
+                Picker("الإجراء", selection: $action) {
+                    ForEach(actions, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            if needsReason {
+                FormField(label: "السبب (مطلوب)", text: $reason)
+                Text("لا تكتب اسمًا أو رقم هاتف في الملاحظة").font(.wathb(12)).foregroundStyle(Brand.muted)
+            }
+            if let error { Text(error).font(.wathb(14)).foregroundStyle(Brand.error) }
+            LoadingButton(title: actions.count > 1 ? "تأكيد" : (actions.first?.1 ?? "تأكيد"), loading: busy,
+                          color: action == "approve" ? Brand.primary : Brand.error) { submit() }
+                .disabled(needsReason && reason.isBlank)
+                .padding(.top, 8)
+        }
+        .font(.wathb(15))
     }
 
     private func submit() {
@@ -254,6 +225,16 @@ enum AdminLabels {
         case "REJECTED": return Brand.error
         case "SUSPENDED": return Brand.tertiary
         default: return Brand.secondary
+        }
+    }
+
+    static func jobColor(_ s: String) -> Color {
+        switch s {
+        case "PUBLISHED": return Brand.primary
+        case "PENDING_REVIEW": return Brand.secondary
+        case "FILLED", "IN_PROGRESS": return Brand.tertiary
+        case "CANCELLED": return Brand.error
+        default: return Brand.muted
         }
     }
 
