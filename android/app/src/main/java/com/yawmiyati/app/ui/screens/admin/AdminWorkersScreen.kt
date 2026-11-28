@@ -55,6 +55,7 @@ fun AdminWorkersScreen(
     val uiState by viewModel.uiState.collectAsState()
     val actionState by viewModel.actionState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val adminRepository = remember { com.yawmiyati.app.data.admin.AdminRepository() }
 
     var verifiedFilter by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -150,7 +151,8 @@ fun AdminWorkersScreen(
                                     worker = worker,
                                     isActionLoading = isActionLoading,
                                     onVerify  = { viewModel.verifyWorker(worker.id) },
-                                    onSuspend = { suspendTarget = worker }
+                                    onSuspend = { suspendTarget = worker },
+                                    resetPassword = { adminRepository.resetWorkerPassword(worker.id) }
                                 )
                             }
                             item { Spacer(Modifier.height(16.dp)) }
@@ -182,6 +184,7 @@ private fun WorkerCard(
     isActionLoading: Boolean,
     onVerify: () -> Unit,
     onSuspend: () -> Unit,
+    resetPassword: suspend () -> com.yawmiyati.app.data.admin.AdminResult<String>,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -224,6 +227,7 @@ private fun WorkerCard(
                     )
                 ) { Text("إيقاف") }
             }
+            AdminPasswordResetButton(accountLabel = worker.fullName, reset = resetPassword)
         }
     }
 }

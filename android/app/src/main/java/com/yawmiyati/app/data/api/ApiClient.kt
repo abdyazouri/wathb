@@ -43,6 +43,17 @@ object ApiClient {
         chain.proceed(request)
     }
 
+    // A reset account answers 403 password_change_required everywhere: open «اختر كلمة مرور جديدة».
+    private val passwordChangeInterceptor = Interceptor { chain ->
+        val response = chain.proceed(chain.request())
+        if (response.code == 403 &&
+            com.yawmiyati.app.data.auth.PasswordChange.isRequiredError(403, response.peekBody(4096).string())
+        ) {
+            com.yawmiyati.app.data.auth.PasswordChange.require()
+        }
+        response
+    }
+
     // Separate client used exclusively for token refresh — no authenticator to avoid recursion.
     private val refreshClient by lazy {
         OkHttpClient.Builder()
@@ -73,6 +84,7 @@ object ApiClient {
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
+            .addInterceptor(passwordChangeInterceptor)
             .addInterceptor(loggingInterceptor)
             .authenticator(tokenAuthenticator)
             .connectTimeout(30, TimeUnit.SECONDS)

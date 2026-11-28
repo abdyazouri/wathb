@@ -51,8 +51,17 @@ data class UserResponse(
     val phone: String,
     val role: String,
     @SerializedName("is_verified") val isVerified: Boolean,
-    @SerializedName("date_joined") val dateJoined: String
+    @SerializedName("date_joined") val dateJoined: String,
+    /** An admin gave a temporary password; the user must choose a new one first. */
+    @SerializedName("must_change_password") val mustChangePassword: Boolean = false
 )
+
+data class ChangePasswordRequest(
+    @SerializedName("current_password") val currentPassword: String,
+    @SerializedName("new_password") val newPassword: String
+)
+
+data class TemporaryPasswordResponse(@SerializedName("temporary_password") val temporaryPassword: String)
 
 // ── Jobs ──────────────────────────────────────────────────────────────────────
 

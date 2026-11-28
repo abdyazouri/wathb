@@ -27,6 +27,9 @@ interface AuthApi {
 
     @POST("auth/delete-account/")
     suspend fun deleteAccount(@Body request: DeleteAccountRequest): Response<Unit>
+
+    @POST("auth/change-password/")
+    suspend fun changePassword(@Body request: ChangePasswordRequest): Response<Unit>
 }
 
 /** Sign-out; with this device's push token the server stops pushing to it. */

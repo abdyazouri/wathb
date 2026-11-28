@@ -26,6 +26,13 @@ interface AdminApi {
         @Query("search") search: String? = null
     ): Response<PaginatedResponse<AdminWorkerProfile>>
 
+    /** A temporary password (shown to the admin once); the user must then choose a new one. */
+    @POST("admin/businesses/{pk}/reset-password/")
+    suspend fun resetBusinessPassword(@Path("pk") pk: Int): Response<TemporaryPasswordResponse>
+
+    @POST("admin/workers/{pk}/reset-password/")
+    suspend fun resetWorkerPassword(@Path("pk") pk: Int): Response<TemporaryPasswordResponse>
+
     @PATCH("admin/workers/{pk}/verify/")
     suspend fun verifyWorker(
         @Path("pk") pk: Int,

@@ -28,6 +28,7 @@ class AuthRepository(private val tokenManager: TokenManager) {
                 if (meResponse.isSuccessful) {
                     val user = meResponse.body()!!
                     tokenManager.saveRole(user.role)
+                    if (user.mustChangePassword) PasswordChange.require(temporary = password) else PasswordChange.clear()
                     PushTokens.registerInBackground()
                     AuthResult.Success(user)
                 } else {
@@ -120,6 +121,31 @@ class AuthRepository(private val tokenManager: TokenManager) {
             try { api.logout(LogoutRequest(refresh, deviceToken)) } catch (_: Exception) {}
         }
         tokenManager.clear()
+        PasswordChange.clear()
+    }
+
+    /** «اختر كلمة مرور جديدة»: replaces the temporary password and lifts the server's block. */
+    suspend fun changePassword(current: String, new: String): AuthResult<Unit> = try {
+        val response = api.changePassword(com.yawmiyati.app.data.api.ChangePasswordRequest(current, new))
+        if (response.isSuccessful) {
+            PasswordChange.clear()
+            AuthResult.Success(Unit)
+        } else {
+            val body = response.errorBody()?.string()
+            if (body?.contains("\"current_password\"") == true) PasswordChange.forgetTemporary()
+            AuthResult.Error(parseErrorMessage(body))
+        }
+    } catch (e: Exception) {
+        AuthResult.Error(networkMessage(e))
+    }
+
+    /** True when the signed-in account must choose a new password (checked when a saved session opens). */
+    suspend fun checkPasswordChangeRequired() {
+        try {
+            val me = api.me()
+            if (me.isSuccessful && me.body()?.mustChangePassword == true) PasswordChange.require()
+        } catch (_: Exception) {
+        }
     }
 
     private fun parseErrorMessage(body: String?): String = ApiErrors.message(body)

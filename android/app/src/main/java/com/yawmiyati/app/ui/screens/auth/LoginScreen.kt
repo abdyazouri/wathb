@@ -46,6 +46,7 @@ import com.yawmiyati.app.viewmodels.AuthUiState
 import com.yawmiyati.app.viewmodels.AuthViewModel
 import com.yawmiyati.app.ui.components.findFragmentActivity
 import com.yawmiyati.app.data.auth.BiometricHelper
+import com.yawmiyati.app.data.auth.PasswordChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.AlertDialog
 import com.yawmiyati.app.ui.components.passwordTransformation
@@ -94,7 +95,9 @@ fun LoginScreen(
         when (val state = uiState) {
             is AuthUiState.Success -> {
                 viewModel.resetState()
-                if (BiometricHelper.isAvailable(context) && !viewModel.biometricLoginEnabled.value) {
+                // A temporary password goes straight to «اختر كلمة مرور جديدة»; no fingerprint offer first.
+                if (!PasswordChange.required.value && BiometricHelper.isAvailable(context) &&
+                    !viewModel.biometricLoginEnabled.value) {
                     offerBiometricFor = state.user.role
                 } else {
                     onLoginSuccess(state.user.role)

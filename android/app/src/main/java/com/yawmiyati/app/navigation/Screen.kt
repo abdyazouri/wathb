@@ -3,6 +3,7 @@ package com.yawmiyati.app.navigation
 sealed class Screen(val route: String) {
     object Login              : Screen("login")
     object Unlock             : Screen("unlock")
+    object ChangePassword     : Screen("change_password")
     object Consent            : Screen("consent")
     object Register           : Screen("register")
     object WorkerHome         : Screen("worker_home")

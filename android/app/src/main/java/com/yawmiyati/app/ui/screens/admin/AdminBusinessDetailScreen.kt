@@ -111,6 +111,8 @@ fun AdminBusinessDetailScreen(
             }
             business.verifiedAt?.takeIf { it.isNotBlank() }?.let { AdminDetailRow("تاريخ التوثيق", formatArabicDate(it.take(10))) }
             business.suspensionReason?.takeIf { it.isNotBlank() }?.let { AdminDetailRow("سبب الإيقاف", it) }
+            val adminRepository = remember { com.yawmiyati.app.data.admin.AdminRepository() }
+            AdminPasswordResetButton(accountLabel = business.legalName) { adminRepository.resetBusinessPassword(business.id) }
 
             val statusChange = @Composable {
                 StatusChange(

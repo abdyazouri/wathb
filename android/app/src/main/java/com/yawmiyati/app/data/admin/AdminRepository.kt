@@ -35,6 +35,23 @@ class AdminRepository {
         }
     }
 
+    suspend fun resetBusinessPassword(pk: Int): AdminResult<String> = resetPassword { api.resetBusinessPassword(pk) }
+
+    suspend fun resetWorkerPassword(pk: Int): AdminResult<String> = resetPassword { api.resetWorkerPassword(pk) }
+
+    private suspend fun resetPassword(
+        call: suspend () -> retrofit2.Response<com.yawmiyati.app.data.api.TemporaryPasswordResponse>
+    ): AdminResult<String> = try {
+        val response = call()
+        when {
+            response.isSuccessful -> AdminResult.Success(response.body()!!.temporaryPassword)
+            response.code() == 403 -> AdminResult.Error("ليس لديك صلاحية إدارية")
+            else -> AdminResult.Error(parseError(response.errorBody()?.string()), response.code() == 401)
+        }
+    } catch (e: Exception) {
+        AdminResult.Error(networkMessage(e))
+    }
+
     suspend fun verifyBusiness(pk: Int, action: String, reason: String = ""): AdminResult<AdminBusinessProfile> {
         return try {
             val response = api.verifyBusiness(pk, AdminVerifyRequest(action, reason))

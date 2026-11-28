@@ -8,6 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -17,11 +22,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yawmiyati.app.YawmiyatiApp
+import com.yawmiyati.app.data.auth.AuthRepository
+import com.yawmiyati.app.data.auth.PasswordChange
 import com.yawmiyati.app.data.auth.SessionEventBus
 import com.yawmiyati.app.data.push.PushRouting
 import com.yawmiyati.app.data.push.PushTarget
 import com.yawmiyati.app.ui.screens.NotificationsScreen
 import com.yawmiyati.app.ui.screens.admin.AdminMainScreen
+import com.yawmiyati.app.ui.screens.auth.ChangePasswordScreen
 import com.yawmiyati.app.ui.screens.auth.ConsentScreen
 import com.yawmiyati.app.ui.screens.auth.LoginScreen
 import com.yawmiyati.app.ui.screens.auth.RegisterScreen
@@ -54,17 +62,33 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
     val signedIn = currentRoute != null && currentRoute !in signedOutRoutes &&
         !currentRoute.startsWith(Screen.Register.route)
 
+    // A temporary password from an admin: «اختر كلمة مرور جديدة» replaces everything until it is done.
+    val passwordChangeRequired = PasswordChange.required.collectAsState().value
+    LaunchedEffect(passwordChangeRequired, signedIn, currentRoute) {
+        if (passwordChangeRequired && signedIn && currentRoute != Screen.ChangePassword.route) {
+            navController.navigate(Screen.ChangePassword.route) { popUpTo(0) { inclusive = true } }
+        }
+    }
+    // A saved session (or one opened by fingerprint) checks once whether the account was reset.
+    var checkedSavedSession by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(signedIn) {
+        if (signedIn && !checkedSavedSession) {
+            checkedSavedSession = true
+            AuthRepository(tokenManager).checkPasswordChangeRequired()
+        }
+    }
+
     // A tapped push opens its screen once someone is signed in (after the lock screen if it is on).
-    LaunchedEffect(pendingPush, signedIn) {
+    LaunchedEffect(pendingPush, signedIn, passwordChangeRequired) {
         val target = pendingPush ?: return@LaunchedEffect
-        if (!signedIn) return@LaunchedEffect
+        if (!signedIn || passwordChangeRequired) return@LaunchedEffect
         PushRouting.routeFor(tokenManager.getRole(), target)
             ?.takeIf { it != currentRoute }
             ?.let { navController.navigate(it) { launchSingleTop = true } }
         onPushHandled()
     }
 
-    if (signedIn) NotificationPermissionOnce()
+    if (signedIn && !passwordChangeRequired) NotificationPermissionOnce()
 
     val homeRoute = when (tokenManager.getRole()) {
         "WORKER"   -> Screen.WorkerHome.route
@@ -76,6 +100,7 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
 
     LaunchedEffect(Unit) {
         SessionEventBus.sessionExpired.collect {
+            PasswordChange.clear()
             navController.navigate(Screen.Login.route) {
                 popUpTo(0) { inclusive = true }
             }
@@ -87,11 +112,12 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
         composable(Screen.Login.route) {
             LoginScreen(
                 onLoginSuccess = { role ->
-                    val dest = when (role) {
-                        "WORKER"   -> Screen.WorkerHome.route
-                        "BUSINESS" -> Screen.BusinessHome.route
-                        "ADMIN"    -> Screen.AdminVerification.route
-                        else       -> Screen.Login.route
+                    val dest = when {
+                        PasswordChange.required.value -> Screen.ChangePassword.route
+                        role == "WORKER"   -> Screen.WorkerHome.route
+                        role == "BUSINESS" -> Screen.BusinessHome.route
+                        role == "ADMIN"    -> Screen.AdminVerification.route
+                        else               -> Screen.Login.route
                     }
                     navController.navigate(dest) {
                         popUpTo(Screen.Login.route) { inclusive = true }
@@ -111,6 +137,23 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                     // Leave the saved session entirely; the password login starts a new one.
                     authVm.logout()
                     navController.navigate(Screen.Login.route) { popUpTo(Screen.Unlock.route) { inclusive = true } }
+                }
+            )
+        }
+
+        composable(Screen.ChangePassword.route) {
+            ChangePasswordScreen(
+                onChanged = {
+                    val home = when (tokenManager.getRole()) {
+                        "WORKER"   -> Screen.WorkerHome.route
+                        "BUSINESS" -> Screen.BusinessHome.route
+                        "ADMIN"    -> Screen.AdminVerification.route
+                        else       -> Screen.Login.route
+                    }
+                    navController.navigate(home) { popUpTo(0) { inclusive = true } }
+                },
+                onLoggedOut = {
+                    navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
                 }
             )
         }
