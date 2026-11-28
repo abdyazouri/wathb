@@ -61,7 +61,8 @@ def custom_exception_handler(exc, context):
     response = exception_handler(exc, context)
 
     if response is not None:
-        error_code = "error"
+        # A few errors carry a code the apps act on (e.g. password_change_required).
+        error_code = getattr(exc, "error_code", "error")
         fields = None
 
         data = response.data

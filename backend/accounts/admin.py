@@ -1,21 +1,25 @@
-import secrets
-
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from accounts.models import User, WorkerProfile, BusinessProfile
 
 
-@admin.action(description="إعادة تعيين كلمة المرور (تعرض الكلمة الجديدة مرة واحدة)")
+@admin.action(description="إعادة تعيين كلمة المرور (كلمة مؤقتة تُعرض مرة واحدة، ويُطلب تغييرها)")
 def reset_password(modeladmin, request, queryset):
+    """Same path as the admin app: temporary password, sessions ended, change forced, audited."""
+    from accounts.passwords import RESETTABLE_ROLES, reset_password_by_admin
     parts = []
     for user in queryset:
-        new_pass = secrets.token_urlsafe(10)
-        user.set_password(new_pass)
-        user.save(update_fields=["password"])
-        parts.append(f"{user.phone}: {new_pass}")
+        if user.role not in RESETTABLE_ROLES or not user.is_active:
+            continue
+        password = reset_password_by_admin(request.user, user, ip_address=request.META.get("REMOTE_ADDR"))
+        parts.append(f"#{user.pk}: {password}")
+    if not parts:
+        modeladmin.message_user(request, "لا يمكن إعادة التعيين إلا لحسابات العمال والمنشآت النشطة.",
+                                level=messages.ERROR)
+        return
     modeladmin.message_user(
         request,
-        "كلمات المرور الجديدة — احفظها الآن: " + " | ".join(parts),
+        "كلمات مرور مؤقتة — أعطها لأصحابها بعد التأكد من هويتهم، وسيُطلب منهم تغييرها: " + " | ".join(parts),
         level=messages.WARNING,
     )
 

@@ -121,9 +121,9 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ["id", "phone", "email", "role", "is_verified", "date_joined",
-                  "consent_version", "accepted_at"]
+                  "consent_version", "accepted_at", "must_change_password"]
         read_only_fields = ["id", "role", "is_verified", "date_joined",
-                            "consent_version", "accepted_at"]
+                            "consent_version", "accepted_at", "must_change_password"]
 
 
 class WorkerProfileSerializer(serializers.ModelSerializer):

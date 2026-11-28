@@ -1,6 +1,9 @@
 from django.urls import path, include
 from reporting.views import PilotSummaryView, PilotSummaryExportView
-from accounts.views import AdminBusinessListView, AdminBusinessVerifyView, AdminWorkerListView, AdminWorkerVerifyView
+from accounts.views import (
+    AdminBusinessListView, AdminBusinessResetPasswordView, AdminBusinessVerifyView, AdminWorkerListView,
+    AdminWorkerResetPasswordView, AdminWorkerVerifyView,
+)
 from audit.views import AuditLogView
 from disputes.urls import admin_urlpatterns as dispute_admin_urls
 from funding.urls import admin_urlpatterns as funding_admin_urls
@@ -12,6 +15,9 @@ urlpatterns = [
     path("businesses/<int:pk>/verify/", AdminBusinessVerifyView.as_view(), name="admin-business-verify"),
     path("workers/", AdminWorkerListView.as_view(), name="admin-worker-list"),
     path("workers/<int:pk>/verify/", AdminWorkerVerifyView.as_view(), name="admin-worker-verify"),
+    path("businesses/<int:pk>/reset-password/", AdminBusinessResetPasswordView.as_view(),
+         name="admin-business-reset-password"),
+    path("workers/<int:pk>/reset-password/", AdminWorkerResetPasswordView.as_view(), name="admin-worker-reset-password"),
     path("audit-log/", AuditLogView.as_view(), name="admin-audit-log"),
     path("reports/pilot-summary/", PilotSummaryView.as_view(), name="admin-pilot-summary"),
     path("reports/pilot-summary/export/", PilotSummaryExportView.as_view(), name="admin-pilot-summary-export"),

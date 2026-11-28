@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView
 
-from accounts.models import Role, User, WorkerProfile
+from accounts.models import BusinessProfile, Role, User, WorkerProfile
 from accounts.permissions import IsWorker, IsBusiness, IsAdminRole
 from accounts.serializers import (
     PhoneTokenObtainPairSerializer,
@@ -249,6 +249,70 @@ class LogoutView(TokenBlacklistView):
             device_token = str(request.data.get("device_token", "")).strip()
             (tokens.filter(token=device_token) if device_token else tokens).delete()
         return response
+
+
+class _ChangePasswordThrottle(UserRateThrottle):
+    scope = "change_password"
+
+
+class ChangePasswordView(APIView):
+    """POST {"current_password", "new_password"}: the user's own new password (also how a
+    temporary password from an admin is replaced; this clears the flag)."""
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [_ChangePasswordThrottle]
+
+    def post(self, request):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from accounts.passwords import change_password
+
+        user = request.user
+        current = str(request.data.get("current_password", ""))
+        new = str(request.data.get("new_password", ""))
+        if not current or not user.check_password(current):
+            raise ValidationError({"current_password": ["كلمة المرور الحالية غير صحيحة."]})
+        if not new:
+            raise ValidationError({"new_password": ["هذا الحقل مطلوب."]})
+        if new == current:
+            raise ValidationError({"new_password": ["اختر كلمة مرور مختلفة عن الحالية."]})
+        try:
+            validate_password(new, user=user)
+        except DjangoValidationError as exc:
+            raise ValidationError({"new_password": list(exc.messages)})
+        change_password(user, new, ip_address=request.META.get("REMOTE_ADDR"))
+        return Response({"detail": "تم تغيير كلمة المرور."})
+
+
+def _admin_reset_password(request, user):
+    from accounts.passwords import reset_password_by_admin
+    if not user.is_active:
+        return Response({"detail": "الحساب غير نشط."}, status=status.HTTP_400_BAD_REQUEST)
+    password = reset_password_by_admin(request.user, user, ip_address=request.META.get("REMOTE_ADDR"))
+    return Response({"temporary_password": password})
+
+
+class AdminBusinessResetPasswordView(APIView):
+    """POST: a temporary password for the business owner, shown to the admin once."""
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        try:
+            bp = BusinessProfile.objects.select_related("user").get(pk=pk)
+        except BusinessProfile.DoesNotExist:
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        return _admin_reset_password(request, bp.user)
+
+
+class AdminWorkerResetPasswordView(APIView):
+    """POST: a temporary password for the worker, shown to the admin once."""
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        try:
+            wp = WorkerProfile.objects.select_related("user").get(pk=pk)
+        except WorkerProfile.DoesNotExist:
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        return _admin_reset_password(request, wp.user)
 
 
 class DeleteAccountView(APIView):

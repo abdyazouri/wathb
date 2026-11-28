@@ -46,6 +46,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     consent_version = models.IntegerField(null=True, blank=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
+    # Set when an admin gives a temporary password; the API refuses everything except choosing
+    # a new one until the user does (accounts.authentication).
+    must_change_password = models.BooleanField(default=False)
 
     USERNAME_FIELD = "phone"
     REQUIRED_FIELDS = ["role"]
