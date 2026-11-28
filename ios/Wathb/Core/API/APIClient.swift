@@ -106,7 +106,12 @@ actor APIClient {
             throw APIError(message: "انتهت الجلسة، سجّل الدخول من جديد.", status: 401)
         }
         guard (200..<300).contains(code) else {
-            throw APIError(message: Self.message(from: data), status: code, body: data)
+            let error = APIError(message: Self.message(from: data), status: code, body: data)
+            // An admin reset the password: the app shows «اختر كلمة مرور جديدة» until it is changed.
+            if code == 403, error.field("error") as? String == "password_change_required" {
+                await Session.requirePasswordChange()
+            }
+            throw error
         }
         return data
     }

@@ -150,6 +150,10 @@ struct BusinessVerifySheet: View {
                     }
                     detail("تاريخ التوثيق", business.verifiedAt.map { ArabicFormat.date($0) })
                     detail("سبب الإيقاف", business.suspensionReason)
+                    PasswordResetButton(accountName: business.legalName) {
+                        try await API.resetBusinessPassword(business.id)
+                    }
+                    .padding(.top, 4)
 
                     if business.verificationStatus == "APPROVED" {
                         // Already approved: its jobs come first; suspending stays folded away.
@@ -307,6 +311,7 @@ struct AdminWorkersView: View {
             } else {
                 Button("توثيق") { act(w, "verify") }.buttonStyle(PrimaryButtonStyle()).disabled(busy)
             }
+            PasswordResetButton(accountName: w.fullName) { try await API.resetWorkerPassword(w.id) }
         }
         .card()
     }

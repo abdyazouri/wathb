@@ -41,6 +41,14 @@ enum API {
         TokenStore.clear()
     }
 
+    static func me() async throws -> User { try await c.get("auth/me/") }
+
+    /// After an admin reset: the temporary password as current, and the user's own new one.
+    static func changePassword(current: String, new: String) async throws {
+        try await c.postIgnoringResult("auth/change-password/",
+                                       ChangePasswordRequest(currentPassword: current, newPassword: new))
+    }
+
     static func deleteAccount(password: String) async throws {
         try await c.postIgnoringResult("auth/delete-account/", PasswordRequest(password: password))
         TokenStore.clear()
@@ -188,6 +196,17 @@ extension API {
     /// Publishes only the version the admin confirmed (409 if the terms changed since).
     static func adminPublishJob(_ jobId: String, version: Int, reason: String) async throws -> Job {
         try await c.post("admin/jobs/\(jobId)/publish/", AdminPublishRequest(expectedVersion: version, reason: reason))
+    }
+
+    /// Ends the user's sessions and returns a temporary password, shown to the admin once.
+    static func resetBusinessPassword(_ businessId: Int) async throws -> String {
+        let r: TemporaryPasswordResponse = try await c.post("admin/businesses/\(businessId)/reset-password/")
+        return r.temporaryPassword
+    }
+
+    static func resetWorkerPassword(_ workerId: Int) async throws -> String {
+        let r: TemporaryPasswordResponse = try await c.post("admin/workers/\(workerId)/reset-password/")
+        return r.temporaryPassword
     }
 
     static func adminWorkers(verified: Bool?, search: String) async throws -> [AdminWorker] {

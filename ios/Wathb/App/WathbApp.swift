@@ -23,6 +23,8 @@ struct RootView: View {
             switch session.screen {
             case .login: AuthFlow()
             case .unlock: UnlockView()
+            case .home where session.mustChangePassword:
+                ChangePasswordView()
             case .home(let role):
                 switch role {
                 case "WORKER": WorkerTabView()
@@ -33,6 +35,9 @@ struct RootView: View {
             }
         }
         .animation(.default, value: session.screen)
+        .animation(.default, value: session.mustChangePassword)
+        .toast($session.homeToast)
         .task { await session.loadConfig() }
+        .task(id: session.screen) { await session.checkPasswordChange() }
     }
 }

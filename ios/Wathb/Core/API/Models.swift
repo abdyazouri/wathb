@@ -10,6 +10,9 @@ struct TokenPair: Decodable { let access: String; let refresh: String }
 struct RefreshRequest: Encodable { let refresh: String }
 struct RefreshResponse: Decodable { let access: String; let refresh: String? }
 struct PasswordRequest: Encodable { let password: String }
+struct ChangePasswordRequest: Encodable { let currentPassword: String; let newPassword: String }
+/// Shown once to the admin; never stored or logged.
+struct TemporaryPasswordResponse: Decodable { let temporaryPassword: String }
 
 struct RegisterWorkerRequest: Encodable {
     let phone: String
@@ -36,6 +39,8 @@ struct User: Decodable {
     let phone: String
     let role: String
     let isVerified: Bool
+    /// An admin reset the password: the user must choose a new one before anything else.
+    let mustChangePassword: Bool?
 }
 
 // MARK: - Jobs

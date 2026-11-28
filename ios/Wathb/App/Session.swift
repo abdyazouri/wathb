@@ -14,6 +14,12 @@ final class Session {
     var notice: String?
     /// WhatsApp support number from app/config/; empty hides the button.
     var supportWhatsapp = ""
+    /// An admin reset the password: «اختر كلمة مرور جديدة» replaces the home screen until it is done.
+    var mustChangePassword = false
+    /// The temporary password typed at login, in memory only, so the user is not asked for it again.
+    var temporaryPassword: String?
+    /// A one-off message over the home screen (e.g. «تم تغيير كلمة المرور»).
+    var homeToast: String?
 
     private init() {
         TokenStore.clearIfFreshInstall()
@@ -28,22 +34,54 @@ final class Session {
 
     func signedIn(role: String) { screen = .home(role: role) }
 
+    /// After login: keep the temporary password in memory when the server asks for a new one.
+    func signedIn(_ user: User, password: String) {
+        if user.mustChangePassword == true {
+            temporaryPassword = password
+            mustChangePassword = true
+        }
+        screen = .home(role: user.role)
+    }
+
+    /// A saved session (or unlock) may belong to an account an admin has since reset.
+    func checkPasswordChange() async {
+        guard case .home = screen, let me = try? await API.me() else { return }
+        if me.mustChangePassword == true { mustChangePassword = true }
+    }
+
+    /// Any API call answered 403 password_change_required.
+    static func requirePasswordChange() async { shared.mustChangePassword = true }
+
+    func passwordChanged() {
+        mustChangePassword = false
+        temporaryPassword = nil
+        homeToast = "تم تغيير كلمة المرور"
+    }
+
+    private func forgetPasswordChange() {
+        mustChangePassword = false
+        temporaryPassword = nil
+    }
+
     func unlocked() { screen = .home(role: TokenStore.role ?? "") }
 
     func logout() async {
         await API.logout()
+        forgetPasswordChange()
         screen = .login
     }
 
     /// The account was deleted; the server already ended the session.
     func accountDeleted() {
         TokenStore.clear()
+        forgetPasswordChange()
         screen = .login
     }
 
     /// The server refused the refresh token.
     static func expire() async {
         TokenStore.clear()
+        shared.forgetPasswordChange()
         shared.notice = "انتهت الجلسة، سجّل الدخول من جديد."
         shared.screen = .login
     }

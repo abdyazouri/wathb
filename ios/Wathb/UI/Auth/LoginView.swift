@@ -78,7 +78,10 @@ struct LoginView: View {
             defer { loading = false }
             do {
                 let user = try await API.login(phone: phone.trimmed, password: password)
-                if Biometrics.isAvailable && !TokenStore.biometricLogin {
+                if user.mustChangePassword == true {
+                    // A temporary password from an admin: choose a new one first.
+                    session.signedIn(user, password: password)
+                } else if Biometrics.isAvailable && !TokenStore.biometricLogin {
                     offerBiometricFor = user.role
                     showOffer = true
                 } else {
