@@ -9,3 +9,5 @@ python-decouple==3.8
 Pillow==11.0.0
 python-magic==0.4.27
 gunicorn==23.0.0
+google-auth==2.63.1
+requests==2.34.2

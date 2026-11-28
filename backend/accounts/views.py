@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView
 
 from accounts.models import Role, User, WorkerProfile
 from accounts.permissions import IsWorker, IsBusiness, IsAdminRole
@@ -230,6 +230,25 @@ class AdminWorkerVerifyView(APIView):
 
 class _DeleteAccountThrottle(UserRateThrottle):
     scope = "delete_account"
+
+
+class LogoutView(TokenBlacklistView):
+    """POST {"refresh", "device_token"?}: blacklists the refresh token and stops push to this device —
+    the given device token, or every device of the user when an older app sends none."""
+
+    def post(self, request, *args, **kwargs):
+        from rest_framework_simplejwt.settings import api_settings as jwt_settings
+        from notifications.models import DeviceToken
+        try:
+            user_id = RefreshToken(request.data.get("refresh", "")).payload.get(jwt_settings.USER_ID_CLAIM)
+        except Exception:
+            user_id = None
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == 200 and user_id is not None:
+            tokens = DeviceToken.objects.filter(user_id=user_id)
+            device_token = str(request.data.get("device_token", "")).strip()
+            (tokens.filter(token=device_token) if device_token else tokens).delete()
+        return response
 
 
 class DeleteAccountView(APIView):

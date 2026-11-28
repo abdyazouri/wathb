@@ -160,6 +160,7 @@ def delete_account(user):
         _close_open_job_activity(user)
         _anonymize(user)
         _blacklist_refresh_tokens(user)
+        user.device_tokens.all().delete()  # no more push to this person's devices
         AuditEvent.objects.create(
             actor=user,
             action="account_deleted",

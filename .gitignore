@@ -63,6 +63,11 @@ Thumbs.db
 *.pfx
 secrets/
 credentials.json
+# Firebase: client config and server service account (public repo)
+google-services.json
+GoogleService-Info.plist
+firebase-service-account*.json
+*-firebase-adminsdk-*.json
 
 # Editor
 *.swp

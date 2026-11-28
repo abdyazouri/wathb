@@ -51,3 +51,21 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.notification_type} → {self.recipient.email}"
+
+
+class DevicePlatform(models.TextChoices):
+    ANDROID = "ANDROID", "أندرويد"
+    IOS = "IOS", "آيفون"
+
+
+class DeviceToken(models.Model):
+    """A push token (Firebase Cloud Messaging) of one signed-in device. Removed on sign-out,
+    on account deletion, and when Firebase reports it no longer valid."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="device_tokens")
+    token = models.CharField(max_length=512, unique=True)
+    platform = models.CharField(max_length=10, choices=DevicePlatform.choices, default=DevicePlatform.ANDROID)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.platform} device of user {self.user_id}"

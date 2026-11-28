@@ -5,6 +5,8 @@ from django.http import JsonResponse
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
+from notifications.push import is_configured as push_configured
+
 logger = logging.getLogger(__name__)
 
 
@@ -35,6 +37,8 @@ def health(request):
             "status": "ok" if healthy else "degraded",
             "db": db_ok,
             "migrations": migrations_status,
+            # Whether the Firebase credentials loaded (push notifications); never their contents.
+            "push": "ok" if push_configured() else "off",
         },
         status=200 if healthy else 503,
     )

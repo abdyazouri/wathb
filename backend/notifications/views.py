@@ -147,3 +147,28 @@ class NotificationMarkAllReadView(APIView):
     def post(self, request):
         Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
         return Response({"detail": "تم تعليم كل الإشعارات كمقروءة."})
+
+
+class DeviceTokenView(APIView):
+    """POST {"token", "platform"} registers or refreshes this device's push token for the caller
+    (a token moves to whoever signs in on the device); DELETE {"token"} removes it."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from notifications.models import DevicePlatform, DeviceToken
+        token = str(request.data.get("token", "")).strip()
+        platform = str(request.data.get("platform", DevicePlatform.ANDROID)).upper()
+        if not token or len(token) > 512:
+            return Response({"detail": "رمز الجهاز غير صالح."}, status=status.HTTP_400_BAD_REQUEST)
+        if platform not in DevicePlatform.values:
+            return Response({"detail": "المنصة غير صالحة."}, status=status.HTTP_400_BAD_REQUEST)
+        _, created = DeviceToken.objects.update_or_create(
+            token=token, defaults={"user": request.user, "platform": platform})
+        return Response({"registered": True}, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+    def delete(self, request):
+        from notifications.models import DeviceToken
+        token = str(request.data.get("token", "")).strip()
+        if token:
+            DeviceToken.objects.filter(user=request.user, token=token).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
