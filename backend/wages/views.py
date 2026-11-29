@@ -11,6 +11,7 @@ from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 from django.conf import settings
 
+from yawmiyati.lazy import run_item
 from yawmiyati.money import format_money, to_arabic_indic
 
 from accounts.models import Role
@@ -534,17 +535,21 @@ def auto_acknowledge_provider_payments():
         wage_obligation__status=WageObligationStatus.AWAITING_ACK,
     ).exclude(transaction_reference="").filter(Exists(provider_transfer)).values_list("wage_obligation_id", "pk")
     for obligation_id, declaration_id in list(due):
-        with transaction.atomic():
-            obligation = WageObligation.objects.select_for_update().get(pk=obligation_id)
-            declaration = PaymentDeclaration.objects.select_for_update().get(pk=declaration_id)
-            if obligation.status != WageObligationStatus.AWAITING_ACK or declaration.status != PaymentDeclarationStatus.SUBMITTED:
-                continue
-            declaration.status = PaymentDeclarationStatus.ACKNOWLEDGED
-            declaration.save(update_fields=["status"])
-            obligation.status = WageObligationStatus.VERIFIED_PAID
-            obligation.save(update_fields=["status"])
-            _log_audit(None, "payment_auto_acknowledged", "WageObligation", str(obligation.pk),
-                       {"declaration_id": str(declaration.pk)})
+        run_item("acknowledgement", obligation_id,
+                 lambda: _auto_acknowledge(obligation_id, declaration_id))
+
+
+def _auto_acknowledge(obligation_id, declaration_id):
+    obligation = WageObligation.objects.select_for_update().get(pk=obligation_id)
+    declaration = PaymentDeclaration.objects.select_for_update().get(pk=declaration_id)
+    if obligation.status != WageObligationStatus.AWAITING_ACK or declaration.status != PaymentDeclarationStatus.SUBMITTED:
+        return
+    declaration.status = PaymentDeclarationStatus.ACKNOWLEDGED
+    declaration.save(update_fields=["status"])
+    obligation.status = WageObligationStatus.VERIFIED_PAID
+    obligation.save(update_fields=["status"])
+    _log_audit(None, "payment_auto_acknowledged", "WageObligation", str(obligation.pk),
+               {"declaration_id": str(declaration.pk)})
 
 
 def _auto_confirm_all_pending():

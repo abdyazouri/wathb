@@ -2,11 +2,9 @@
 
 Runs in autocommit (APITransactionTestCase), as production does; see yawmiyati.tests.forced_failures.
 """
-import datetime
 from unittest import mock
 
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
@@ -15,7 +13,7 @@ from audit.models import AuditEvent
 from disputes.models import Dispute, DisputeEvent, DisputeStatus
 from notifications.models import Notification
 from wages.models import (
-    PaymentAttempt, PaymentAttemptStatus, PaymentDeclaration, PaymentDeclarationStatus,
+    PaymentDeclaration, PaymentDeclarationStatus,
     WageObligation, WageObligationStatus,
 )
 from wages.tests.test_wages import (
@@ -125,29 +123,6 @@ class WageActionRollbackTests(RollbackAssertions, APITransactionTestCase):
 
     def test_admin_phone_dispute_rolls_back_when_dispute_record_fails(self):
         self._check(dispute_fails, lambda: self._phone_resolve("disputed_by_phone"))
-
-    def test_auto_acknowledge_rolls_back_when_audit_fails(self):
-        """A provider-confirmed transfer acknowledged after 24 hours, when the wage list loads."""
-        PaymentAttempt.objects.create(
-            wage_obligation=self.obligation, provider="fake", idempotency_key=f"test-{self.obligation.pk}",
-            amount=self.obligation.amount, currency="ILS", payer_wallet="0599000001",
-            payee_wallet=self.worker.phone, initiated_by=self.biz_user,
-            status=PaymentAttemptStatus.SUCCEEDED, provider_reference="JP-REF-1",
-        )
-        PaymentDeclaration.objects.filter(pk=self.declaration.pk).update(
-            provider_confirmed=True, transaction_reference="JP-REF-1",
-            declared_at=timezone.now() - datetime.timedelta(hours=25))
-
-        def wage_list():
-            self.client.force_authenticate(user=self.worker)
-            return self.client.get(reverse("wage-list"))
-
-        before = self._check(audit_fails, wage_list)
-        self.assertEqual(before["wage"], WageObligationStatus.AWAITING_ACK)
-        response = wage_list()  # control: without the failure it is acknowledged, with its audit entry
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(self._snapshot()["wage"], WageObligationStatus.VERIFIED_PAID)
-        self.assertTrue(AuditEvent.objects.filter(action="payment_auto_acknowledged").exists())
 
     def test_actions_succeed_with_their_audit_and_dispute(self):
         """Control: without a forced failure the same requests succeed and leave their records."""

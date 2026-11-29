@@ -19,6 +19,7 @@ from assignments.serializers import (
     CompletionRecordSerializer, CompletionSubmitSerializer,
 )
 from jobs.models import JobApplication, ApplicationStatus, JobListing, JobListingStatus
+from yawmiyati.lazy import run_item
 from yawmiyati.money import format_money
 
 logger = logging.getLogger(__name__)
@@ -651,61 +652,73 @@ def _create_wage_obligation(assignment):
 
 
 def _auto_confirm_pending(assignment):
-    from audit.models import AuditEvent
+    """The 24-hour auto-confirm of attendance and completion, run lazily when lists and screens
+    load. Each record is confirmed in its own transaction (yawmiyati.lazy.run_item): a failure
+    rolls back that record alone, is logged, and is retried on the next request."""
     now = timezone.now()
     cutoff = now - datetime.timedelta(hours=24)
 
-    for record in list(AttendanceRecord.objects.filter(
+    for record_pk in list(AttendanceRecord.objects.filter(
         assignment=assignment,
         status=AttendanceStatus.SUBMITTED,
         submitted_at__lte=cutoff,
-    )):
-        with transaction.atomic():
-            r = AttendanceRecord.objects.select_for_update().get(pk=record.pk)
-            if r.status != AttendanceStatus.SUBMITTED:
-                continue
-            r.status = AttendanceStatus.CONFIRMED
-            r.confirmed_at = now
-            r.save(update_fields=["status", "confirmed_at"])
-            worker = assignment.worker
-            biz_user = assignment.job.business.user
-            title = f"تم التأكيد التلقائي: حضور {assignment.job.title} ليوم {r.work_date}"
-            body = "لم يُستجب خلال 24 ساعة، تم التأكيد تلقائياً."
-            _notify(worker, "ATTENDANCE_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
-            _notify(biz_user, "ATTENDANCE_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
-            AuditEvent.objects.create(
-                actor=None,
-                action="attendance_auto_confirmed",
-                model_name="AttendanceRecord",
-                object_id=str(r.pk),
-            )
+    ).values_list("pk", flat=True)):
+        run_item("attendance confirmation", record_pk,
+                 lambda: _auto_confirm_attendance(assignment, record_pk, now))
 
-    comp = CompletionRecord.objects.filter(
+    comp_pk = CompletionRecord.objects.filter(
         assignment=assignment,
         status=CompletionStatus.SUBMITTED,
         submitted_at__lte=cutoff,
-    ).first()
-    if comp is None:
+    ).values_list("pk", flat=True).first()
+    if comp_pk is None:
         return
-    with transaction.atomic():
-        c = CompletionRecord.objects.select_for_update().get(pk=comp.pk)
-        if c.status != CompletionStatus.SUBMITTED:
-            return
-        c.status = CompletionStatus.CONFIRMED
-        c.confirmed_at = now
-        c.save(update_fields=["status", "confirmed_at"])
-        assignment.status = AssignmentStatus.COMPLETED
-        assignment.save(update_fields=["status"])
-        _create_wage_obligation(assignment)
-        worker = assignment.worker
-        biz_user = assignment.job.business.user
-        title = f"تم التأكيد التلقائي: إتمام {assignment.job.title}"
-        body = "لم يُستجب خلال 24 ساعة، تم تأكيد إتمام المهمة تلقائياً."
-        _notify(worker, "COMPLETION_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
-        _notify(biz_user, "COMPLETION_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
-        AuditEvent.objects.create(
-            actor=None,
-            action="completion_auto_confirmed",
-            model_name="CompletionRecord",
-            object_id=str(c.pk),
-        )
+    if not run_item("completion confirmation", comp_pk, lambda: _auto_confirm_completion(assignment, comp_pk, now)):
+        assignment.refresh_from_db(fields=["status"])  # the rolled-back status must not be served
+
+
+def _auto_confirm_attendance(assignment, record_pk, now):
+    from audit.models import AuditEvent
+    r = AttendanceRecord.objects.select_for_update().get(pk=record_pk)
+    if r.status != AttendanceStatus.SUBMITTED:
+        return
+    r.status = AttendanceStatus.CONFIRMED
+    r.confirmed_at = now
+    r.save(update_fields=["status", "confirmed_at"])
+    worker = assignment.worker
+    biz_user = assignment.job.business.user
+    title = f"تم التأكيد التلقائي: حضور {assignment.job.title} ليوم {r.work_date}"
+    body = "لم يُستجب خلال 24 ساعة، تم التأكيد تلقائياً."
+    _notify(worker, "ATTENDANCE_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
+    _notify(biz_user, "ATTENDANCE_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
+    AuditEvent.objects.create(
+        actor=None,
+        action="attendance_auto_confirmed",
+        model_name="AttendanceRecord",
+        object_id=str(r.pk),
+    )
+
+
+def _auto_confirm_completion(assignment, comp_pk, now):
+    from audit.models import AuditEvent
+    c = CompletionRecord.objects.select_for_update().get(pk=comp_pk)
+    if c.status != CompletionStatus.SUBMITTED:
+        return
+    c.status = CompletionStatus.CONFIRMED
+    c.confirmed_at = now
+    c.save(update_fields=["status", "confirmed_at"])
+    assignment.status = AssignmentStatus.COMPLETED
+    assignment.save(update_fields=["status"])
+    _create_wage_obligation(assignment)
+    worker = assignment.worker
+    biz_user = assignment.job.business.user
+    title = f"تم التأكيد التلقائي: إتمام {assignment.job.title}"
+    body = "لم يُستجب خلال 24 ساعة، تم تأكيد إتمام المهمة تلقائياً."
+    _notify(worker, "COMPLETION_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
+    _notify(biz_user, "COMPLETION_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
+    AuditEvent.objects.create(
+        actor=None,
+        action="completion_auto_confirmed",
+        model_name="CompletionRecord",
+        object_id=str(c.pk),
+    )

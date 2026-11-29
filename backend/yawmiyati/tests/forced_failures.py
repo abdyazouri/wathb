@@ -30,6 +30,20 @@ def dispute_fails(failure):
     return mock.patch.object(Dispute.objects, "create", side_effect=failure)
 
 
+def audit_fails_when(failure, matches):
+    """Only the audit entries for which matches(**fields) is true fail; the others are saved."""
+    real_create = AuditEvent.objects.create
+
+    def create(**fields):
+        if matches(**fields):
+            if callable(failure):
+                return failure()
+            raise failure
+        return real_create(**fields)
+
+    return mock.patch.object(AuditEvent.objects, "create", side_effect=create)
+
+
 class RollbackAssertions:
     """Mixin for APITransactionTestCase: the request fails with the Arabic server error and
     snapshot() is unchanged, for every forced failure."""
