@@ -1,5 +1,6 @@
 import hashlib
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, status
@@ -143,6 +144,7 @@ class AdminBusinessListView(generics.ListAPIView):
 class AdminBusinessVerifyView(APIView):
     permission_classes = [IsAdminRole]
 
+    @transaction.atomic
     def patch(self, request, pk):
         from accounts.models import BusinessProfile
         try:
@@ -203,6 +205,7 @@ class AdminWorkerListView(generics.ListAPIView):
 class AdminWorkerVerifyView(APIView):
     permission_classes = [IsAdminRole]
 
+    @transaction.atomic
     def patch(self, request, pk):
         try:
             wp = WorkerProfile.objects.select_related("user").get(pk=pk)
@@ -343,14 +346,12 @@ class DeleteAccountView(APIView):
 
 
 def _log_audit(actor, action, model_name, object_id, details=None):
-    try:
-        from audit.models import AuditEvent
-        AuditEvent.objects.create(
-            actor=actor,
-            action=action,
-            model_name=model_name,
-            object_id=object_id,
-            details=details or {},
-        )
-    except Exception:
-        pass
+    """Raises on failure, so the action it records rolls back with it."""
+    from audit.models import AuditEvent
+    AuditEvent.objects.create(
+        actor=actor,
+        action=action,
+        model_name=model_name,
+        object_id=object_id,
+        details=details or {},
+    )

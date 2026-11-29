@@ -1,4 +1,6 @@
 import datetime
+import logging
+
 from django.db import transaction
 from django.http import FileResponse
 from django.utils import timezone
@@ -23,6 +25,8 @@ from wages.serializers import (
     WageObligationSerializer, PaymentDeclarationSerializer,
     PaymentDeclarationCreateSerializer, PaymentEvidenceSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class WageObligationListView(generics.ListAPIView):
@@ -201,6 +205,8 @@ class DisputePaymentView(APIView):
             category=category,
             description=description,
         )
+        _log_audit(request.user, "payment_disputed", "WageObligation", str(obligation.pk),
+                   {"declaration_id": str(declaration.pk) if declaration else None})
 
         return Response(WageObligationSerializer(obligation).data)
 
@@ -381,6 +387,7 @@ def _detect_mime_from_bytes(data):
 
 
 def _notify_worker(worker, notification_type, obligation):
+    """A failed notification must not undo the payment declaration: it gets its own savepoint."""
     try:
         from notifications.models import Notification
         amount = format_money(obligation.amount)
@@ -390,16 +397,17 @@ def _notify_worker(worker, notification_type, obligation):
         bodies = {
             "PAYMENT_DECLARED": f"أعلن صاحب العمل عن دفع {amount}. الرجاء تأكيد الاستلام.",
         }
-        Notification.objects.create(
-            recipient=worker,
-            notification_type=notification_type,
-            title=titles.get(notification_type, "إشعار أجر"),
-            body=bodies.get(notification_type, ""),
-            related_model="WageObligation",
-            related_id=str(obligation.pk),
-        )
+        with transaction.atomic():
+            Notification.objects.create(
+                recipient=worker,
+                notification_type=notification_type,
+                title=titles.get(notification_type, "إشعار أجر"),
+                body=bodies.get(notification_type, ""),
+                related_model="WageObligation",
+                related_id=str(obligation.pk),
+            )
     except Exception:
-        pass
+        logger.exception("Wage notification %s not created for wage %s", notification_type, obligation.pk)
 
 
 class AdminStaleWageListView(APIView):
@@ -543,28 +551,24 @@ def _auto_confirm_all_pending():
 
 
 def _log_audit(actor, action, model_name, object_id, details=None):
-    try:
-        from audit.models import AuditEvent
-        AuditEvent.objects.create(
-            actor=actor,
-            action=action,
-            model_name=model_name,
-            object_id=object_id,
-            details=details or {},
-        )
-    except Exception:
-        pass
+    """Raises on failure, so the action it records rolls back with it."""
+    from audit.models import AuditEvent
+    AuditEvent.objects.create(
+        actor=actor,
+        action=action,
+        model_name=model_name,
+        object_id=object_id,
+        details=details or {},
+    )
 
 
 def _create_dispute(raised_by, assignment, wage_obligation, category, description):
-    try:
-        from disputes.models import Dispute
-        Dispute.objects.create(
-            category=category,
-            assignment=assignment,
-            wage_obligation=wage_obligation,
-            raised_by=raised_by,
-            description=description,
-        )
-    except Exception:
-        pass
+    """Raises on failure: a wage is never left DISPUTED without its dispute record."""
+    from disputes.models import Dispute
+    Dispute.objects.create(
+        category=category,
+        assignment=assignment,
+        wage_obligation=wage_obligation,
+        raised_by=raised_by,
+        description=description,
+    )

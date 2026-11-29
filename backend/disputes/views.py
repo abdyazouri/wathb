@@ -1,3 +1,5 @@
+import logging
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -10,6 +12,8 @@ from accounts.models import Role
 from accounts.permissions import IsAdminRole
 from disputes.models import Dispute, DisputeEvent, DisputeStatus
 from disputes.serializers import DisputeSerializer, DisputeCreateSerializer, DisputeEventSerializer
+
+logger = logging.getLogger(__name__)
 
 
 class DisputeListCreateView(generics.ListCreateAPIView):
@@ -147,29 +151,29 @@ class AdminDisputeResolveView(APIView):
 
 
 def _notify_dispute_resolved(dispute, notes):
+    """A failed notification must not undo the resolution: it gets its own savepoint."""
     try:
         from notifications.models import Notification
-        Notification.objects.create(
-            recipient=dispute.raised_by,
-            notification_type="DISPUTE_STATUS_CHANGED",
-            title="تم حل النزاع",
-            body=f"تم حل نزاعك. ملاحظات المسؤول: {notes[:100]}",
-            related_model="Dispute",
-            related_id=str(dispute.pk),
-        )
+        with transaction.atomic():
+            Notification.objects.create(
+                recipient=dispute.raised_by,
+                notification_type="DISPUTE_STATUS_CHANGED",
+                title="تم حل النزاع",
+                body=f"تم حل نزاعك. ملاحظات المسؤول: {notes[:100]}",
+                related_model="Dispute",
+                related_id=str(dispute.pk),
+            )
     except Exception:
-        pass
+        logger.exception("Dispute-resolved notification not created for dispute %s", dispute.pk)
 
 
 def _log_audit(actor, action, model_name, object_id, details=None):
-    try:
-        from audit.models import AuditEvent
-        AuditEvent.objects.create(
-            actor=actor,
-            action=action,
-            model_name=model_name,
-            object_id=object_id,
-            details=details or {},
-        )
-    except Exception:
-        pass
+    """Raises on failure, so the action it records rolls back with it."""
+    from audit.models import AuditEvent
+    AuditEvent.objects.create(
+        actor=actor,
+        action=action,
+        model_name=model_name,
+        object_id=object_id,
+        details=details or {},
+    )

@@ -1,3 +1,5 @@
+import logging
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import generics, status
@@ -13,6 +15,8 @@ from jobs.serializers import (
     JobListingCreateSerializer,
     JobApplicationSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class JobListView(generics.ListCreateAPIView):
@@ -514,6 +518,7 @@ def _close_open_offer(app, new_status, reason=""):
 
 
 def _notify_worker(worker, notification_type, job):
+    """A failed notification must not undo the action: it gets its own savepoint."""
     try:
         from notifications.models import Notification
         titles = {
@@ -526,13 +531,14 @@ def _notify_worker(worker, notification_type, job):
             "APPLICATION_REJECTED": f"تم رفض طلبك للوظيفة '{job.title}'.",
             "JOB_CANCELLED": f"أُلغيت الوظيفة '{job.title}' بتاريخ {job.work_date}.",
         }
-        Notification.objects.create(
-            recipient=worker,
-            notification_type=notification_type,
-            title=titles.get(notification_type, ""),
-            body=bodies.get(notification_type, ""),
-            related_model="JobListing",
-            related_id=str(job.id),
-        )
+        with transaction.atomic():
+            Notification.objects.create(
+                recipient=worker,
+                notification_type=notification_type,
+                title=titles.get(notification_type, ""),
+                body=bodies.get(notification_type, ""),
+                related_model="JobListing",
+                related_id=str(job.id),
+            )
     except Exception:
-        pass
+        logger.exception("Job notification %s not created for job %s", notification_type, job.pk)

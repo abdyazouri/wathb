@@ -1,4 +1,5 @@
 import datetime
+import logging
 
 from django.db import transaction
 from django.utils import timezone
@@ -19,6 +20,8 @@ from assignments.serializers import (
 )
 from jobs.models import JobApplication, ApplicationStatus, JobListing, JobListingStatus
 from yawmiyati.money import format_money
+
+logger = logging.getLogger(__name__)
 
 
 class AssignmentListView(generics.ListAPIView):
@@ -600,18 +603,20 @@ def _audit(actor, action, model_name, object_id, details=None):
 
 
 def _notify(recipient, notification_type, title, body, related_model, related_id):
+    """A failed notification must not undo the action: it gets its own savepoint."""
     try:
         from notifications.models import Notification
-        Notification.objects.create(
-            recipient=recipient,
-            notification_type=notification_type,
-            title=title,
-            body=body,
-            related_model=related_model,
-            related_id=related_id,
-        )
+        with transaction.atomic():
+            Notification.objects.create(
+                recipient=recipient,
+                notification_type=notification_type,
+                title=title,
+                body=body,
+                related_model=related_model,
+                related_id=related_id,
+            )
     except Exception:
-        pass
+        logger.exception("Notification %s not created for %s %s", notification_type, related_model, related_id)
 
 
 def _create_wage_obligation(assignment):

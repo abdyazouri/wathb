@@ -105,6 +105,7 @@ class AdminApproveFundingView(APIView):
 class AdminRejectFundingView(APIView):
     permission_classes = [IsAdminRole]
 
+    @transaction.atomic
     def post(self, request, pk):
         try:
             proposal = FundingProposal.objects.get(pk=pk)
@@ -191,14 +192,12 @@ class AdminAllocateFundingView(APIView):
 
 
 def _log_audit(actor, action, model_name, object_id, details=None):
-    try:
-        from audit.models import AuditEvent
-        AuditEvent.objects.create(
-            actor=actor,
-            action=action,
-            model_name=model_name,
-            object_id=object_id,
-            details=details or {},
-        )
-    except Exception:
-        pass
+    """Raises on failure, so the action it records rolls back with it."""
+    from audit.models import AuditEvent
+    AuditEvent.objects.create(
+        actor=actor,
+        action=action,
+        model_name=model_name,
+        object_id=object_id,
+        details=details or {},
+    )
