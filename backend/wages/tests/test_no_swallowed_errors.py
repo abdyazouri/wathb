@@ -183,3 +183,26 @@ class DisputeResolveRollbackTests(RollbackAssertions, APITransactionTestCase):
 
         before = self.assert_rolls_back(audit_fails, resolve, self._snapshot)
         self.assertEqual(before[:3], (DisputeStatus.OPEN, "", None))
+
+
+class DisputeOpenRollbackTests(RollbackAssertions, APITransactionTestCase):
+    """POST /disputes/: no dispute or opening event is saved without its dispute_opened audit entry."""
+
+    def setUp(self):
+        super().setUp()
+        _, biz_profile = make_business("+970599017031")
+        self.worker = make_worker("+970599017032")
+        _, self.assignment = make_job_and_assignment(biz_profile, self.worker)
+
+    def _snapshot(self):
+        return (Dispute.objects.count(), DisputeEvent.objects.count(), AuditEvent.objects.count())
+
+    def test_open_rolls_back_when_audit_fails(self):
+        def open_dispute():
+            self.client.force_authenticate(user=self.worker)
+            return self.client.post(reverse("dispute-list"), {
+                "category": "OTHER", "assignment": str(self.assignment.pk), "description": "مشكلة",
+            }, format="json")
+
+        before = self.assert_rolls_back(audit_fails, open_dispute, self._snapshot)
+        self.assertEqual(before, (0, 0, 0))

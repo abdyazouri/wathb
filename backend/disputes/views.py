@@ -35,13 +35,20 @@ class DisputeListCreateView(generics.ListCreateAPIView):
         return Dispute.objects.filter(raised_by=user).select_related("raised_by", "assigned_to", "wage_obligation")
 
     def perform_create(self, serializer):
-        dispute = serializer.save(raised_by=self.request.user)
-        DisputeEvent.objects.create(
-            dispute=dispute,
-            actor=self.request.user,
-            action="opened",
-            notes=dispute.description[:200],
-        )
+        """The dispute, its opening event and its audit entry are saved together, or not at all."""
+        with transaction.atomic():
+            dispute = serializer.save(raised_by=self.request.user)
+            DisputeEvent.objects.create(
+                dispute=dispute,
+                actor=self.request.user,
+                action="opened",
+                notes=dispute.description[:200],
+            )
+            _log_audit(self.request.user, "dispute_opened", "Dispute", str(dispute.pk), {
+                "category": dispute.category,
+                "assignment_id": str(dispute.assignment_id),
+                "wage_obligation_id": str(dispute.wage_obligation_id) if dispute.wage_obligation_id else None,
+            })
 
 
 class DisputeDetailView(generics.RetrieveAPIView):

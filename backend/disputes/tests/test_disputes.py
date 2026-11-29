@@ -285,3 +285,28 @@ class WageDisputeResolveTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         other.refresh_from_db()
         self.assertEqual(other.status, DisputeStatus.RESOLVED)
+
+
+class DisputeOpenTests(APITestCase):
+    """POST /disputes/: the dispute, its opening event and the dispute_opened audit entry."""
+
+    def setUp(self):
+        self.biz_user, self.biz_profile = make_business("+970599011030")
+        self.worker = make_worker("+970599011031")
+        self.job, self.assignment = make_job_and_assignment(self.biz_profile, self.worker)
+
+    def test_opening_a_dispute_is_audited(self):
+        from audit.models import AuditEvent
+        self.client.force_authenticate(user=self.worker)
+        response = self.client.post(reverse("dispute-list"), {
+            "category": "WORK_INCOMPLETE", "assignment": str(self.assignment.pk), "description": "لم يكتمل العمل",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        dispute = Dispute.objects.get()
+        self.assertEqual((dispute.raised_by, dispute.status), (self.worker, DisputeStatus.OPEN))
+        self.assertTrue(DisputeEvent.objects.filter(dispute=dispute, action="opened").exists())
+        event = AuditEvent.objects.get(action="dispute_opened", object_id=str(dispute.pk))
+        self.assertEqual(event.actor, self.worker)
+        self.assertEqual(event.details, {"category": "WORK_INCOMPLETE", "assignment_id": str(self.assignment.pk),
+                                         "wage_obligation_id": None})
+        self.assertNotIn("لم يكتمل العمل", str(event.details))  # the description stays out of the audit log
