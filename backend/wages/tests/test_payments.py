@@ -71,16 +71,20 @@ class PaymentTestBase(APITestCase):
         self.client.force_authenticate(user=user)
         return self.client
 
+    # The worker's «وصلك أجرك» is sent after commit: run those callbacks, as a real commit would.
     def info(self, user=None):
-        return self.as_user(user or self.biz_user).get(reverse("wage-payment", args=[self.obligation.pk]))
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.as_user(user or self.biz_user).get(reverse("wage-payment", args=[self.obligation.pk]))
 
     def initiate(self, user=None, **body):
-        return self.as_user(user or self.biz_user).post(
-            reverse("wage-payment-initiate", args=[self.obligation.pk]), body, format="json")
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.as_user(user or self.biz_user).post(
+                reverse("wage-payment-initiate", args=[self.obligation.pk]), body, format="json")
 
     def confirm(self, code=VALID_CODE, user=None):
-        return self.as_user(user or self.biz_user).post(
-            reverse("wage-payment-confirm", args=[self.obligation.pk]), {"code": code}, format="json")
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.as_user(user or self.biz_user).post(
+                reverse("wage-payment-confirm", args=[self.obligation.pk]), {"code": code}, format="json")
 
     def age_code(self, seconds=61):
         PaymentAttempt.objects.filter(wage_obligation=self.obligation).update(

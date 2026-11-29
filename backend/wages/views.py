@@ -367,14 +367,19 @@ def _notify_settlement(obligation, verified, notes):
              f"راجع المشرف النزاع ولم يثبت دفع {amount}. ادفع الأجر للعامل ثم أعلن عن الدفع من جديد.{note}"),
         ]
     for recipient, title, body in messages:
-        Notification.objects.create(
-            recipient=recipient,
-            notification_type=notification_type,
-            title=title,
-            body=body,
-            related_model="WageObligation",
-            related_id=str(obligation.pk),
-        )
+        # A failed notification must not undo the settlement: each gets its own savepoint.
+        try:
+            with transaction.atomic():
+                Notification.objects.create(
+                    recipient=recipient,
+                    notification_type=notification_type,
+                    title=title,
+                    body=body,
+                    related_model="WageObligation",
+                    related_id=str(obligation.pk),
+                )
+        except Exception:
+            logger.exception("Settlement notification not created for wage %s", obligation.pk)
 
 
 def _detect_mime_from_bytes(data):

@@ -150,10 +150,15 @@ def _admin_audit(request, action, job, **details):
 
 
 def _notify_business(job, notification_type, title, body):
-    """In-app notification to the business; opens the job's applicants in the app."""
+    """In-app notification to the business; opens the job's applicants in the app.
+    A failed notification must not undo the admin's action: it gets its own savepoint."""
     from notifications.models import Notification
-    Notification.objects.create(recipient=job.business.user, notification_type=notification_type, title=title,
-                                body=body, related_model="JobListing", related_id=str(job.pk))
+    try:
+        with transaction.atomic():
+            Notification.objects.create(recipient=job.business.user, notification_type=notification_type,
+                                        title=title, body=body, related_model="JobListing", related_id=str(job.pk))
+    except Exception:
+        logger.exception("Business notification %s not created for job %s", notification_type, job.pk)
 
 
 class AdminBusinessJobsView(APIView):

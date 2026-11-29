@@ -6,6 +6,7 @@ inside transaction.atomic(). The one-time code is relayed once to the provider a
 never stored, logged, audited or echoed back.
 """
 import datetime
+import logging
 import re
 
 from django.db import transaction
@@ -37,6 +38,8 @@ ERRORS = {
 }
 TIMEOUT_DETAIL = "لم يصل رد من Jawwal Pay. سنتحقق من حالة التحويل قبل أي محاولة جديدة."
 
+logger = logging.getLogger(__name__)
+
 
 def _audit(actor, action, attempt_or_obligation, details=None):
     from audit.models import AuditEvent
@@ -46,12 +49,13 @@ def _audit(actor, action, attempt_or_obligation, details=None):
     )
 
 
-def _lock_wage(request, pk):
-    """The wage of a job owned by this business, locked. None → 404."""
+def _lock_wage(request, pk, lock=True):
+    """The wage of a job owned by this business, locked (unless lock=False). None → 404."""
+    qs = WageObligation.objects.select_related("assignment__worker__worker_profile", "assignment__job__business")
+    if lock:
+        qs = qs.select_for_update(of=("self",))
     try:
-        return WageObligation.objects.select_for_update(of=("self",)).select_related(
-            "assignment__worker__worker_profile", "assignment__job__business",
-        ).get(pk=pk, assignment__job__business__user=request.user)
+        return qs.get(pk=pk, assignment__job__business__user=request.user)
     except WageObligation.DoesNotExist:
         return None
 
@@ -63,7 +67,11 @@ def _open_attempt(obligation):
 
 
 def _finalize_paid(obligation, attempt, reference):
-    """The provider confirmed the transfer: record it and tell the worker."""
+    """The provider confirmed the transfer: record it, then tell the worker after commit.
+
+    Callers commit right after this (nothing else runs in the same transaction), so a later
+    failure — building the response, the notification — can never roll back a confirmed payment
+    and its reference. The notification is sent by transaction.on_commit."""
     now = timezone.now()
     attempt.status = PaymentAttemptStatus.SUCCEEDED
     attempt.provider_reference = reference or attempt.provider_reference
@@ -83,16 +91,25 @@ def _finalize_paid(obligation, attempt, reference):
     obligation.save(update_fields=["status"])
     _audit(attempt.initiated_by, "payment_succeeded", attempt,
            {"amount": attempt.amount, "reference": attempt.provider_reference, "declaration_id": str(declaration.pk)})
+    worker, amount, obligation_pk = obligation.assignment.worker, attempt.amount, obligation.pk
+    transaction.on_commit(lambda: _notify_paid(worker, amount, obligation_pk), robust=True)
+
+
+def _notify_paid(worker, amount, obligation_pk):
+    """After commit: a failure here is logged and never touches the recorded payment."""
     from notifications.models import Notification
-    amount = format_money(attempt.amount)
-    Notification.objects.create(
-        recipient=obligation.assignment.worker,
-        notification_type="PAYMENT_DECLARED",
-        title=f"وصلك أجرك: {amount}",
-        body=f"حُوِّل أجرك {amount} إلى محفظتك في Jawwal Pay. إن لم يصلك اضغط «لم أستلم أجري» خلال ٢٤ ساعة.",
-        related_model="WageObligation",
-        related_id=str(obligation.pk),
-    )
+    try:
+        amount = format_money(amount)
+        Notification.objects.create(
+            recipient=worker,
+            notification_type="PAYMENT_DECLARED",
+            title=f"وصلك أجرك: {amount}",
+            body=f"حُوِّل أجرك {amount} إلى محفظتك في Jawwal Pay. إن لم يصلك اضغط «لم أستلم أجري» خلال ٢٤ ساعة.",
+            related_model="WageObligation",
+            related_id=str(obligation_pk),
+        )
+    except Exception:
+        logger.exception("Payment notification not created for wage %s", obligation_pk)
 
 
 def _reconcile(obligation, attempt, provider):
@@ -148,39 +165,46 @@ class PaymentInfoView(APIView):
     """GET wages/<pk>/payment/ — everything the «تحويل الأجر» screen shows, read-only."""
     permission_classes = [IsBusiness]
 
-    @transaction.atomic
     def get(self, request, pk):
-        obligation = _lock_wage(request, pk)
-        if obligation is None:
-            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        attempt = _open_attempt(obligation)
-        if attempt is not None and attempt.status == PaymentAttemptStatus.UNKNOWN and payment_mode() == AUTOMATIC:
-            _reconcile(obligation, attempt, get_provider())
-        return Response(_payment_info(obligation))
+        with transaction.atomic():  # a reconciled payment is committed before the screen is built
+            obligation = _lock_wage(request, pk)
+            if obligation is None:
+                return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+            attempt = _open_attempt(obligation)
+            if attempt is not None and attempt.status == PaymentAttemptStatus.UNKNOWN and payment_mode() == AUTOMATIC:
+                _reconcile(obligation, attempt, get_provider())
+        return Response(_payment_info(_lock_wage(request, pk, lock=False)))
 
 
 class PaymentInitiateView(APIView):
     """POST wages/<pk>/payment/initiate/ — «إرسال»: start the transfer (or re-send the code)."""
     permission_classes = [IsBusiness]
 
-    @transaction.atomic
     def post(self, request, pk):
+        with transaction.atomic():
+            obligation = _lock_wage(request, pk)
+            if obligation is None:
+                return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+            if payment_mode() != AUTOMATIC:
+                return Response({"detail": "التحويل الآلي غير مفعّل. حوّل من تطبيق Jawwal Pay ثم اضغط «حوّلت الأجر»."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            attempt = _open_attempt(obligation)
+            if attempt is not None and attempt.status == PaymentAttemptStatus.UNKNOWN:
+                # A previous attempt timed out: never start another before knowing what happened.
+                # What the provider says is committed here, before anything else can fail.
+                _reconcile(obligation, attempt, get_provider())
+        return self._initiate(request, pk)
+
+    @transaction.atomic
+    def _initiate(self, request, pk):
         obligation = _lock_wage(request, pk)
         if obligation is None:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        if payment_mode() != AUTOMATIC:
-            return Response({"detail": "التحويل الآلي غير مفعّل. حوّل من تطبيق Jawwal Pay ثم اضغط «حوّلت الأجر»."},
-                            status=status.HTTP_400_BAD_REQUEST)
         provider = get_provider()
-
         attempt = _open_attempt(obligation)
         if attempt is not None and attempt.status == PaymentAttemptStatus.UNKNOWN:
-            # A previous attempt timed out: never start another before knowing what happened.
-            if _reconcile(obligation, attempt, provider) == PaymentAttemptStatus.UNKNOWN:
-                return Response({"detail": "ما زلنا نتحقق من التحويل السابق. حاول بعد قليل."},
-                                status=status.HTTP_409_CONFLICT)
-            obligation.refresh_from_db()
-            attempt = _open_attempt(obligation)
+            return Response({"detail": "ما زلنا نتحقق من التحويل السابق. حاول بعد قليل."},
+                            status=status.HTTP_409_CONFLICT)
 
         if obligation.status not in PAYABLE:
             return Response({"detail": "تم تحويل هذا الأجر.", **_payment_info(obligation)}, status=status.HTTP_409_CONFLICT)
@@ -247,9 +271,19 @@ class PaymentConfirmView(APIView):
     permission_classes = [IsBusiness]
 
     @sensitive_variables("code")
-    @transaction.atomic
     def post(self, request, pk):
         code = str(request.data.get("code") or "").strip()
+        response = self._confirm(request, pk, code)
+        if response is not None:
+            return response
+        # Paid and committed: a failure from here on cannot roll the payment back.
+        return Response(_payment_info(_lock_wage(request, pk, lock=False)))
+
+    @sensitive_variables("code")
+    @transaction.atomic
+    def _confirm(self, request, pk, code):
+        """Relay the code under the wage lock. Returns an error response, or None once the provider
+        confirmed and the payment is recorded (committed when this returns)."""
         obligation = _lock_wage(request, pk)
         if obligation is None:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
@@ -287,4 +321,4 @@ class PaymentConfirmView(APIView):
             return Response({"detail": TIMEOUT_DETAIL}, status=status.HTTP_504_GATEWAY_TIMEOUT)
 
         _finalize_paid(obligation, attempt, reference)
-        return Response(_payment_info(obligation, attempt))
+        return None
