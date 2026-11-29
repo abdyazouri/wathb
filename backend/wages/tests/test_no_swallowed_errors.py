@@ -14,7 +14,10 @@ from accounts.models import Role
 from audit.models import AuditEvent
 from disputes.models import Dispute, DisputeEvent, DisputeStatus
 from notifications.models import Notification
-from wages.models import PaymentDeclaration, PaymentDeclarationStatus, WageObligation, WageObligationStatus
+from wages.models import (
+    PaymentAttempt, PaymentAttemptStatus, PaymentDeclaration, PaymentDeclarationStatus,
+    WageObligation, WageObligationStatus,
+)
 from wages.tests.test_wages import (
     make_business, make_declaration, make_job_and_assignment, make_obligation, make_user, make_worker,
 )
@@ -125,8 +128,15 @@ class WageActionRollbackTests(RollbackAssertions, APITransactionTestCase):
 
     def test_auto_acknowledge_rolls_back_when_audit_fails(self):
         """A provider-confirmed transfer acknowledged after 24 hours, when the wage list loads."""
+        PaymentAttempt.objects.create(
+            wage_obligation=self.obligation, provider="fake", idempotency_key=f"test-{self.obligation.pk}",
+            amount=self.obligation.amount, currency="ILS", payer_wallet="0599000001",
+            payee_wallet=self.worker.phone, initiated_by=self.biz_user,
+            status=PaymentAttemptStatus.SUCCEEDED, provider_reference="JP-REF-1",
+        )
         PaymentDeclaration.objects.filter(pk=self.declaration.pk).update(
-            provider_confirmed=True, declared_at=timezone.now() - datetime.timedelta(hours=25))
+            provider_confirmed=True, transaction_reference="JP-REF-1",
+            declared_at=timezone.now() - datetime.timedelta(hours=25))
 
         def wage_list():
             self.client.force_authenticate(user=self.worker)

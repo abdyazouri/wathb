@@ -514,14 +514,25 @@ class AdminPhoneResolveView(APIView):
 
 def auto_acknowledge_provider_payments():
     """A transfer the provider itself confirmed counts as received after 24 hours unless the
-    worker pressed «لم أستلم أجري». Manual declarations are never acknowledged this way."""
+    worker pressed «لم أستلم أجري». It applies only to a declaration recorded by the automatic
+    transfer: provider_confirmed (set only by payment_views._finalize_paid, never by the API),
+    a non-empty provider reference, and a SUCCEEDED transfer of that wage with that reference.
+    Manual declarations («حوّلت الأجر») always wait for the worker or the admin phone procedure."""
+    from django.db.models import Exists, OuterRef
+    from wages.models import PaymentAttemptStatus
+
     cutoff = timezone.now() - datetime.timedelta(hours=24)
+    provider_transfer = PaymentAttempt.objects.filter(
+        wage_obligation=OuterRef("wage_obligation"),
+        status=PaymentAttemptStatus.SUCCEEDED,
+        provider_reference=OuterRef("transaction_reference"),
+    )
     due = PaymentDeclaration.objects.filter(
         provider_confirmed=True,
         status=PaymentDeclarationStatus.SUBMITTED,
         declared_at__lte=cutoff,
         wage_obligation__status=WageObligationStatus.AWAITING_ACK,
-    ).values_list("wage_obligation_id", "pk")
+    ).exclude(transaction_reference="").filter(Exists(provider_transfer)).values_list("wage_obligation_id", "pk")
     for obligation_id, declaration_id in list(due):
         with transaction.atomic():
             obligation = WageObligation.objects.select_for_update().get(pk=obligation_id)

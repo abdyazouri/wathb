@@ -347,11 +347,19 @@ class ProviderSafetyTests(APITestCase):
 
 class AcknowledgementWindowTests(PaymentTestBase):
 
-    def _declare(self, provider_confirmed, age_hours):
+    def _declare(self, provider_confirmed, age_hours, reference="JP-REF-1", transfer=True):
+        """provider_confirmed: as recorded by the automatic transfer (with its SUCCEEDED attempt
+        unless transfer=False); otherwise a manual «حوّلت الأجر» declaration with its reference."""
+        if provider_confirmed and transfer:
+            PaymentAttempt.objects.create(
+                wage_obligation=self.obligation, provider="fake", idempotency_key=f"test-{self.obligation.pk}",
+                amount=8500, currency="ILS", payer_wallet="0599000001", payee_wallet=self.worker.phone,
+                initiated_by=self.biz_user, status=PaymentAttemptStatus.SUCCEEDED, provider_reference=reference,
+            )
         declaration = PaymentDeclaration.objects.create(
             wage_obligation=self.obligation, declared_amount=8500, currency="ILS",
             payment_date=timezone.localdate(), payment_method="JAWWAL_PAY", declared_by=self.biz_user,
-            provider_confirmed=provider_confirmed,
+            provider_confirmed=provider_confirmed, transaction_reference=reference,
         )
         PaymentDeclaration.objects.filter(pk=declaration.pk).update(
             declared_at=timezone.now() - datetime.timedelta(hours=age_hours))
@@ -374,12 +382,33 @@ class AcknowledgementWindowTests(PaymentTestBase):
         self.assertEqual(declaration.status, PaymentDeclarationStatus.ACKNOWLEDGED)
         self.assertTrue(AuditEvent.objects.filter(action="payment_auto_acknowledged").exists())
 
-    def test_manual_declaration_is_never_acknowledged_automatically(self):
-        self._declare(provider_confirmed=False, age_hours=72)
+    def _assert_waits_for_the_worker(self):
         self.as_user(self.worker).get(reverse("wage-list"))
         self.as_user(self.worker).get(reverse("notification-list"))
         self.obligation.refresh_from_db()
         self.assertEqual(self.obligation.status, WageObligationStatus.AWAITING_ACK)
+        self.assertFalse(AuditEvent.objects.filter(action="payment_auto_acknowledged").exists())
+
+    def test_manual_declaration_is_never_acknowledged_automatically(self):
+        """«حوّلت الأجر» with its Jawwal Pay transaction number, days old: still waits for the worker."""
+        self._declare(provider_confirmed=False, age_hours=72)
+        self._assert_waits_for_the_worker()
+
+    def test_manual_declaration_waits_even_with_an_earlier_transfer_reference(self):
+        """A failed-then-manual payment: an old SUCCEEDED transfer does not make a manual declaration automatic."""
+        self._declare(provider_confirmed=True, age_hours=72, reference="JP-OLD")
+        PaymentDeclaration.objects.filter(wage_obligation=self.obligation).update(
+            status=PaymentDeclarationStatus.REJECTED)
+        self._declare(provider_confirmed=False, age_hours=72, reference="JP-OLD", transfer=False)
+        self._assert_waits_for_the_worker()
+
+    def test_provider_flag_without_a_provider_reference_is_not_acknowledged(self):
+        self._declare(provider_confirmed=True, age_hours=72, reference="")
+        self._assert_waits_for_the_worker()
+
+    def test_provider_flag_without_a_succeeded_transfer_is_not_acknowledged(self):
+        self._declare(provider_confirmed=True, age_hours=72, transfer=False)
+        self._assert_waits_for_the_worker()
 
     def test_worker_can_say_not_received_within_24_hours(self):
         self._declare(provider_confirmed=True, age_hours=2)
