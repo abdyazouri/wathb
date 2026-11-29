@@ -154,7 +154,7 @@ class ScenarioAHappyPath(APITestCase):
 
 class ScenarioBDisputedWage(APITestCase):
     """
-    Worker disputes a payment declaration → admin resolves.
+    Worker disputes a payment declaration → admin settles the wage («الدفع لم يتم»), which resolves the dispute.
     """
 
     def setUp(self):
@@ -184,7 +184,7 @@ class ScenarioBDisputedWage(APITestCase):
             due_date=datetime.date.today() + datetime.timedelta(days=3),
             status=WageObligationStatus.AWAITING_ACK,
         )
-        PaymentDeclaration.objects.create(
+        declaration = PaymentDeclaration.objects.create(
             wage_obligation=obligation,
             declared_by=self.biz_user,
             declared_amount=10000,
@@ -214,16 +214,25 @@ class ScenarioBDisputedWage(APITestCase):
         ids = [str(d["id"]) for d in r.data["results"]]
         self.assertIn(str(dispute.pk), ids)
 
-        # Admin assigns and resolves
+        # Admin assigns, then settles through the wage: the generic resolve refuses a disputed wage
         self.client.force_authenticate(user=self.admin)
         r = self.client.post(reverse("admin-dispute-assign", args=[dispute.pk]))
         self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
 
         r = self.client.post(
             reverse("admin-dispute-resolve", args=[dispute.pk]),
-            {"resolution_notes": "Business confirmed non-payment. Worker compensated."},
+            {"resolution_notes": "Business confirmed non-payment."},
+        )
+        self.assertEqual(r.status_code, status.HTTP_409_CONFLICT, r.data)
+
+        # «الدفع لم يتم»: the wage is due again and the dispute is resolved with it
+        r = self.client.post(
+            reverse("wage-admin-verify", args=[obligation.pk, declaration.pk]),
+            {"action": "reject", "review_notes": "Business confirmed non-payment."},
         )
         self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        obligation.refresh_from_db()
+        self.assertEqual(obligation.status, WageObligationStatus.DUE)
         dispute.refresh_from_db()
         self.assertEqual(dispute.status, DisputeStatus.RESOLVED)
 

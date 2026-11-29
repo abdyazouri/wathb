@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, status
@@ -96,17 +97,33 @@ class AdminDisputeAssignView(APIView):
         return Response(DisputeSerializer(dispute).data)
 
 
+WAGE_SETTLEMENT_REQUIRED = (
+    "هذا النزاع على أجر ما زال متنازعًا عليه. سوِّه من زر «الدفع تم» أو «الدفع لم يتم»، "
+    "فيُحل النزاع مع الأجر."
+)
+
+
 class AdminDisputeResolveView(APIView):
+    """Resolves a dispute with a note. A dispute on a wage that is still DISPUTED is settled only
+    through the wage («الدفع تم» / «الدفع لم يتم», wages AdminVerifyPaymentView), never here,
+    so the wage cannot stay disputed under a resolved dispute."""
     permission_classes = [IsAdminRole]
 
+    @transaction.atomic
     def post(self, request, pk):
+        from wages.models import WageObligation, WageObligationStatus
+
         try:
-            dispute = Dispute.objects.get(pk=pk)
+            dispute = Dispute.objects.select_for_update().get(pk=pk)
         except Dispute.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
 
         if dispute.status not in (DisputeStatus.OPEN, DisputeStatus.IN_REVIEW):
             return Response({"detail": "يمكن حل النزاعات المفتوحة أو قيد المراجعة فقط."}, status=status.HTTP_400_BAD_REQUEST)
+        if dispute.wage_obligation_id is not None and WageObligation.objects.select_for_update().filter(
+            pk=dispute.wage_obligation_id, status=WageObligationStatus.DISPUTED,
+        ).exists():
+            return Response({"detail": WAGE_SETTLEMENT_REQUIRED}, status=status.HTTP_409_CONFLICT)
 
         resolution_notes = request.data.get("resolution_notes", "")
         if not resolution_notes:

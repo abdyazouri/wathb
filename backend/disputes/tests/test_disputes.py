@@ -221,3 +221,67 @@ class DisputeEventTests(APITestCase):
         response = self.client.get(reverse("dispute-events", args=[self.dispute.pk]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 1)
+
+
+class WageDisputeResolveTests(APITestCase):
+    """A dispute on a wage that is still DISPUTED is settled only through the wage
+    («الدفع تم» / «الدفع لم يتم»); the generic resolve endpoint refuses it."""
+
+    def setUp(self):
+        self.admin = make_user("+970599011020", Role.ADMIN, is_staff=True)
+        self.biz_user, self.biz_profile = make_business("+970599011021")
+        self.worker = make_worker("+970599011022")
+        self.job, self.assignment = make_job_and_assignment(self.biz_profile, self.worker)
+        self.obligation = WageObligation.objects.create(
+            assignment=self.assignment, amount=10000, currency="ILS",
+            due_date=datetime.date.today(), status=WageObligationStatus.DISPUTED,
+        )
+        self.dispute = make_dispute(self.assignment, self.worker, obligation=self.obligation)
+        self.client.force_authenticate(user=self.admin)
+
+    def _resolve(self):
+        return self.client.post(
+            reverse("admin-dispute-resolve", args=[self.dispute.pk]),
+            {"resolution_notes": "تمت المراجعة"},
+        )
+
+    def test_refused_while_wage_is_disputed(self):
+        from audit.models import AuditEvent
+        for dispute_status in (DisputeStatus.OPEN, DisputeStatus.IN_REVIEW):
+            with self.subTest(status=dispute_status):
+                self.dispute.status = dispute_status
+                self.dispute.save(update_fields=["status"])
+                response = self._resolve()
+                self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+                self.assertIn("«الدفع تم»", response.data["detail"])
+                self.assertIn("«الدفع لم يتم»", response.data["detail"])
+                self.dispute.refresh_from_db()
+                self.obligation.refresh_from_db()
+                self.assertEqual(self.dispute.status, dispute_status)
+                self.assertEqual(self.dispute.resolution_notes, "")
+                self.assertIsNone(self.dispute.resolved_at)
+                self.assertEqual(self.obligation.status, WageObligationStatus.DISPUTED)
+        self.assertFalse(DisputeEvent.objects.filter(dispute=self.dispute, action="resolved").exists())
+        self.assertFalse(AuditEvent.objects.filter(action="dispute_resolved").exists())
+
+    def test_resolves_when_linked_wage_is_no_longer_disputed(self):
+        for wage_status in (WageObligationStatus.DUE, WageObligationStatus.VERIFIED_PAID,
+                            WageObligationStatus.AWAITING_ACK):
+            with self.subTest(wage_status=wage_status):
+                self.obligation.status = wage_status
+                self.obligation.save(update_fields=["status"])
+                self.dispute.status = DisputeStatus.OPEN
+                self.dispute.save(update_fields=["status"])
+                response = self._resolve()
+                self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+                self.dispute.refresh_from_db()
+                self.assertEqual(self.dispute.status, DisputeStatus.RESOLVED)
+
+    def test_resolves_dispute_without_a_wage(self):
+        other = make_dispute(self.assignment, self.worker)
+        response = self.client.post(
+            reverse("admin-dispute-resolve", args=[other.pk]), {"resolution_notes": "تمت المراجعة"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        other.refresh_from_db()
+        self.assertEqual(other.status, DisputeStatus.RESOLVED)
