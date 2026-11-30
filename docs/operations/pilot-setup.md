@@ -157,14 +157,13 @@ This is not needed when using a real server with HTTPS.
 |------|---------------|
 | Worker | Register via the app (role = عامل) |
 | Business | Register via the app (role = منشأة) |
-| Admin | `createsuperuser` → set `role = ADMIN` in Django admin |
+| Admin | `ensure_admin` at deploy, from the `ADMIN_i_*` environment variables |
 
 ### 3.2 Business Verification
 
-Admin must verify each business before it can post jobs:
-1. Log in to Django admin at `https://api.wathb.example.com/admin/`
-2. Go to **Businesses → Business profiles**
-3. Set `is_verified = True` for approved businesses
+Admin must verify each business before it can post jobs, in the admin app (businesses → verify).
+The Django admin (`/django-admin/`) is not available in production: every admin task goes through the
+admin app, which checks roles and writes the audit log.
 
 ### 3.3 First Job Flow
 

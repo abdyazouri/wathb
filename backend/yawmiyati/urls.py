@@ -5,10 +5,15 @@ from django.conf.urls.static import static
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
-    path("django-admin/", admin.site.urls),
     path("api/v1/", include("yawmiyati.api_urls")),
     path("observer/", include("observers.urls")),
 ]
+
+# The Django admin is for local development only. In production every admin task goes through the
+# admin app's API, which checks roles and writes the audit log; the Django admin does neither.
+# Deliberately not switchable by an environment variable.
+if not settings.IS_PRODUCTION:
+    urlpatterns.insert(0, path("django-admin/", admin.site.urls))
 
 if settings.DEBUG:
     urlpatterns += [
