@@ -78,7 +78,7 @@
 
 ---
 
-## Privacy Policy (English)
+## Privacy Policy
 
 Last updated: 1 December 2026.
 
