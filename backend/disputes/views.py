@@ -105,7 +105,7 @@ class AdminDisputeAssignView(APIView):
             action="assigned",
             notes="أُسند النزاع إلى مشرف للمراجعة.",
         )
-        return Response(DisputeSerializer(dispute).data)
+        return Response(DisputeSerializer(dispute, context={"request": request}).data)
 
 
 WAGE_SETTLEMENT_REQUIRED = (
@@ -154,7 +154,7 @@ class AdminDisputeResolveView(APIView):
 
         _log_audit(request.user, "dispute_resolved", "Dispute", str(dispute.pk), {"notes": resolution_notes[:200]})
         _notify_dispute_resolved(dispute, resolution_notes)
-        return Response(DisputeSerializer(dispute).data)
+        return Response(DisputeSerializer(dispute, context={"request": request}).data)
 
 
 def _notify_dispute_resolved(dispute, notes):

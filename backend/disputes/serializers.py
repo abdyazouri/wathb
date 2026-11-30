@@ -1,19 +1,44 @@
 from rest_framework import serializers
+
+from accounts.models import Role
 from disputes.models import Dispute, DisputeEvent
+
+# What workers and businesses see in place of an admin's phone number.
+WATHB_TEAM = "إدارة وَثْب"
+
+
+def visible_phone(context, person):
+    """The phone of a person on a dispute, as the requesting user may see it.
+
+    An admin's phone is shown only to admins; everyone else sees «إدارة وَثْب». Without a request
+    in the context the viewer is unknown, so the admin's phone is hidden too.
+    """
+    if person is None:
+        return None
+    if person.role == Role.ADMIN or person.is_staff:
+        request = context.get("request")
+        viewer = getattr(request, "user", None)
+        if not (viewer is not None and viewer.is_authenticated and viewer.role == Role.ADMIN):
+            return WATHB_TEAM
+    return person.phone
 
 
 class DisputeEventSerializer(serializers.ModelSerializer):
-    actor_phone = serializers.CharField(source="actor.phone", read_only=True)
+    actor_phone = serializers.SerializerMethodField()
 
     class Meta:
         model = DisputeEvent
         fields = ["id", "actor_phone", "action", "notes", "timestamp"]
         read_only_fields = fields
 
+    def get_actor_phone(self, obj):
+        return visible_phone(self.context, obj.actor)
+
 
 class DisputeSerializer(serializers.ModelSerializer):
-    raised_by_phone = serializers.CharField(source="raised_by.phone", read_only=True)
-    assigned_to_phone = serializers.CharField(source="assigned_to.phone", read_only=True, default=None)
+    # An admin can raise a dispute too (phone-call resolution), so both use visible_phone.
+    raised_by_phone = serializers.SerializerMethodField()
+    assigned_to_phone = serializers.SerializerMethodField()
     wage_obligation_status = serializers.CharField(source="wage_obligation.status", read_only=True, default=None)
     disputed_declaration = serializers.SerializerMethodField()
 
@@ -28,6 +53,12 @@ class DisputeSerializer(serializers.ModelSerializer):
             "id", "wage_obligation_status", "disputed_declaration", "raised_by_phone", "status",
             "assigned_to_phone", "created_at", "resolved_at", "resolution_notes",
         ]
+
+    def get_raised_by_phone(self, obj):
+        return visible_phone(self.context, obj.raised_by)
+
+    def get_assigned_to_phone(self, obj):
+        return visible_phone(self.context, obj.assigned_to)
 
     def get_disputed_declaration(self, obj):
         """The declaration an admin settles with verify/reject, if the wage is still disputed."""
