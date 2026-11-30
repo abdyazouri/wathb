@@ -10,10 +10,10 @@
 
 ## البيانات التي نجمعها
 
-- **بيانات الحساب:** الاسم، ورقم الهاتف (وهو رقم محفظتك الإلكترونية نفسه)، ونوع الحساب: عامل أو منشأة. وكلمة المرور تُحفظ مشفّرة ولا يمكن قراءتها.
-- **بيانات المنشأة:** اسمها ونشاطها وعنوانها، وما نحتاجه لتوثيقها.
+- **بيانات الحساب:** الاسم، ورقم الهاتف، ونوع الحساب: عامل أو منشأة. ورقم هاتف العامل هو نفسه رقم محفظته الإلكترونية، وله أن يضيف مدينته ومنطقته، وهل هو متاح للعمل. وكلمة المرور تُحفظ مشفّرة ولا يمكن قراءتها.
+- **بيانات المنشأة:** اسمها القانوني والتجاري، واسم المسؤول عنها ورقم هاتفه، وعنوانها ومدينتها، ورقم محفظتها الإلكترونية إن أدخلته، وما نحتاجه لتوثيقها.
 - **فرص العمل:** ما تنشره المنشأة: نوع العمل، والمكان، والتاريخ، والساعات، والأجر، وعدد العمال.
-- **سير العمل:** طلبات التقدّم، والعروض، وتأكيد الحضور، وإتمام العمل، وطلب الأجر.
+- **سير العمل:** طلبات التقدّم وملاحظاتها، والعروض، وتأكيد الحضور، وإتمام العمل وساعاته وملاحظاته، وأسباب الإلغاء، وطلب الأجر.
 - **الأجور والدفع:** مبلغ الأجر، وتاريخ الدفع، ورقم العملية في المحفظة الإلكترونية، وتأكيد العامل للاستلام أو اعتراضه ونص الاعتراض.
 - **الإشعارات:** نص الإشعارات المرسلة إليك، وما يلزم لإيصالها إلى جوالك.
 - **سجل الإجراءات:** سجل بكل إجراء مهم في التطبيق، ومن قام به ومتى. لا يُعدَّل، ويحمي الطرفين عند أي خلاف.
@@ -38,7 +38,7 @@
 
 ## من يرى بياناتك
 
-- **المنشأة والعامل:** حين يتقدم عامل لفرصة، ترى المنشأة اسمه ورقم هاتفه. وحين يُقبل، يرى العامل اسم المنشأة ورقم هاتفها، ليتواصلا بشأن العمل.
+- **المنشأة والعامل:** حين يتقدم عامل لفرصة، ترى المنشأة اسمه ورقم هاتفه. وحين تعرض المنشأة العمل على عامل، يرى اسمها ورقم هاتفها، ليسأل قبل أن يقبل، ويتواصلا بشأن العمل.
 - **إدارة وَثْب:** يطّلع فريق الإدارة على البيانات لتوثيق الحسابات ومراجعة الاعتراضات والدعم الفني، وكل إجراء إداري يُسجَّل.
 - **الجهة الداعمة:** وَثْب ضمن حاضنة Tech for Palestine. يطّلع ممثلوها، عبر لوحة متابعة للقراءة فقط، على أسماء المنشآت والعمال وحالة العمل والأجور، دون أرقام الهواتف أو الهويات أو بيانات المحافظ أو أرقام العمليات أو نصوص الاعتراضات.
 - **لا أحد غير ذلك،** إلا إن ألزمنا القانون.
@@ -51,9 +51,9 @@
 
 ## الاحتفاظ وحذف الحساب
 
-- **تحذف حسابك متى شئت** من «حسابي ← حذف حسابي».
-- **عند الحذف** نحذف أو نُخفي ما يعرّف بك: الاسم، ورقم الهاتف، وكلمة المرور.
-- **تبقى سجلات أيام العمل والأجور** دون ما يعرّف بك، حتى يبقى سجل الدفع صحيحًا للطرف الآخر ولأي اعتراض قائم. وتبقى إدخالات سجل الإجراءات، دون ربطها باسمك.
+- **تحذف حسابك** من «حسابي ← حذف حسابي»، ما لم يكن لديك عمل جارٍ أو أجر غير مسوّى أو اعتراض مفتوح، فتُنهيه أولًا.
+- **عند الحذف** نحذف أو نُخفي ما يعرّف بك: الاسم، ورقم الهاتف، وكلمة المرور. وفي حساب المنشأة نحذف أيضًا اسم المسؤول وهاتفه والعنوان ورقم المحفظة، ويبقى اسمها القانوني والتجاري ومدينتها ورقم تسجيلها، إن وُجد، على سجلات العمل.
+- **تبقى سجلات أيام العمل والأجور** دون ما يعرّف بك، حتى يبقى سجل الدفع صحيحًا للطرف الآخر ولأي اعتراض قائم. وتبقى إدخالات سجل الإجراءات، دون ربطها باسمك. وقد تبقى في السجلات نصوص كتبها الطرفان، كأسباب الإلغاء ونصوص الاعتراضات، ورقم عملية التحويل.
 - **الحسابات القائمة:** نحتفظ ببياناتها طالما الحساب مستخدَم.
 
 ## الأمان
@@ -69,12 +69,12 @@
 ## حقوقك
 
 - الاطلاع على بياناتك وتصحيحها من داخل التطبيق، أو بمراسلتنا.
-- حذف حسابك في أي وقت.
+- حذف حسابك، بعد إنهاء أي عمل جارٍ أو أجر غير مسوّى أو اعتراض مفتوح.
 - السؤال عن أي استخدام لبياناتك، أو الاعتراض عليه.
 
 ## التواصل والتعديلات
 
-راسلنا على abd@quotefather.com، أو من زر «تواصل مع الدعم» في التطبيق. وحين نعدّل هذه السياسة، نحدّث تاريخها في أعلاها، ونُبلغكم داخل التطبيق إن كان التعديل جوهريًا.
+راسلنا على abd@quotefather.com، أو من زر «تواصل مع الدعم» في التطبيق. وحين نعدّل هذه السياسة، نحدّث تاريخها في أعلاها، وإن كان التعديل جوهريًا، نُبلغكم به قبل تطبيقه برسالة على رقم هاتفكم المسجّل.
 
 ---
 
@@ -86,10 +86,10 @@ Wathb is a mobile app that matches supply and demand for day work in Gaza, and r
 
 ### What we collect
 
-- **Account:** your name, your phone number (the same number as your e-wallet), and your account type: worker or business. Your password is stored encrypted and cannot be read.
-- **Business details:** the business name, activity and address, and what we need to verify it.
+- **Account:** your name, your phone number, and your account type: worker or business. A worker's phone number is also their e-wallet number, and workers can add their city, area and availability for work. Your password is stored encrypted and cannot be read.
+- **Business details:** the business's legal and trade names, the contact person's name and phone number, its address and city, its e-wallet number if entered, and what we need to verify it.
 - **Work opportunities:** what a business posts: the type of work, place, date, hours, wage and number of workers.
-- **The work flow:** applications, offers, attendance confirmations, completed work and wage requests.
+- **The work flow:** applications and their notes, offers, attendance confirmations, completed work with its hours and notes, cancellation reasons, and wage requests.
 - **Wages and payment:** the wage amount, the payment date, the e-wallet transaction number, and the worker's confirmation of receipt, or their dispute and its text.
 - **Notifications:** the text of notifications sent to you, and what is needed to deliver them to your phone.
 - **Action log:** a record of every important action in the app, who did it and when. It cannot be edited, and protects both sides in any dispute.
@@ -107,7 +107,7 @@ Only to run Wathb: matching work opportunities with workers and sending offers a
 
 ### Who sees your data
 
-- **Businesses and workers:** when a worker applies, the business sees their name and phone number. Once accepted, the worker sees the business's name and phone number, so they can coordinate the work.
+- **Businesses and workers:** when a worker applies, the business sees their name and phone number. When a business offers the work to a worker, the worker sees the business's name and phone number, so they can ask before accepting and coordinate the work.
 - **The Wathb team:** we access data to verify accounts, review disputes and provide support, and every admin action is logged.
 - **Our supporting organisation:** Wathb is part of the Tech for Palestine incubator. Its representatives see, through a read-only dashboard, the names of businesses and workers and the status of work and wages, without phone numbers, IDs, wallet details, transaction numbers or dispute text.
 - **No one else,** unless the law requires it.
@@ -120,9 +120,9 @@ When you contact support on WhatsApp, the conversation is subject to WhatsApp's 
 
 ### Retention and account deletion
 
-- **Delete your account at any time** from «حسابي ← حذف حسابي» (My account → Delete my account).
-- **On deletion** we delete or hide what identifies you: your name, phone number and password.
-- **Work-day and wage records remain** without your identity, so the payment history stays accurate for the other party and for any open dispute. Action-log entries also remain, no longer linked to your name.
+- **Delete your account** from «حسابي ← حذف حسابي» (My account → Delete my account), unless you have work in progress, an unsettled wage or an open dispute; settle it first.
+- **On deletion** we delete or hide what identifies you: your name, phone number and password. For a business account, we also delete the contact person's name and phone number, the address and the wallet number, while the business's legal and trade names, city and registration number, if any, stay on the work records.
+- **Work-day and wage records remain** without your identity, so the payment history stays accurate for the other party and for any open dispute. Action-log entries also remain, no longer linked to your name. Records may still contain text written by either side, such as cancellation reasons and dispute text, and the transfer's transaction number.
 - **Active accounts:** we keep their data while the account is in use.
 
 ### Security
@@ -135,8 +135,8 @@ Wathb is for people aged 18 and over.
 
 ### Your rights
 
-You can view and correct your data in the app or by writing to us, delete your account at any time, and ask about or object to any use of your data.
+You can view and correct your data in the app or by writing to us, delete your account once no work, wage or dispute is pending, and ask about or object to any use of your data.
 
 ### Contact and changes
 
-Write to abd@quotefather.com, or use «تواصل مع الدعم» (Contact support) in the app. When we change this policy, we update the date at the top, and tell you in the app if the change is significant.
+Write to abd@quotefather.com, or use «تواصل مع الدعم» (Contact support) in the app. When we change this policy, we update the date at the top, and if the change is significant, we tell you before it applies, by a message to your registered phone number.
