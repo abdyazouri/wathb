@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="سياسة الخصوصية لتطبيق وَثْب: ما نجمعه من بيانات، ولماذا، ومن يراه، وكيف تتحكم فيه. | Wathb privacy policy: what data we collect, why, who sees it, and how you control it.">
+<meta property="og:title" content="سياسة الخصوصية — وَثْب | Wathb Privacy Policy">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_PS">
+<meta property="og:locale:alternate" content="en_US">
+<link rel="icon" href="../assets/brand/favicon.ico" sizes="any">
+<link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+<link rel="manifest" href="../assets/brand/site.webmanifest">
+<meta name="theme-color" content="#006D6B">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;600;700&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,600;0,700;1,400&display=swap">
+<title>سياسة الخصوصية — وَثْب | Wathb Privacy Policy</title>
+<style>
+/* =========================================================
+   TOKENS
+   ========================================================= */
+:root {
+  --teal-deep:  #006D6B;
+  --teal:       #0EA5A3;
+  --teal-text:  #005453;
+  --gold:       #F4B432;
+  --cream:      #FEF3D7;
+  --cream-alt:  #f5e9c5;
+
+  --bg:         #FEF3D7;
+  --surface:    #ffffff;
+  --fg:         #0d2b2a;
+  --fg-muted:   #3d6160;
+
+  --border:     rgba(0,109,107,0.14);
+  --shadow-sm:  0 2px 8px rgba(0,0,0,0.07);
+  --shadow-md:  0 8px 32px rgba(0,0,0,0.12);
+
+  --font-ar: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-en: 'IBM Plex Sans', system-ui, sans-serif;
+  --r-sm: 0.5rem; --r-md: 1rem; --r-lg: 1.5rem; --r-xl: 2.5rem;
+
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #091c1b; --surface: #0f2524; --cream: #132d2b; --cream-alt: #0d2321;
+    --fg: #deeeed; --fg-muted: #6daaa8; --teal-text: #3dbcba;
+    --border: rgba(14,165,163,0.18); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #091c1b; --surface: #0f2524; --cream: #132d2b; --cream-alt: #0d2321;
+  --fg: #deeeed; --fg-muted: #6daaa8; --teal-text: #3dbcba;
+  --border: rgba(14,165,163,0.18); color-scheme: dark;
+}
+
+/* =========================================================
+   RESET
+   ========================================================= */
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--fg);
+  font-family:var(--font-ar); line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+}
+html[lang="en"] body{font-family:var(--font-en)}
+.ar{letter-spacing:0}
+img{max-width:100%;display:block}
+ol,ul{margin:0;padding:0;list-style:none}
+
+/* language switching */
+html[lang="ar"] .en{display:none!important}
+html[lang="en"] .ar{display:none!important}
+
+/* =========================================================
+   LAYOUT
+   ========================================================= */
+.container{width:100%;max-width:1140px;margin-inline:auto;padding-inline:1.5rem}
+section{padding-block:5rem}
+.section-label{
+  display:inline-block; font-size:.75rem; font-weight:600;
+  text-transform:uppercase; letter-spacing:.1em; color:var(--teal); margin-block-end:.6rem;
+}
+html[lang="ar"] .section-label{letter-spacing:0}
+.section-heading{
+  font-size:clamp(1.55rem,3.5vw,2.4rem); font-weight:700; line-height:1.22;
+  text-wrap:balance; margin:0 0 1rem; color:var(--fg);
+}
+
+/* =========================================================
+   BUTTONS
+   ========================================================= */
+.btn{
+  display:inline-flex; align-items:center; gap:.5rem;
+  padding-block:.8rem; padding-inline:1.75rem;
+  border-radius:var(--r-xl); font-size:1rem; font-weight:600;
+  cursor:pointer; text-decoration:none; border:2px solid transparent;
+  transition:transform .15s,box-shadow .15s,opacity .15s;
+  white-space:nowrap; font-family:inherit;
+}
+.btn:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.btn:active{transform:translateY(0)}
+.btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.btn:disabled,.btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-gold{background:var(--gold);color:#0d2b2a;border-color:var(--gold)}
+.btn-ghost{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.35)}
+.btn-ghost:hover{background:rgba(255,255,255,.18)}
+.btn-static{cursor:default;white-space:normal}
+.btn-static:hover{transform:none;box-shadow:none}
+
+/* =========================================================
+   HEADER
+   ========================================================= */
+.site-header{
+  position:sticky; top:env(safe-area-inset-top,0px); z-index:100;
+  background:rgba(0,109,107,.96); backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border-block-end:1px solid rgba(255,255,255,.1);
+}
+.header-inner{
+  display:flex; align-items:center; justify-content:space-between;
+  flex-wrap:wrap; padding-block:.5rem; gap:.5rem 1rem;
+}
+.site-logo{display:flex;align-items:center;gap:.6rem;text-decoration:none}
+/* approved "crossing the gap" mark (brand kit: master/wathb-mark-on-dark.svg); 48px is the kit's minimum size */
+.logo-mark{width:48px;height:48px;flex-shrink:0;display:block}
+.logo-name{font-size:1.05rem;font-weight:700;color:#fff}
+/* Tech for Palestine incubator tag */
+.t4p-wrap{flex:1;display:flex;min-width:0}
+.t4p-tag{
+  display:inline-flex; align-items:center; gap:.45rem; white-space:nowrap;
+  border:1.5px solid #F4B432; background:rgba(244,180,50,.16); color:rgba(255,255,255,.85);
+  border-radius:var(--r-xl); padding-block:.3rem; padding-inline:.8rem;
+  font-size:.78rem; font-weight:400; line-height:1.3; text-decoration:none; transition:background .15s;
+}
+.t4p-tag:hover{background:rgba(244,180,50,.26)}
+.t4p-tag:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.t4p-dot{width:.45rem;height:.45rem;border-radius:50%;background:#F4B432;flex-shrink:0}
+.t4p-tag b{font-weight:700;color:#fff}
+.t4p-short{display:none}
+.lang-btn{
+  background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.3);
+  color:#fff; border-radius:var(--r-xl); padding-block:.38rem; padding-inline:.9rem;
+  font-size:.82rem; font-weight:600; cursor:pointer; transition:background .15s;
+  font-family:var(--font-en);
+}
+.lang-btn:hover{background:rgba(255,255,255,.22)}
+.lang-btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+
+/* =========================================================
+   HERO
+   ========================================================= */
+.hero{
+  background:var(--teal-deep); color:#fff;
+  position:relative; overflow:hidden;
+  padding-block:0;
+}
+/* decorative oversized brand word */
+.hero::before{
+  content:'وَثْب';
+  position:absolute; inset-block-start:-1rem; right:-3rem;
+  font-size:clamp(12rem,33vw,26rem); font-weight:700;
+  font-family:var(--font-ar); letter-spacing:0;
+  color:rgba(255,255,255,.042); line-height:1;
+  pointer-events:none; user-select:none;
+}
+.hero-inner{
+  position:relative; z-index:1;
+  padding-block:6rem 5rem;
+  max-width:700px;
+}
+.hero-pill{
+  display:inline-flex; align-items:center; gap:.45rem;
+  background:rgba(244,180,50,.14); border:1px solid rgba(244,180,50,.35);
+  color:var(--gold); border-radius:var(--r-xl);
+  padding-block:.32rem; padding-inline:.9rem;
+  font-size:.78rem; font-weight:600; margin-block-end:1.4rem;
+}
+html[lang="ar"] .hero-pill{letter-spacing:0}
+.hero-title{
+  font-size:clamp(1.9rem,4.5vw,3.4rem); font-weight:700; line-height:1.18;
+  text-wrap:balance; margin:0 0 1.4rem; color:#fff;
+}
+.hero-sub{
+  font-size:clamp(.97rem,1.8vw,1.15rem); color:rgba(255,255,255,.78);
+  max-width:520px; margin:0 0 2.5rem; font-weight:300;
+}
+.hero-cta{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
+
+/* =========================================================
+   AUDIENCE
+   ========================================================= */
+.audience{background:var(--cream)}
+.audience-grid{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(255px,1fr));
+  gap:1.5rem; margin-block-start:3rem;
+}
+.audience-card{
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:var(--r-lg); padding:2rem; display:flex;
+  flex-direction:column; gap:.9rem; box-shadow:var(--shadow-sm);
+  transition:box-shadow .2s,transform .2s;
+}
+.audience-card:hover{box-shadow:var(--shadow-md);transform:translateY(-3px)}
+.card-icon{
+  width:46px;height:46px;background:rgba(0,109,107,.09);
+  border-radius:var(--r-md);display:grid;place-items:center;
+}
+.card-icon svg{width:22px;height:22px;color:var(--teal-text)}
+.audience-card h3{font-size:1.1rem;font-weight:700;margin:0;color:var(--teal-text)}
+.audience-card p{margin:0;font-size:.93rem;color:var(--fg-muted);line-height:1.6}
+
+/* =========================================================
+   HOW IT WORKS
+   ========================================================= */
+.how{background:var(--surface)}
+.steps-grid{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr));
+  gap:2rem; margin-block-start:3.5rem;
+}
+.step{display:flex;gap:1.2rem;align-items:flex-start}
+.step-num{
+  flex-shrink:0;width:50px;height:50px;border-radius:50%;
+  background:var(--teal-deep);color:#fff;display:grid;place-items:center;
+  font-size:1.25rem;font-weight:700;font-family:var(--font-ar);
+}
+html[lang="en"] .step-num{font-family:var(--font-en)}
+.step:first-child .step-num{background:var(--gold);color:#0d2b2a}
+.step-body h3{font-size:.97rem;font-weight:600;margin:0 0 .3rem;color:var(--fg)}
+.step-body p{font-size:.88rem;color:var(--fg-muted);margin:0;line-height:1.55}
+
+/* =========================================================
+   SCREENSHOTS
+   ========================================================= */
+.screenshots{background:var(--cream);overflow:hidden}
+.screen-group{margin-block-end:3rem}
+.screen-group:last-child{margin-block-end:0}
+.group-label{
+  font-size:.78rem;font-weight:600;text-transform:uppercase;
+  letter-spacing:.08em;color:var(--teal);margin-block-end:1.1rem;
+}
+html[lang="ar"] .group-label{letter-spacing:0}
+.scroll-row{
+  display:flex;gap:1.2rem;overflow-x:auto;scroll-snap-type:x mandatory;
+  padding-block-end:.75rem; -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin; scrollbar-color:var(--teal-deep) transparent;
+}
+.scroll-row::-webkit-scrollbar{height:3px}
+.scroll-row::-webkit-scrollbar-thumb{background:var(--teal-deep);border-radius:2px}
+
+.phone-frame{
+  flex-shrink:0;width:172px;scroll-snap-align:start;
+  display:flex;flex-direction:column;gap:.65rem;
+}
+.phone-shell{
+  position:relative;border:2.5px solid var(--teal-deep);
+  border-radius:1.6rem;overflow:hidden;
+  aspect-ratio:720/1600;background:var(--surface);box-shadow:var(--shadow-md);
+}
+/* notch bar */
+.phone-shell::before{
+  content:'';position:absolute;inset-block-start:0;inset-inline:0;
+  height:18px;background:var(--teal-deep);z-index:2;
+}
+/* notch pill */
+.phone-shell::after{
+  content:'';position:absolute;inset-block-start:5px;
+  left:50%;transform:translateX(-50%);
+  width:52px;height:7px;background:rgba(0,0,0,.35);
+  border-radius:4px;z-index:3;
+}
+.phone-shell img{
+  width:100%;height:100%;object-fit:cover;object-position:top;display:block;
+}
+/* graceful placeholder when image missing */
+.phone-shell .ph{
+  display:none;position:absolute;inset:0;
+  flex-direction:column;align-items:center;justify-content:center;
+  gap:.6rem;padding:1rem;color:var(--fg-muted);text-align:center;
+}
+.phone-shell[data-miss] .ph{display:flex}
+.phone-shell[data-miss] img{opacity:0;position:absolute}
+.ph svg{width:32px;height:32px;opacity:.28}
+.ph span{font-size:.62rem;opacity:.45;line-height:1.4}
+.frame-cap{font-size:.77rem;color:var(--fg-muted);text-align:center;line-height:1.3}
+
+/* =========================================================
+   PRINCIPLES
+   ========================================================= */
+.principles{background:var(--teal-deep);color:#fff}
+.principles-grid{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:4rem;align-items:start;
+}
+.principles .section-heading{color:#fff}
+.principles .section-label{color:var(--gold)}
+.principles-lead{font-size:.97rem;color:rgba(255,255,255,.68);margin:0;font-weight:300}
+.principles-list{display:flex;flex-direction:column;gap:1.1rem}
+.pr-item{display:flex;align-items:flex-start;gap:.9rem}
+.pr-check{
+  flex-shrink:0;width:26px;height:26px;border-radius:50%;
+  background:rgba(244,180,50,.14);border:1.5px solid rgba(244,180,50,.4);
+  display:grid;place-items:center;margin-block-start:.1rem;
+}
+.pr-check svg{width:13px;height:13px;color:var(--gold)}
+.pr-text{font-size:.93rem;color:rgba(255,255,255,.88);line-height:1.55}
+
+/* =========================================================
+   CONTEXT
+   ========================================================= */
+.context{background:var(--cream-alt)}
+.stats-grid{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:1.75rem;margin-block-start:3rem;
+}
+.ctx-lead{font-size:.97rem;color:var(--fg-muted);max-width:720px;margin:0;line-height:1.75}
+.stat-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-lg);padding:2rem;
+  border-inline-start:4px solid var(--teal-deep);
+}
+.stat-fig{
+  font-size:clamp(2.2rem,5.5vw,3.6rem);font-weight:700;
+  color:var(--teal-text);line-height:1;margin-block-end:.45rem;
+  font-variant-numeric:tabular-nums;
+}
+.stat-label{font-size:.93rem;color:var(--fg-muted);line-height:1.5;margin:0 0 .4rem}
+.stat-src{font-size:.72rem;color:var(--fg-muted);opacity:.6}
+
+/* =========================================================
+   WAGE SUPPORT
+   ========================================================= */
+.wage-support{background:var(--surface)}
+.ws-top{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin-block-end:1.1rem}
+.ws-soon{
+  display:inline-flex;align-items:center;
+  background:rgba(244,180,50,.18);border:1px solid rgba(244,180,50,.55);
+  color:var(--fg);border-radius:var(--r-xl);
+  padding-block:.28rem;padding-inline:.9rem;font-size:.78rem;font-weight:700;
+}
+.ws-contact{
+  display:inline-flex;align-items:center;gap:.4rem;
+  border:1.5px solid var(--teal-deep);color:var(--teal-text);border-radius:var(--r-xl);
+  padding-block:.28rem;padding-inline:.9rem;font-size:.78rem;font-weight:600;
+  text-decoration:none;transition:background .15s;
+}
+.ws-contact:hover{background:rgba(0,109,107,.08)}
+.ws-contact:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.ws-lead{font-size:.97rem;color:var(--fg-muted);max-width:720px;margin:0 0 2.5rem;line-height:1.75}
+
+.ws-flow{
+  display:flex;align-items:center;justify-content:center;
+  flex-wrap:wrap;gap:.5rem;margin-block:0 2.5rem;
+}
+.ws-node{
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  gap:.35rem;padding:1.1rem 1.4rem;
+  background:var(--cream);border:1px solid var(--border);
+  border-radius:var(--r-md);min-width:110px;
+}
+.ws-node-worker{
+  background:var(--teal-deep);border-color:var(--teal-deep);
+  box-shadow:var(--shadow-md);
+}
+.ws-icon{
+  width:2rem;height:2rem;display:flex;align-items:center;justify-content:center;
+  color:var(--teal-text);
+}
+.ws-node-worker .ws-icon{color:#fff}
+.ws-node-label{font-weight:700;font-size:.85rem;margin:0;color:var(--fg)}
+.ws-node-worker .ws-node-label{color:#fff}
+.ws-node-desc{font-size:.72rem;color:var(--fg-muted);margin:0;line-height:1.3}
+.ws-node-worker .ws-node-desc{color:rgba(255,255,255,.75)}
+.ws-arrow{
+  font-size:1.5rem;color:var(--teal);padding-inline:.35rem;
+  flex-shrink:0;display:flex;align-items:center;
+}
+html[dir="ltr"] .ws-arrow-to-worker::before{content:'→'}
+html[dir="rtl"]  .ws-arrow-to-worker::before{content:'←'}
+html[dir="ltr"] .ws-arrow-from-funder::before{content:'←'}
+html[dir="rtl"]  .ws-arrow-from-funder::before{content:'→'}
+
+.ws-bar-section{max-width:560px;margin-inline:auto;margin-block:0 1.75rem}
+.ws-bar-header{
+  font-size:.82rem;font-weight:600;color:var(--fg-muted);
+  margin-block-end:.7rem;text-align:center;
+}
+.ws-bar{
+  display:flex;height:3.2rem;border-radius:var(--r-sm);overflow:hidden;
+  border:1px solid var(--border);
+}
+html[dir="rtl"] .ws-bar{flex-direction:row-reverse}
+.ws-seg{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:.05rem;overflow:hidden;min-width:0;
+}
+@media (prefers-reduced-motion:no-preference){
+  .ws-seg{transition:width .3s ease}
+}
+.ws-seg-biz{background:var(--teal-deep);color:#fff}
+.ws-seg-fund{background:var(--gold)}
+.ws-seg-amt{font-size:.82rem;font-weight:700;line-height:1;white-space:nowrap}
+.ws-seg-lbl{font-size:.64rem;white-space:nowrap;opacity:.85}
+.ws-seg-fund .ws-seg-amt,.ws-seg-fund .ws-seg-lbl{color:var(--fg)}
+
+.ws-slider-row{
+  display:flex;align-items:center;gap:.75rem;margin-block-start:.8rem;flex-wrap:wrap;
+}
+.ws-slider-label{font-size:.8rem;color:var(--fg-muted);flex-shrink:0}
+.ws-slider{flex:1;min-width:100px;cursor:pointer;accent-color:var(--teal-deep)}
+.ws-pct-label{
+  font-size:.9rem;font-weight:700;color:var(--teal-text);
+  min-width:2.75rem;text-align:center;
+}
+
+.ws-pills{
+  display:flex;flex-wrap:wrap;gap:.5rem;
+  justify-content:center;margin-block:0 1rem;
+}
+.ws-pill{
+  background:rgba(0,109,107,.08);border:1px solid rgba(0,109,107,.18);
+  border-radius:var(--r-xl);padding-block:.28rem;padding-inline:.9rem;
+  font-size:.78rem;font-weight:600;color:var(--teal-text);
+}
+.ws-note{
+  font-size:.78rem;color:var(--fg-muted);margin:0;
+  line-height:1.65;text-align:center;max-width:480px;margin-inline:auto;
+}
+
+/* =========================================================
+   FOOTER
+   ========================================================= */
+.site-footer{background:var(--teal-deep);color:rgba(255,255,255,.72);padding-block:3rem}
+.footer-inner{
+  display:flex;flex-wrap:wrap;justify-content:space-between;
+  align-items:flex-start;gap:2rem;
+}
+.footer-brand{display:flex;flex-direction:column;gap:.7rem}
+.footer-logo{display:flex;align-items:center;gap:.5rem;text-decoration:none;font-weight:700;font-size:1rem;color:#fff}
+.footer-blurb{font-size:.83rem;margin:0;max-width:200px;color:rgba(255,255,255,.65)}
+.footer-col h4{
+  font-size:.75rem;font-weight:600;color:rgba(255,255,255,.45);
+  text-transform:uppercase;letter-spacing:.08em;margin:0 0 .5rem;
+}
+html[lang="ar"] .footer-col h4{letter-spacing:0}
+.footer-col a{display:block;color:rgba(255,255,255,.8);text-decoration:none;font-size:.88rem;margin-block:.2rem}
+.footer-col a:hover{color:var(--gold)}
+.footer-bottom{
+  margin-block-start:2rem;padding-block-start:1.4rem;
+  border-block-start:1px solid rgba(255,255,255,.1);
+  display:flex;justify-content:space-between;align-items:center;
+  flex-wrap:wrap;gap:1rem;
+}
+.footer-copy{font-size:.78rem}
+.footer-link{color:rgba(255,255,255,.8);font-size:.78rem;text-decoration:underline;text-underline-offset:2px}
+.footer-link:hover{color:var(--gold)}
+.footer-link[aria-current="page"]{text-decoration:none;color:#fff}
+
+/* =========================================================
+   ANIMATIONS
+   ========================================================= */
+@media (prefers-reduced-motion:no-preference){
+  .fade{opacity:0;transform:translateY(22px);transition:opacity .55s ease,transform .55s ease}
+  .fade.in{opacity:1;transform:none}
+  .fade:nth-child(2){transition-delay:.1s}
+  .fade:nth-child(3){transition-delay:.2s}
+  .fade:nth-child(4){transition-delay:.3s}
+}
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+@media (max-width:768px){
+  section{padding-block:3.5rem}
+  .principles-grid{grid-template-columns:1fr;gap:2.25rem}
+  .stats-grid{grid-template-columns:1fr}
+.footer-inner{flex-direction:column}
+  .footer-bottom{flex-direction:column;align-items:flex-start}
+}
+@media (max-width:640px){
+  .t4p-wrap{order:3;flex-basis:100%;padding-block-end:.35rem}
+}
+/* the full tag needs about 245px (ar) / 292px (en) inside the 1.5rem gutters; shorter only where it would not fit */
+@media (max-width:340px){
+  html[lang="en"] .t4p-full{display:none}
+  html[lang="en"] .t4p-short{display:inline}
+}
+@media (max-width:295px){
+  html[lang="ar"] .t4p-full{display:none}
+  html[lang="ar"] .t4p-short{display:inline}
+}
+@media (max-width:500px){
+  .steps-grid{grid-template-columns:1fr}
+  .audience-grid{grid-template-columns:1fr}
+}
+
+/* skip link */
+.skip{
+  position:absolute;top:-100%;inset-inline-start:1rem;
+  background:var(--gold);color:#0d2b2a;padding:.45rem 1rem;
+  border-radius:0 0 var(--r-sm) var(--r-sm);font-weight:700;text-decoration:none;z-index:999;
+}
+.skip:focus{top:0}
+
+/* =========================================================
+   PRIVACY POLICY
+   ========================================================= */
+.policy{background:var(--surface);padding-block:3.5rem 4.5rem}
+.policy-body{max-width:760px}
+.policy h1{font-size:clamp(1.6rem,3.6vw,2.3rem);font-weight:700;line-height:1.25;margin:0 0 .4rem;color:var(--fg)}
+.policy-date{font-size:.85rem;color:var(--teal);font-weight:600;margin:0 0 1.8rem}
+.policy h2{font-size:1.15rem;font-weight:700;color:var(--teal-text);margin:2.2rem 0 .7rem;
+  padding-block-start:1.4rem;border-block-start:1px solid var(--border)}
+.policy p{margin:0 0 .9rem;font-size:.97rem;line-height:1.8;color:var(--fg)}
+.policy ul,.policy ol{margin:0 0 .9rem;padding-inline-start:1.4rem}
+.policy ul{list-style:disc}
+.policy ol{list-style:decimal}
+html[lang="ar"] .policy ol{list-style:arabic-indic}
+.policy li{margin-block:.35rem;font-size:.97rem;line-height:1.8;color:var(--fg)}
+.policy li::marker{color:var(--teal)}
+.policy strong{color:var(--teal-text)}
+.policy a{color:var(--teal-text);text-underline-offset:2px}
+</style>
+</head>
+<body>
+
+<a class="skip" href="#main">
+  <span class="ar">تخطَّ إلى المحتوى</span>
+  <span class="en">Skip to content</span>
+</a>
+
+<!-- ═══════════════════════ HEADER ═══════════════════════ -->
+<header class="site-header" role="banner">
+  <div class="container header-inner">
+    <a class="site-logo" href="../" aria-label="وَثْب — الصفحة الرئيسية | Wathb — home">
+      <img class="logo-mark" src="../assets/brand/wathb-mark-on-dark.svg" width="48" height="48" alt="">
+      <span class="logo-name ar">وَثْب</span>
+      <span class="logo-name en">Wathb</span>
+    </a>
+    <div class="t4p-wrap">
+      <a class="t4p-tag" href="https://techforpalestine.org/projects" target="_blank" rel="noopener">
+        <span class="t4p-dot" aria-hidden="true"></span>
+        <span class="ar"><span class="t4p-full">عضو في <b dir="ltr">Tech for Palestine Incubator</b></span><span class="t4p-short">عضو في حاضنة <b dir="ltr">T4P</b></span></span>
+        <span class="en"><span class="t4p-full">Member of the <b>Tech for Palestine Incubator</b></span><span class="t4p-short"><b>T4P</b> Incubator member</span></span>
+      </a>
+    </div>
+    <button class="lang-btn" id="langBtn" aria-label="Switch to English">EN</button>
+  </div>
+</header>
+
+<!-- ═══════════════════════ MAIN ═══════════════════════════ -->
+<!-- Text: ~/Downloads/wathb-privacy.md, word for word. -->
+<main id="main">
+<section class="policy" aria-labelledby="policy-h">
+  <div class="container policy-body">
+    <article class="ar" lang="ar" dir="rtl">
+<h1 id="policy-h">سياسة الخصوصية</h1>
+<p class="policy-date">آخر تحديث: 1 ديسمبر 2026.</p>
+<p>وَثْب تطبيق موبايل يطابق العرض والطلب على العمل اليومي في غزة، ويوثّق كل يوم عمل وكل أجر حتى يقرّ العامل باستلامه. تشرح هذه السياسة ما نجمعه من بيانات حين تستخدم التطبيق أو الموقع، ولماذا، ومن يراه، وكيف تتحكم فيه.</p>
+<p>تنطبق على العمال والمنشآت وكل من يستخدم وَثْب. يُشغّل وَثْب فريق وَثْب في غزة، فلسطين، وللتواصل بشأن الخصوصية: <a href="mailto:abd@quotefather.com">abd@quotefather.com</a>.</p>
+<h2>البيانات التي نجمعها</h2>
+<ul><li><strong>بيانات الحساب:</strong> الاسم، ورقم الهاتف (وهو رقم محفظتك الإلكترونية نفسه)، ونوع الحساب: عامل أو منشأة. وكلمة المرور تُحفظ مشفّرة ولا يمكن قراءتها.</li><li><strong>بيانات المنشأة:</strong> اسمها ونشاطها وعنوانها، وما نحتاجه لتوثيقها.</li><li><strong>فرص العمل:</strong> ما تنشره المنشأة: نوع العمل، والمكان، والتاريخ، والساعات، والأجر، وعدد العمال.</li><li><strong>سير العمل:</strong> طلبات التقدّم، والعروض، وتأكيد الحضور، وإتمام العمل، وطلب الأجر.</li><li><strong>الأجور والدفع:</strong> مبلغ الأجر، وتاريخ الدفع، ورقم العملية في المحفظة الإلكترونية، وتأكيد العامل للاستلام أو اعتراضه ونص الاعتراض.</li><li><strong>الإشعارات:</strong> نص الإشعارات المرسلة إليك، وما يلزم لإيصالها إلى جوالك.</li><li><strong>سجل الإجراءات:</strong> سجل بكل إجراء مهم في التطبيق، ومن قام به ومتى. لا يُعدَّل، ويحمي الطرفين عند أي خلاف.</li></ul>
+<h2>ما لا نجمعه</h2>
+<ul><li><strong>موقعك:</strong> موقع العامل يبقى على جهازه، ولا يُرسل إلى خوادمنا.</li><li><strong>أموالك:</strong> وَثْب لا يستلم الأموال ولا يحتفظ بها، والأجر ينتقل مباشرة من محفظة المنشأة إلى محفظة العامل.</li><li><strong>أسرار محفظتك:</strong> لا نطلب كلمة سر محفظتك ولا رمز التحقق، ولا نحفظهما. نحتفظ برقم العملية فقط إثباتًا للدفع.</li><li><strong>الإعلانات:</strong> لا إعلانات في وَثْب، ولا نبيع بياناتك، ولا نستخدم أدوات تتبّع إعلانية.</li></ul>
+<h2>كيف نستخدم البيانات</h2>
+<p>نستخدم بياناتك لتشغيل وَثْب فقط:</p>
+<ol><li>مطابقة فرص العمل مع العمال، وإرسال العروض والإشعارات.</li><li>توثيق كل يوم عمل وكل أجر، حتى يقرّ العامل بالاستلام.</li><li>مراجعة الاعتراضات والفصل فيها.</li><li>توثيق المنشآت والعمال، ومنع الحسابات المزيّفة وإساءة الاستخدام.</li><li>الدعم الفني حين تتواصل معنا.</li><li>إعداد أرقام إجمالية عن عمل التطبيق، مثل عدد أيام العمل ونسبة الدفع في اليوم نفسه.</li></ol>
+<h2>من يرى بياناتك</h2>
+<ul><li><strong>المنشأة والعامل:</strong> حين يتقدم عامل لفرصة، ترى المنشأة اسمه ورقم هاتفه. وحين يُقبل، يرى العامل اسم المنشأة ورقم هاتفها، ليتواصلا بشأن العمل.</li><li><strong>إدارة وَثْب:</strong> يطّلع فريق الإدارة على البيانات لتوثيق الحسابات ومراجعة الاعتراضات والدعم الفني، وكل إجراء إداري يُسجَّل.</li><li><strong>الجهة الداعمة:</strong> وَثْب ضمن حاضنة Tech for Palestine. يطّلع ممثلوها، عبر لوحة متابعة للقراءة فقط، على أسماء المنشآت والعمال وحالة العمل والأجور، دون أرقام الهواتف أو الهويات أو بيانات المحافظ أو أرقام العمليات أو نصوص الاعتراضات.</li><li><strong>لا أحد غير ذلك،</strong> إلا إن ألزمنا القانون.</li></ul>
+<h2>مزودو الخدمة</h2>
+<p>نستعين بشركات تقنية موثوقة لاستضافة التطبيق، وإرسال الإشعارات، وعرض الخرائط، والبريد الإلكتروني. تعالج هذه الشركات بعض البيانات نيابة عنا ولهذا الغرض فقط، وبيانات التطبيق محفوظة على خوادم في الولايات المتحدة.</p>
+<p>وحين تتواصل مع الدعم عبر واتساب، تخضع المحادثة لسياسة الخصوصية الخاصة بواتساب.</p>
+<h2>الاحتفاظ وحذف الحساب</h2>
+<ul><li><strong>تحذف حسابك متى شئت</strong> من «حسابي ← حذف حسابي».</li><li><strong>عند الحذف</strong> نحذف أو نُخفي ما يعرّف بك: الاسم، ورقم الهاتف، وكلمة المرور.</li><li><strong>تبقى سجلات أيام العمل والأجور</strong> دون ما يعرّف بك، حتى يبقى سجل الدفع صحيحًا للطرف الآخر ولأي اعتراض قائم. وتبقى إدخالات سجل الإجراءات، دون ربطها باسمك.</li><li><strong>الحسابات القائمة:</strong> نحتفظ ببياناتها طالما الحساب مستخدَم.</li></ul>
+<h2>الأمان</h2>
+<ul><li>الاتصال بين التطبيق وخوادمنا مشفّر، وكلمات المرور محفوظة مشفّرة.</li><li>كل حساب يرى ما يخصه فقط، وصلاحيات الإدارة محدودة ومسجّلة.</li><li>الإشعارات على شاشة القفل لا تعرض الأسماء ولا مبالغ الأجور.</li></ul>
+<h2>العمر</h2>
+<p>وَثْب مخصص لمن عمره 18 سنة فأكثر.</p>
+<h2>حقوقك</h2>
+<ul><li>الاطلاع على بياناتك وتصحيحها من داخل التطبيق، أو بمراسلتنا.</li><li>حذف حسابك في أي وقت.</li><li>السؤال عن أي استخدام لبياناتك، أو الاعتراض عليه.</li></ul>
+<h2>التواصل والتعديلات</h2>
+<p>راسلنا على <a href="mailto:abd@quotefather.com">abd@quotefather.com</a>، أو من زر «تواصل مع الدعم» في التطبيق. وحين نعدّل هذه السياسة، نحدّث تاريخها في أعلاها، ونُبلغكم داخل التطبيق إن كان التعديل جوهريًا.</p>
+    </article>
+    <article class="en" lang="en" dir="ltr">
+<h1>Privacy Policy (English)</h1>
+<p class="policy-date">Last updated: 1 December 2026.</p>
+<p>Wathb is a mobile app that matches supply and demand for day work in Gaza, and records every day of work and every wage until the worker confirms payment. This policy explains what data we collect when you use the app or the website, why, who sees it, and how you control it. It applies to workers, businesses and everyone who uses Wathb. Wathb is operated by the Wathb team in Gaza, Palestine. Privacy contact: <a href="mailto:abd@quotefather.com">abd@quotefather.com</a>.</p>
+<h2>What we collect</h2>
+<ul><li><strong>Account:</strong> your name, your phone number (the same number as your e-wallet), and your account type: worker or business. Your password is stored encrypted and cannot be read.</li><li><strong>Business details:</strong> the business name, activity and address, and what we need to verify it.</li><li><strong>Work opportunities:</strong> what a business posts: the type of work, place, date, hours, wage and number of workers.</li><li><strong>The work flow:</strong> applications, offers, attendance confirmations, completed work and wage requests.</li><li><strong>Wages and payment:</strong> the wage amount, the payment date, the e-wallet transaction number, and the worker's confirmation of receipt, or their dispute and its text.</li><li><strong>Notifications:</strong> the text of notifications sent to you, and what is needed to deliver them to your phone.</li><li><strong>Action log:</strong> a record of every important action in the app, who did it and when. It cannot be edited, and protects both sides in any dispute.</li></ul>
+<h2>What we do not collect</h2>
+<ul><li><strong>Your location:</strong> a worker's location stays on their device and is never sent to our servers.</li><li><strong>Your money:</strong> Wathb never receives or holds money. Wages move directly from the business's e-wallet to the worker's.</li><li><strong>Your wallet secrets:</strong> we never ask for or store your wallet password or verification code. We keep only the transaction number, as proof of payment.</li><li><strong>Advertising:</strong> Wathb shows no ads, does not sell your data, and uses no advertising trackers.</li></ul>
+<h2>How we use data</h2>
+<p>Only to run Wathb: matching work opportunities with workers and sending offers and notifications; recording every day of work and every wage until the worker confirms receipt; reviewing and resolving disputes; verifying businesses and workers and preventing fake accounts and misuse; support when you contact us; and aggregate figures about how the app works, such as work days completed and the share of wages paid on the same day.</p>
+<h2>Who sees your data</h2>
+<ul><li><strong>Businesses and workers:</strong> when a worker applies, the business sees their name and phone number. Once accepted, the worker sees the business's name and phone number, so they can coordinate the work.</li><li><strong>The Wathb team:</strong> we access data to verify accounts, review disputes and provide support, and every admin action is logged.</li><li><strong>Our supporting organisation:</strong> Wathb is part of the Tech for Palestine incubator. Its representatives see, through a read-only dashboard, the names of businesses and workers and the status of work and wages, without phone numbers, IDs, wallet details, transaction numbers or dispute text.</li><li><strong>No one else,</strong> unless the law requires it.</li></ul>
+<h2>Service providers</h2>
+<p>We use trusted technology providers for hosting, push notifications, maps and email. They process some data on our behalf and only for that purpose, and app data is stored on servers in the United States.</p>
+<p>When you contact support on WhatsApp, the conversation is subject to WhatsApp's own privacy policy.</p>
+<h2>Retention and account deletion</h2>
+<ul><li><strong>Delete your account at any time</strong> from «<bdi dir="rtl">حسابي ← حذف حسابي</bdi>» (My account → Delete my account).</li><li><strong>On deletion</strong> we delete or hide what identifies you: your name, phone number and password.</li><li><strong>Work-day and wage records remain</strong> without your identity, so the payment history stays accurate for the other party and for any open dispute. Action-log entries also remain, no longer linked to your name.</li><li><strong>Active accounts:</strong> we keep their data while the account is in use.</li></ul>
+<h2>Security</h2>
+<p>Connections between the app and our servers are encrypted, and passwords are stored encrypted. Each account sees only what concerns it, and admin access is limited and logged. Lock-screen notifications show no names or wage amounts.</p>
+<h2>Age</h2>
+<p>Wathb is for people aged 18 and over.</p>
+<h2>Your rights</h2>
+<p>You can view and correct your data in the app or by writing to us, delete your account at any time, and ask about or object to any use of your data.</p>
+<h2>Contact and changes</h2>
+<p>Write to <a href="mailto:abd@quotefather.com">abd@quotefather.com</a>, or use «<bdi dir="rtl">تواصل مع الدعم</bdi>» (Contact support) in the app. When we change this policy, we update the date at the top, and tell you in the app if the change is significant.</p>
+    </article>
+  </div>
+</section>
+</main>
+
+<!-- ═══════════════════════ FOOTER ═══════════════════════ -->
+<footer class="site-footer" id="footer" role="contentinfo">
+  <div class="container">
+    <div class="footer-inner">
+
+      <div class="footer-brand">
+        <a class="footer-logo" href="../" aria-label="وَثْب — العودة للأعلى">
+          <img class="logo-mark" src="../assets/brand/wathb-mark-on-dark.svg" width="48" height="48" alt="">
+          <span class="ar">وَثْب</span><span class="en">Wathb</span>
+        </a>
+        <p class="footer-blurb">
+          <span class="ar">تطبيق للعمل اليومي في غزة.</span>
+          <span class="en">An app for daily work in Gaza.</span>
+        </p>
+      </div>
+
+      <div class="footer-col">
+        <h4><span class="ar">تواصل</span><span class="en">Contact</span></h4>
+        <a id="waFooter" href="#">
+          <span class="ar">واتساب</span><span class="en">WhatsApp</span>
+          <span id="waNum" style="direction:ltr;display:inline-block;padding-inline-start:.35em"></span>
+        </a>
+        <a href="https://www.linkedin.com/company/wathb" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+      </div>
+
+    </div>
+
+    <div class="footer-bottom">
+      <p class="footer-copy">
+        <span class="ar">© وَثْب ٢٠٢٦. جميع الحقوق محفوظة.</span>
+        <span class="en">© Wathb 2026. All rights reserved.</span>
+      </p>
+      <a class="footer-link" href="./" aria-current="page">
+        <span class="ar">سياسة الخصوصية</span><span class="en">Privacy Policy</span>
+      </a>
+      <button class="lang-btn" id="langBtn2">
+        <span class="ar">English</span><span class="en">العربية</span>
+      </button>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+'use strict';
+
+/* ── constants ──────────────────────────────────── */
+// The support number from the server's app config (support_whatsapp), the one the app's support button opens.
+const WHATSAPP = "+970598783757";
+
+/* ── WhatsApp links ──────────────────────────────── */
+var digits = WHATSAPP.replace(/\D/g,'');
+var WA_MSG_AR = encodeURIComponent('مرحبًا، أود الاستفسار عن تطبيق وَثْب.');
+var WA_MSG_EN = encodeURIComponent('Hello, I would like to ask about the Wathb app.');
+function buildWaHref(){
+  if(!digits) return '#';
+  var msg = document.documentElement.lang==='en' ? WA_MSG_EN : WA_MSG_AR;
+  return 'https://wa.me/'+digits+'?text='+msg;
+}
+function updateWaLinks(){
+  ['waHeroBtn','waFooter'].forEach(function(id){
+    var el = document.getElementById(id);
+    if(!el) return;
+    el.href = buildWaHref();
+    if(digits){ el.target='_blank'; el.rel='noopener noreferrer'; }
+  });
+}
+updateWaLinks();
+var numEl = document.getElementById('waNum');
+if(numEl) numEl.textContent = WHATSAPP;
+
+/* ── language toggle ─────────────────────────────── */
+function getLang(){
+  try{ return localStorage.getItem('wathb_lang')||'ar'; }catch(_){ return 'ar'; }
+}
+function saveLang(l){
+  try{ localStorage.setItem('wathb_lang',l); }catch(_){}
+}
+function applyLang(l){
+  var html = document.documentElement;
+  html.lang = l;
+  html.dir  = l==='ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('.lang-btn').forEach(function(btn){
+    btn.textContent = l==='ar' ? 'EN' : 'عر';
+    btn.setAttribute('aria-label', l==='ar' ? 'Switch to English' : 'التبديل إلى العربية');
+  });
+  updateWaLinks();
+}
+function toggleLang(){
+  var next = document.documentElement.lang==='ar' ? 'en' : 'ar';
+  applyLang(next); saveLang(next);
+}
+document.querySelectorAll('.lang-btn').forEach(function(btn){
+  btn.addEventListener('click', toggleLang);
+});
+applyLang(getLang());
+
+/* ── wage bar slider ─────────────────────────────── */
+function updateWageBar(pct){
+  var fundShkl = Math.round(40 * pct / 100);
+  var bizShkl  = 40 - fundShkl;
+  var bizSeg   = document.getElementById('wsBizSeg');
+  var fundSeg  = document.getElementById('wsFundSeg');
+  var bizAmt   = document.getElementById('wsBizAmt');
+  var fundAmt  = document.getElementById('wsFundAmt');
+  var live     = document.getElementById('wsLive');
+  var slider   = document.getElementById('wsSlider');
+  if(bizSeg)  bizSeg.style.width  = (100-pct) + '%';
+  if(fundSeg) fundSeg.style.width = pct + '%';
+  if(bizAmt)  bizAmt.textContent  = bizShkl  + '₪';
+  if(fundAmt) fundAmt.textContent = fundShkl + '₪';
+  if(live)    live.textContent    = pct + '%';
+  if(slider)  slider.setAttribute('aria-valuetext', pct + '%');
+}
+var wsSlider = document.getElementById('wsSlider');
+if(wsSlider){
+  wsSlider.addEventListener('input', function(){ updateWageBar(+this.value); });
+  updateWageBar(+wsSlider.value);
+}
+
+/* ── scroll animations ───────────────────────────── */
+if('IntersectionObserver' in window){
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
+    });
+  },{threshold:0.1});
+  document.querySelectorAll('.fade').forEach(function(el){ io.observe(el); });
+} else {
+  document.querySelectorAll('.fade').forEach(function(el){ el.classList.add('in'); });
+}
+
+})();
+</script>
+</body>
+</html>
