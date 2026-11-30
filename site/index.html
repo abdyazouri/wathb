@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="description" content="وَثْب — تطبيق لتشغيل العمالة اليومية في غزة. يوثّق الأجر من يوم العمل حتى إقرار العامل بالاستلام. | Wathb — an app for daily work in Gaza. Records every wage from day of work to worker confirmation.">
+<meta name="description" content="وَثْب — تطبيق موبايل يطابق العرض والطلب على العمل اليومي في غزة، ويوثّق كل يوم عمل وكل أجر حتى يقرّ العامل باستلامه. | Wathb — a mobile app that matches supply and demand for day work in Gaza, and records every day of work and every wage until the worker confirms payment.">
 <meta property="og:title" content="وَثْب | Wathb">
-<meta property="og:description" content="تطبيق لتشغيل العمالة اليومية في غزة | An app for daily work in Gaza">
+<meta property="og:description" content="وَثْب — تطبيق موبايل يطابق العرض والطلب على العمل اليومي في غزة، ويوثّق كل يوم عمل وكل أجر حتى يقرّ العامل باستلامه. | Wathb — a mobile app that matches supply and demand for day work in Gaza, and records every day of work and every wage until the worker confirms payment.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ar_PS">
 <meta property="og:locale:alternate" content="en_US">
@@ -110,6 +110,8 @@ html[lang="ar"] .section-label{letter-spacing:0}
 .btn-gold{background:var(--gold);color:#0d2b2a;border-color:var(--gold)}
 .btn-ghost{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.35)}
 .btn-ghost:hover{background:rgba(255,255,255,.18)}
+.btn-static{cursor:default;white-space:normal}
+.btn-static:hover{transform:none;box-shadow:none}
 
 /* =========================================================
    HEADER
@@ -306,6 +308,7 @@ html[lang="ar"] .group-label{letter-spacing:0}
   display:grid;grid-template-columns:1fr 1fr;
   gap:1.75rem;margin-block-start:3rem;
 }
+.ctx-lead{font-size:.97rem;color:var(--fg-muted);max-width:720px;margin:0;line-height:1.75}
 .stat-card{
   background:var(--surface);border:1px solid var(--border);
   border-radius:var(--r-lg);padding:2rem;
@@ -323,6 +326,22 @@ html[lang="ar"] .group-label{letter-spacing:0}
    WAGE SUPPORT
    ========================================================= */
 .wage-support{background:var(--surface)}
+.ws-top{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin-block-end:1.1rem}
+.ws-soon{
+  display:inline-flex;align-items:center;
+  background:rgba(244,180,50,.18);border:1px solid rgba(244,180,50,.55);
+  color:var(--fg);border-radius:var(--r-xl);
+  padding-block:.28rem;padding-inline:.9rem;font-size:.78rem;font-weight:700;
+}
+.ws-contact{
+  display:inline-flex;align-items:center;gap:.4rem;
+  border:1.5px solid var(--teal-deep);color:var(--teal-text);border-radius:var(--r-xl);
+  padding-block:.28rem;padding-inline:.9rem;font-size:.78rem;font-weight:600;
+  text-decoration:none;transition:background .15s;
+}
+.ws-contact:hover{background:rgba(0,109,107,.08)}
+.ws-contact:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.ws-lead{font-size:.97rem;color:var(--fg-muted);max-width:720px;margin:0 0 2.5rem;line-height:1.75}
 
 .ws-flow{
   display:flex;align-items:center;justify-content:center;
@@ -414,6 +433,10 @@ html[dir="rtl"] .ws-bar{flex-direction:row-reverse}
 .footer-brand{display:flex;flex-direction:column;gap:.7rem}
 .footer-logo{display:flex;align-items:center;gap:.5rem;text-decoration:none;font-weight:700;font-size:1rem;color:#fff}
 .footer-blurb{font-size:.83rem;margin:0;max-width:200px;color:rgba(255,255,255,.65)}
+.footer-t4p{font-size:.8rem;margin:0;max-width:320px;color:rgba(255,255,255,.65)}
+.footer-t4p p{margin:0}
+.footer-t4p a{color:#fff;text-decoration:underline;text-underline-offset:2px}
+.footer-t4p a:hover{color:var(--gold)}
 .footer-col h4{
   font-size:.75rem;font-weight:600;color:rgba(255,255,255,.45);
   text-transform:uppercase;letter-spacing:.08em;margin:0 0 .5rem;
@@ -495,13 +518,13 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.4"/>
         <path d="M6.5 3.5v3l1.8 1.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
       </svg>
-      <span class="ar">تطبيق غزة للعمالة اليومية</span>
+      <span class="ar">تطبيق غزة للعمل اليومي</span>
       <span class="en">Gaza · Daily Work App</span>
     </div>
 
     <h1 class="hero-title" id="hero-title">
-      <span class="ar">وَثْب — تطبيق لتشغيل العمالة اليومية في غزة، يوثّق الأجر من يوم العمل حتى إقرار العامل بالاستلام.</span>
-      <span class="en">Wathb — an app for daily work in Gaza. It records every wage, from the day of work to the worker's confirmation of payment.</span>
+      <span class="ar">وَثْب — تطبيق موبايل يطابق العرض والطلب على العمل اليومي في غزة، ويوثّق كل يوم عمل وكل أجر حتى يقرّ العامل باستلامه.</span>
+      <span class="en">Wathb — a mobile app that matches supply and demand for day work in Gaza, and records every day of work and every wage until the worker confirms payment.</span>
     </h1>
 
     <p class="hero-sub">
@@ -510,13 +533,13 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
     </p>
 
     <div class="hero-cta">
-      <a class="btn btn-gold" id="dlBtn" href="#" role="button" aria-disabled="true">
+      <span class="btn btn-gold btn-static">
         <svg width="17" height="17" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true">
-          <path d="M8.5 11.5 5 8h2.25V4h2.5v4H12l-3.5 3.5ZM3 14h11v-1.5H3V14Z"/>
+          <circle cx="8.5" cy="8.5" r="4"/>
         </svg>
-        <span class="ar">قريبًا على أندرويد</span>
-        <span class="en">Coming soon · Android</span>
-      </a>
+        <span class="ar">التجربة الأولى جارية في غزة منذ 1 ديسمبر 2026</span>
+        <span class="en">First trial underway in Gaza since 1 December 2026</span>
+      </span>
       <a class="btn btn-ghost" id="waHeroBtn" href="#footer">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 2C6.48 2 2 6.48 2 12c0 1.85.5 3.58 1.37 5.07L2 22l5.07-1.35A9.96 9.96 0 0 0 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2Zm4.9 14.1c-.2.57-1.17 1.1-1.62 1.17-.44.07-.98.1-1.57-.1a14.6 14.6 0 0 1-1.42-.52C9.9 15.76 8.5 13.9 8.4 13.77c-.1-.14-.83-1.1-.83-2.1 0-1 .52-1.49.7-1.7.18-.2.4-.25.53-.25h.38c.12 0 .28-.04.44.34.17.38.57 1.4.62 1.5.05.1.08.22.02.35-.07.12-.1.2-.2.3l-.3.33c-.1.1-.2.2-.09.4.12.18.52.86 1.12 1.4.77.69 1.42.9 1.62 1 .2.1.32.08.43-.05.12-.13.5-.58.63-.78.14-.2.27-.16.46-.1.18.07 1.17.55 1.37.65.2.1.33.14.38.22.05.08.05.47-.15 1.04Z"/>
@@ -562,8 +585,8 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         </div>
         <h3><span class="ar">المنشآت</span><span class="en">Businesses</span></h3>
         <p>
-          <span class="ar">انشر وظائفك وتابع المهام والتزاماتك المالية في مكان واحد، مع سجل واضح لكل ما تم.</span>
-          <span class="en">Post jobs, track assignments, and manage wage obligations in one place with a clear record of everything.</span>
+          <span class="ar">انشر فرص العمل وتابع المهام والتزاماتك المالية في مكان واحد، مع سجل واضح لكل ما تم.</span>
+          <span class="en">Post work opportunities, track assignments, and manage wage obligations in one place with a clear record of everything.</span>
         </p>
       </article>
 
@@ -576,8 +599,8 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         </div>
         <h3><span class="ar">الممولون</span><span class="en">Funders</span></h3>
         <p>
-          <span class="ar">دعم موجّه ومرصود — اعرف أين يذهب كل شيكل، من مصدره إلى العامل مباشرةً.</span>
-          <span class="en">Targeted, transparent support. Know where every shekel goes, from source to worker.</span>
+          <span class="ar">دعم موجّه وموثّق: كل يوم عمل مدعوم يؤكده العامل.</span>
+          <span class="en">Targeted, documented support: every supported day of work is confirmed by the worker.</span>
         </p>
       </article>
 
@@ -600,8 +623,8 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
       <li class="step fade">
         <div class="step-num" aria-label="1"><span class="ar">١</span><span class="en">1</span></div>
         <div class="step-body">
-          <h3><span class="ar">المنشأة تنشر الوظيفة</span><span class="en">Business posts the job</span></h3>
-          <p><span class="ar">منشأة موثّقة تنشر وظيفة بتفاصيل الموقع والأجر وشروط العمل.</span><span class="en">A verified business posts a job with location, wage, and work terms.</span></p>
+          <h3><span class="ar">المنشأة تنشر فرصة العمل</span><span class="en">Business posts the opportunity</span></h3>
+          <p><span class="ar">المنشأة الموثّقة تنشر فرصة العمل: المكان والأجر اليومي والساعات.</span><span class="en">The verified business posts the work opportunity: the place, the daily wage and the hours.</span></p>
         </div>
       </li>
 
@@ -609,39 +632,39 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         <div class="step-num" aria-label="2"><span class="ar">٢</span><span class="en">2</span></div>
         <div class="step-body">
           <h3><span class="ar">العامل يتقدم</span><span class="en">Worker applies</span></h3>
-          <p><span class="ar">يرى العامل الوظيفة ويرسل طلب التقديم.</span><span class="en">The worker sees the listing and submits an application.</span></p>
+          <p><span class="ar">العامل يتقدم للفرصة.</span><span class="en">The worker applies for the opportunity.</span></p>
         </div>
       </li>
 
       <li class="step fade">
         <div class="step-num" aria-label="3"><span class="ar">٣</span><span class="en">3</span></div>
         <div class="step-body">
-          <h3><span class="ar">المنشأة تختار وتعرض</span><span class="en">Business selects and offers</span></h3>
-          <p><span class="ar">تختار المنشأة العامل وترسل له عرض المهمة.</span><span class="en">The business selects a worker and sends them the assignment offer.</span></p>
+          <h3><span class="ar">المنشأة تختار العامل</span><span class="en">Business selects the worker</span></h3>
+          <p><span class="ar">المنشأة تختار العامل، فيصله إشعار بالعرض.</span><span class="en">The business selects the worker, who receives a notification with the offer.</span></p>
         </div>
       </li>
 
       <li class="step fade">
         <div class="step-num" aria-label="4"><span class="ar">٤</span><span class="en">4</span></div>
         <div class="step-body">
-          <h3><span class="ar">العامل يقبل الشروط</span><span class="en">Worker accepts terms</span></h3>
-          <p><span class="ar">يقرأ العامل الشروط كاملةً ويوافق عليها قبل بدء العمل.</span><span class="en">The worker reviews and accepts the full terms before work begins.</span></p>
+          <h3><span class="ar">العامل يؤكد حضوره</span><span class="en">Worker confirms attendance</span></h3>
+          <p><span class="ar">العامل يراجع الشروط ويؤكد حضوره، والشروط لا تتغير بعد ذلك.</span><span class="en">The worker reviews the terms and confirms attendance. The terms do not change after that.</span></p>
         </div>
       </li>
 
       <li class="step fade">
         <div class="step-num" aria-label="5"><span class="ar">٥</span><span class="en">5</span></div>
         <div class="step-body">
-          <h3><span class="ar">المنشأة تؤكد وتُعلن الدفع</span><span class="en">Business confirms and declares payment</span></h3>
-          <p><span class="ar">عند إتمام العمل، تؤكد المنشأة الإنجاز وتُعلن أنها دفعت الأجر.</span><span class="en">On completion, the business confirms the work and declares the wage paid.</span></p>
+          <h3><span class="ar">الأجر إلى المحفظة مباشرة</span><span class="en">Wage straight to the wallet</span></h3>
+          <p><span class="ar">بعد العمل يطلب العامل أجره، فتحوّله المنشأة مباشرة إلى محفظته الإلكترونية وتسجّل رقم العملية.</span><span class="en">After the work, the worker requests the wage. The business transfers it directly to the worker's e-wallet and records the transaction number.</span></p>
         </div>
       </li>
 
       <li class="step fade">
         <div class="step-num" aria-label="6"><span class="ar">٦</span><span class="en">6</span></div>
         <div class="step-body">
-          <h3><span class="ar">العامل يُقرّ أو يعترض</span><span class="en">Worker confirms or disputes</span></h3>
-          <p><span class="ar">يُقرّ العامل باستلام أجره، أو يرفع اعتراضًا تراجعه إدارة التطبيق.</span><span class="en">The worker confirms receipt, or raises a dispute reviewed by the app team.</span></p>
+          <h3><span class="ar">العامل يؤكد الاستلام أو يعترض</span><span class="en">Worker confirms or disputes</span></h3>
+          <p><span class="ar">العامل يؤكد الاستلام، أو يعترض فتراجع إدارة التطبيق الاعتراض.</span><span class="en">The worker confirms receipt, or disputes it and the app's administration reviews the dispute.</span></p>
         </div>
       </li>
 
@@ -669,15 +692,15 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <div class="phone-shell" id="ws1">
             <div class="ph">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor"><rect x="4" y="6" width="24" height="20" rx="2" stroke-width="1.4"/><path d="M10 16h12M10 20h7" stroke-width="1.4" stroke-linecap="round"/></svg>
-              <span class="ar">البحث عن وظيفة</span><span class="en">Find a job</span>
+              <span class="ar">فرص العمل</span><span class="en">Work opportunities</span>
             </div>
             <img src="assets/screens/worker-1.webp"
-                 alt="شاشة البحث عن وظيفة | Find a job screen"
+                 alt="شاشة فرص العمل المتاحة | Available work opportunities screen"
                  width="720" height="1600" loading="lazy"
                  onerror="this.closest('.phone-shell').dataset.miss='1'">
           </div>
           <figcaption class="frame-cap">
-            <span class="ar">البحث عن وظيفة</span><span class="en">Find a job</span>
+            <span class="ar">فرص العمل</span><span class="en">Work opportunities</span>
           </figcaption>
         </figure>
 
@@ -685,15 +708,15 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <div class="phone-shell" id="ws2">
             <div class="ph">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor"><rect x="4" y="6" width="24" height="20" rx="2" stroke-width="1.4"/><path d="M10 12h12M10 16h8M10 20h5" stroke-width="1.4" stroke-linecap="round"/></svg>
-              <span class="ar">تفاصيل الوظيفة</span><span class="en">Job details</span>
+              <span class="ar">العرض: أؤكد حضوري</span><span class="en">Offer: confirm attendance</span>
             </div>
             <img src="assets/screens/worker-2.webp"
-                 alt="شاشة تفاصيل الوظيفة والأجر | Job details and wage screen"
+                 alt="شاشة عرض العمل وزر أؤكد حضوري | Work offer screen with the confirm attendance button"
                  width="720" height="1600" loading="lazy"
                  onerror="this.closest('.phone-shell').dataset.miss='1'">
           </div>
           <figcaption class="frame-cap">
-            <span class="ar">تفاصيل الوظيفة</span><span class="en">Job details</span>
+            <span class="ar">العرض: أؤكد حضوري</span><span class="en">Offer: confirm attendance</span>
           </figcaption>
         </figure>
 
@@ -701,15 +724,15 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <div class="phone-shell" id="ws3">
             <div class="ph">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor"><path d="M6 16l7 7L26 9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span class="ar">قبول الشروط وإقرار الأجر</span><span class="en">Accept the terms and confirm the wage</span>
+              <span class="ar">تأكيد استلام الأجر</span><span class="en">Confirm the wage was received</span>
             </div>
             <img src="assets/screens/worker-3.webp"
-                 alt="شاشة قبول الشروط وإقرار الأجر | Accept the terms and confirm the wage screen"
+                 alt="شاشة تأكيد استلام الأجر | Confirm wage receipt screen"
                  width="720" height="1600" loading="lazy"
                  onerror="this.closest('.phone-shell').dataset.miss='1'">
           </div>
           <figcaption class="frame-cap">
-            <span class="ar">قبول الشروط وإقرار الأجر</span><span class="en">Accept the terms and confirm the wage</span>
+            <span class="ar">تأكيد استلام الأجر</span><span class="en">Confirm the wage was received</span>
           </figcaption>
         </figure>
 
@@ -726,15 +749,15 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <div class="phone-shell" id="bs1">
             <div class="ph">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor"><rect x="8" y="8" width="16" height="16" rx="2" stroke-width="1.4"/><path d="M16 12v8M12 16h8" stroke-width="1.4" stroke-linecap="round"/></svg>
-              <span class="ar">نشر وظيفة</span><span class="en">Post a job</span>
+              <span class="ar">نشر فرصة عمل</span><span class="en">Post a work opportunity</span>
             </div>
             <img src="assets/screens/business-1.webp"
-                 alt="شاشة نشر وظيفة جديدة | Post a new job screen"
+                 alt="شاشة نشر فرصة عمل جديدة | Post a new work opportunity screen"
                  width="720" height="1600" loading="lazy"
                  onerror="this.closest('.phone-shell').dataset.miss='1'">
           </div>
           <figcaption class="frame-cap">
-            <span class="ar">نشر وظيفة</span><span class="en">Post a job</span>
+            <span class="ar">نشر فرصة عمل</span><span class="en">Post a work opportunity</span>
           </figcaption>
         </figure>
 
@@ -745,7 +768,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
               <span class="ar">اختيار المتقدمين</span><span class="en">Select applicants</span>
             </div>
             <img src="assets/screens/business-2.webp"
-                 alt="شاشة اختيار المتقدمين للوظيفة | Select job applicants screen"
+                 alt="شاشة اختيار المتقدمين لفرصة العمل | Select applicants screen"
                  width="720" height="1600" loading="lazy"
                  onerror="this.closest('.phone-shell').dataset.miss='1'">
           </div>
@@ -758,15 +781,15 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <div class="phone-shell" id="bs3">
             <div class="ph">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor"><path d="M7 17l6 6 12-12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span class="ar">تأكيد الإتمام</span><span class="en">Confirm completion</span>
+              <span class="ar">تأكيد الإتمام والدفع</span><span class="en">Confirm completion and payment</span>
             </div>
             <img src="assets/screens/business-3.webp"
-                 alt="شاشة تأكيد إتمام العمل وإعلان الدفع | Confirm work completion and declare payment"
+                 alt="شاشة تأكيد إتمام العمل ودفع الأجر | Confirm work completion and pay the wage screen"
                  width="720" height="1600" loading="lazy"
                  onerror="this.closest('.phone-shell').dataset.miss='1'">
           </div>
           <figcaption class="frame-cap">
-            <span class="ar">تأكيد الإتمام</span><span class="en">Confirm completion</span>
+            <span class="ar">تأكيد الإتمام والدفع</span><span class="en">Confirm completion and payment</span>
           </figcaption>
         </figure>
 
@@ -858,6 +881,10 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
       <span class="ar">سوق العمل في غزة</span>
       <span class="en">Labour market in Gaza</span>
     </h2>
+    <p class="ctx-lead">
+      <span class="ar">تغيّرت خريطة غزة: أحياء دُمّرت، وعائلات نزحت، وكثير ممن فقدوا وظائفهم صاروا يعتمدون على العمل اليومي، بينما لم تعد المنشآت التي تحتاج عمالًا تجدهم بسهولة.</span>
+      <span class="en">Gaza's map has changed: neighbourhoods were destroyed and families displaced, many who lost their jobs now depend on day work, and the businesses that need workers can no longer easily find them.</span>
+    </p>
 
     <div class="stats-grid">
 
@@ -892,23 +919,34 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 <!-- ── WAGE SUPPORT ───────────────────────────────────── -->
 <section class="wage-support" id="wage-support" aria-labelledby="ws-h">
   <div class="container">
+    <div class="ws-top">
+      <span class="ws-soon"><span class="ar">قريبًا</span><span class="en">Coming soon</span></span>
+      <a class="ws-contact" href="mailto:abd@quotefather.com">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        <span class="ar">للتواصل</span><span class="en">Contact</span>
+      </a>
+    </div>
     <p class="section-label ar">ميزة اختيارية</p>
     <p class="section-label en">Optional feature</p>
     <h2 class="section-heading" id="ws-h">
-      <span class="ar">دعم الأجور</span>
-      <span class="en">Wage support</span>
+      <span class="ar">دعم الأجور للمؤسسات</span>
+      <span class="en">Wage support for institutions</span>
     </h2>
+    <p class="ws-lead">
+      <span class="ar">ميزة اختيارية للمؤسسات والجهات الممولة: تغطي المؤسسة جزءًا من أجر العامل، ويستلم العامل أجره كاملًا، وكل يوم مدعوم يؤكده العامل بنفسه.</span>
+      <span class="en">An optional feature for institutions and funding bodies: the institution covers part of the worker's wage, the worker receives the full wage, and the worker personally confirms every supported day.</span>
+    </p>
 
     <!-- Flow diagram -->
-    <div class="ws-flow fade" role="img" aria-label="مخطط: المنشأة والممول يدفعان مباشرة للعامل | Diagram: business and funder pay directly to the worker">
+    <div class="ws-flow fade" role="img" aria-label="مخطط: المنشأة والمؤسسة تغطيان أجر العامل | Diagram: the business and the institution cover the worker's wage">
       <div class="ws-node">
         <div class="ws-icon" aria-hidden="true">
           <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor"><rect x="4" y="10" width="24" height="16" rx="2" stroke-width="1.5"/><path d="M10 10V7a2 2 0 012-2h8a2 2 0 012 2v3" stroke-width="1.5"/><path d="M12 18h8M12 22h5" stroke-width="1.4" stroke-linecap="round"/></svg>
         </div>
         <p class="ws-node-label ar">المنشأة</p>
         <p class="ws-node-label en">Business</p>
-        <p class="ws-node-desc ar">تنشر الوظيفة</p>
-        <p class="ws-node-desc en">Posts the job</p>
+        <p class="ws-node-desc ar">تنشر فرصة العمل</p>
+        <p class="ws-node-desc en">Posts the work opportunity</p>
       </div>
       <div class="ws-arrow ws-arrow-to-worker" aria-hidden="true"></div>
       <div class="ws-node ws-node-worker">
@@ -925,9 +963,9 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         <div class="ws-icon" aria-hidden="true">
           <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor"><path d="M6 20c0-5.523 4.477-10 10-10s10 4.477 10 10" stroke-width="1.5" stroke-linecap="round"/><circle cx="16" cy="13" r="2" stroke-width="1.4"/><path d="M10 26h12M13 26v-3h6v3" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <p class="ws-node-label ar">الممول</p>
-        <p class="ws-node-label en">Funder</p>
-        <p class="ws-node-desc ar">يغطي جزءاً من الأجر</p>
+        <p class="ws-node-label ar">المؤسسة</p>
+        <p class="ws-node-label en">Institution</p>
+        <p class="ws-node-desc ar">تغطي جزءاً من الأجر</p>
         <p class="ws-node-desc en">Covers part of the wage</p>
       </div>
     </div>
@@ -946,18 +984,18 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         </div>
         <div class="ws-seg ws-seg-fund" id="wsFundSeg" style="width:50%">
           <span class="ws-seg-amt" id="wsFundAmt">20₪</span>
-          <span class="ws-seg-lbl ar">الممول</span>
-          <span class="ws-seg-lbl en">Funder</span>
+          <span class="ws-seg-lbl ar">المؤسسة</span>
+          <span class="ws-seg-lbl en">Institution</span>
         </div>
       </div>
       <div class="ws-slider-row">
         <label class="ws-slider-label" for="wsSlider">
-          <span class="ar">تغطية الممول</span>
-          <span class="en">Funder coverage</span>
+          <span class="ar">تغطية المؤسسة</span>
+          <span class="en">Institution coverage</span>
         </label>
         <input type="range" id="wsSlider" class="ws-slider"
                min="25" max="75" step="5" value="50"
-               aria-label="نسبة تغطية الممول / Funder coverage percentage"
+               aria-label="نسبة تغطية المؤسسة / Institution coverage percentage"
                aria-valuetext="50%">
         <span id="wsLive" class="ws-pct-label" aria-live="polite" aria-atomic="true">50%</span>
       </div>
@@ -966,8 +1004,6 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
     <!-- Pills -->
     <div class="ws-pills fade">
       <span class="ws-pill"><span class="ar">اختيارية تماماً</span><span class="en">Fully optional</span></span>
-      <span class="ws-pill"><span class="ar">مباشرة للعامل</span><span class="en">Directly to the worker</span></span>
-      <span class="ws-pill"><span class="ar">بدون وسيط</span><span class="en">No intermediary</span></span>
     </div>
 
     <p class="ws-note fade">
@@ -991,9 +1027,11 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <span class="ar">وَثْب</span><span class="en">Wathb</span>
         </a>
         <p class="footer-blurb">
-          <span class="ar">تطبيق لتشغيل العمالة اليومية في غزة.</span>
+          <span class="ar">تطبيق للعمل اليومي في غزة.</span>
           <span class="en">An app for daily work in Gaza.</span>
         </p>
+        <p class="footer-t4p ar">وَثْب جزء من مجتمع حاضنة Tech for Palestine</p>
+        <div class="footer-t4p en"><p>Wathb (وَثْب) is part of the <a href="https://techforpalestine.org/projects">Tech for Palestine</a> incubator community.</p></div>
       </div>
 
       <div class="footer-col">
@@ -1002,6 +1040,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <span class="ar">واتساب</span><span class="en">WhatsApp</span>
           <span id="waNum" style="direction:ltr;display:inline-block;padding-inline-start:.35em"></span>
         </a>
+        <a href="https://www.linkedin.com/company/wathb" target="_blank" rel="noopener noreferrer">LinkedIn</a>
       </div>
 
     </div>
@@ -1023,17 +1062,8 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 'use strict';
 
 /* ── constants ──────────────────────────────────── */
-const APK_URL  = "";
-const WHATSAPP = "+972598783757";
-
-/* ── APK download button ─────────────────────────── */
-var dlBtn = document.getElementById('dlBtn');
-if(APK_URL){
-  dlBtn.href = APK_URL;
-  dlBtn.removeAttribute('aria-disabled');
-} else {
-  dlBtn.addEventListener('click', function(e){ e.preventDefault(); });
-}
+// The support number from the server's app config (support_whatsapp), the one the app's support button opens.
+const WHATSAPP = "+970598783757";
 
 /* ── WhatsApp links ──────────────────────────────── */
 var digits = WHATSAPP.replace(/\D/g,'');
