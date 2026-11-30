@@ -159,6 +159,10 @@ POST /api/v1/wages/{id}/declarations/{dec_id}/evidence/    (business)
 GET  /api/v1/wages/{id}/declarations/{dec_id}/evidence/{ev_id}/file/  (authenticated + authorized)
 ```
 
+**Disabled:** both answer `410 Gone` («رفع إثباتات الدفع وتنزيلها متوقف حاليًا.») while
+`PAYMENT_EVIDENCE_ENABLED` is `False` in `settings/base.py`. No app uses them, and without external
+storage the files would not survive a redeploy. Re-enable only together with external storage.
+
 ### Disputes
 
 ```

@@ -5,6 +5,7 @@ from django.db import transaction
 from django.http import FileResponse
 from django.utils import timezone
 from rest_framework import generics, status
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
@@ -212,7 +213,26 @@ class DisputePaymentView(APIView):
         return Response(WageObligationSerializer(obligation).data)
 
 
-class UploadEvidenceView(APIView):
+class EvidenceDisabled(APIException):
+    status_code = status.HTTP_410_GONE
+    default_detail = "رفع إثباتات الدفع وتنزيلها متوقف حاليًا."
+    default_code = "evidence_disabled"
+
+
+class EvidenceSwitchMixin:
+    """While settings.PAYMENT_EVIDENCE_ENABLED is False, every caller gets 410 before any role check.
+
+    Authentication still runs first, so a token the API refuses (an observer's) keeps its 403.
+    """
+
+    def initial(self, request, *args, **kwargs):
+        if not settings.PAYMENT_EVIDENCE_ENABLED:
+            self.perform_authentication(request)
+            raise EvidenceDisabled()
+        super().initial(request, *args, **kwargs)
+
+
+class UploadEvidenceView(EvidenceSwitchMixin, APIView):
     permission_classes = [IsBusiness]
 
     def post(self, request, pk, dec_id):
@@ -257,7 +277,7 @@ class UploadEvidenceView(APIView):
         return Response(PaymentEvidenceSerializer(evidence).data, status=status.HTTP_201_CREATED)
 
 
-class EvidenceFileView(APIView):
+class EvidenceFileView(EvidenceSwitchMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk, dec_id, ev_id):

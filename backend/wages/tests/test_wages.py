@@ -1,6 +1,7 @@
 import datetime
 import io
 
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase, APITransactionTestCase
@@ -339,6 +340,7 @@ class PaymentDisputeTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
+@override_settings(PAYMENT_EVIDENCE_ENABLED=True)  # the checks kept for when evidence returns with external storage
 class FileUploadValidationTests(APITestCase):
 
     def setUp(self):
@@ -400,6 +402,54 @@ class FileUploadValidationTests(APITestCase):
         self.client.force_authenticate(user=self.worker)
         response = self.client.post(self._upload_url(), {"file": f}, format="multipart")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class PaymentEvidenceDisabledTests(APITestCase):
+    """Evidence upload and download answer 410 Gone for everyone while PAYMENT_EVIDENCE_ENABLED is off."""
+
+    def setUp(self):
+        from wages.models import PaymentEvidence
+        self.biz_user, self.biz_profile = make_business("+970599013090")
+        self.worker = make_worker("+970599013091")
+        self.funder = make_user("+970599013092", Role.FUNDER)
+        self.admin = make_user("+970599013093", Role.ADMIN, is_staff=True)
+        _, assignment = make_job_and_assignment(self.biz_profile, self.worker)
+        self.obligation = make_obligation(assignment, obligation_status=WageObligationStatus.AWAITING_ACK)
+        self.declaration = make_declaration(self.obligation, self.biz_user)
+        # A row as an older upload would have left it (no file is written).
+        self.evidence = PaymentEvidence.objects.create(
+            declaration=self.declaration, file="evidence/old/receipt.jpg", original_filename="receipt.jpg",
+            content_type="image/jpeg", file_size=100, uploaded_by=self.biz_user,
+        )
+
+    def test_the_switch_is_off(self):
+        from django.conf import settings
+        self.assertFalse(settings.PAYMENT_EVIDENCE_ENABLED)
+
+    def test_upload_is_gone_and_stores_nothing(self):
+        from wages.models import PaymentEvidence
+        f = io.BytesIO(b'\xff\xd8\xff\xe0' + b'\x00' * 100)
+        f.name = "receipt.jpg"
+        self.client.force_authenticate(user=self.biz_user)
+        response = self.client.post(
+            reverse("wage-upload-evidence", args=[self.obligation.pk, self.declaration.pk]), {"file": f},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, status.HTTP_410_GONE)
+        self.assertEqual(response.data["detail"], "رفع إثباتات الدفع وتنزيلها متوقف حاليًا.")
+        self.assertEqual(PaymentEvidence.objects.count(), 1)
+
+    def test_download_is_gone_for_every_role(self):
+        url = reverse("wage-evidence-file", args=[self.obligation.pk, self.declaration.pk, self.evidence.pk])
+        for user in (self.biz_user, self.worker, self.funder, self.admin):
+            with self.subTest(role=user.role):
+                self.client.force_authenticate(user=user)
+                self.assertEqual(self.client.get(url).status_code, status.HTTP_410_GONE)
+
+    def test_gone_even_without_signing_in(self):
+        self.client.force_authenticate(user=None)
+        url = reverse("wage-evidence-file", args=[self.obligation.pk, self.declaration.pk, self.evidence.pk])
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_410_GONE)
 
 
 class AdminVerifyPaymentTests(APITestCase):

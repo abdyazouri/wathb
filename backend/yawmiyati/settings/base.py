@@ -160,6 +160,10 @@ SPECTACULAR_SETTINGS = {
 
 MAX_UPLOAD_SIZE_BYTES = config("MAX_UPLOAD_SIZE_BYTES", default=5 * 1024 * 1024, cast=int)
 ALLOWED_UPLOAD_CONTENT_TYPES = ["image/jpeg", "image/png", "application/pdf"]
+# Payment evidence (upload and download) answers 410 Gone while this is False: no app uses it, and
+# without external storage the files would not survive a redeploy. Deliberately not read from the
+# environment: turning it back on is a code change, made together with the storage.
+PAYMENT_EVIDENCE_ENABLED = False
 
 CORS_ALLOWED_ORIGINS = config(
     "CORS_ALLOWED_ORIGINS",
