@@ -29,8 +29,8 @@ def make_business(phone="+970599010001"):
     return user, bp
 
 
-def make_worker(phone="+970599010002"):
-    user = make_user(phone, Role.WORKER)
+def make_worker(phone="+970599010002", **kwargs):
+    user = make_user(phone, Role.WORKER, **kwargs)
     WorkerProfile.objects.create(user=user, full_name="Test Worker")
     return user
 
@@ -569,7 +569,7 @@ class OfferChangedTermsTests(APITestCase):
 
     def setUp(self):
         self.biz_user, self.biz_profile = make_business("+970599010501")
-        self.worker = make_worker("+970599010502")
+        self.worker = make_worker("+970599010502", is_verified=True)  # only a verified worker may apply
         self.job = make_job(self.biz_profile)
 
     def _apply_and_offer(self):

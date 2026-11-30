@@ -37,8 +37,8 @@ def make_business(phone):
     return user, bp
 
 
-def make_worker(phone):
-    user = make_user(phone, Role.WORKER)
+def make_worker(phone, **kwargs):
+    user = make_user(phone, Role.WORKER, **kwargs)
     WorkerProfile.objects.create(user=user, full_name=f"Worker {phone}")
     return user
 
@@ -79,7 +79,7 @@ class ScenarioAHappyPath(APITestCase):
 
     def setUp(self):
         self.biz_user, self.biz_profile = make_business("+970599020001")
-        self.worker = make_worker("+970599020002")
+        self.worker = make_worker("+970599020002", is_verified=True)  # only a verified worker may apply
         self.job = make_job(self.biz_profile, job_status=JobListingStatus.PUBLISHED)
 
     def test_full_happy_path(self):

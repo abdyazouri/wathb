@@ -410,10 +410,18 @@ class WorkerApplicationListView(generics.ListAPIView):
         )
 
 
+WORKER_NOT_VERIFIED = "لا يمكنك التقدّم للوظائف قبل توثيق حسابك. سيراجع فريق وَثْب حسابك ويوثّقه قريبًا."
+
+
 class JobApplyView(APIView):
+    """A worker applies to a published job. Only a verified worker (verified by the admin) may apply.
+    The refusal is a 400 so the apps already in use show its Arabic detail as is."""
     permission_classes = [IsWorker]
 
     def post(self, request, pk):
+        if not request.user.is_verified:
+            return Response({"error": "worker_not_verified", "detail": WORKER_NOT_VERIFIED},
+                            status=status.HTTP_400_BAD_REQUEST)
         try:
             job = JobListing.objects.get(pk=pk, status=JobListingStatus.PUBLISHED)
         except JobListing.DoesNotExist:

@@ -28,8 +28,8 @@ def make_business(phone="+970599014001"):
     return user, bp
 
 
-def make_worker(phone="+970599014002"):
-    user = make_user(phone, Role.WORKER)
+def make_worker(phone="+970599014002", **kwargs):
+    user = make_user(phone, Role.WORKER, **kwargs)
     WorkerProfile.objects.create(user=user, full_name="Test Worker")
     return user
 
@@ -184,8 +184,30 @@ class ApplicationTests(APITestCase):
 
     def setUp(self):
         self.biz_user, self.biz_profile = make_business()
-        self.worker = make_worker()
+        self.worker = make_worker(is_verified=True)  # only a verified worker may apply
         self.job = make_job(self.biz_profile, status=JobListingStatus.PUBLISHED)
+
+    def test_unverified_worker_cannot_apply(self):
+        """Until the admin verifies the worker, no job accepts their application."""
+        worker = make_worker("+970599014090")
+        self.client.force_authenticate(user=worker)
+        other = make_job(self.biz_profile, status=JobListingStatus.PUBLISHED)
+        for job in (self.job, other):
+            response = self.client.post(reverse("job-apply", args=[job.pk]), {"cover_note": ""}, format="json")
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertEqual(response.data["error"], "worker_not_verified")
+            self.assertIn("توثيق حسابك", response.data["detail"])
+        self.assertFalse(JobApplication.objects.filter(worker=worker).exists())
+
+    def test_worker_can_apply_once_verified(self):
+        worker = make_worker("+970599014091")
+        self.client.force_authenticate(user=worker)
+        self.assertEqual(self.client.post(reverse("job-apply", args=[self.job.pk])).status_code,
+                         status.HTTP_400_BAD_REQUEST)
+        worker.is_verified = True  # the admin verified the worker
+        worker.save(update_fields=["is_verified"])
+        self.assertEqual(self.client.post(reverse("job-apply", args=[self.job.pk])).status_code,
+                         status.HTTP_201_CREATED)
 
     def test_worker_can_apply_to_published_job(self):
         self.client.force_authenticate(user=self.worker)
