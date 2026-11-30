@@ -34,6 +34,7 @@ def make_business(phone):
         user=user, legal_name="مخبز الأمل", trade_name="الأمل", registration_number="R-1",
         location_address="شارع عمر المختار", location_city="غزة",
         contact_name="أبو أحمد", contact_phone="0599111222", verification_status="APPROVED",
+        jawwal_pay_wallet="+970599111333",
     )
     return user, bp
 
@@ -144,6 +145,7 @@ class DeleteAccountBlockedTests(DeleteAccountTestBase):
             cache.clear()  # one login per status: stay under the per-phone login limit
             user = self.assert_blocked("0599060101", "unsettled_wages")
             self.assertEqual(user.business_profile.contact_phone, "0599111222")
+            self.assertEqual(user.business_profile.jawwal_pay_wallet, "+970599111333")
 
     def test_worker_with_unpaid_wage(self):
         make_obligation(make_assignment(self.job, self.worker), WageObligationStatus.AWAITING_ACK)
@@ -306,6 +308,7 @@ class DeleteBusinessAccountTests(DeleteAccountTestBase):
         self.delete()
         self.bp.refresh_from_db()
         self.assertEqual((self.bp.contact_name, self.bp.contact_phone), ("", ""))
+        self.assertEqual(self.bp.jawwal_pay_wallet, "")  # the wallet is often the owner's own phone
         self.assertEqual(self.bp.location_address, "")
         self.assertEqual((self.bp.legal_name, self.bp.trade_name), ("مخبز الأمل", "الأمل"))
         self.assertEqual((self.bp.registration_number, self.bp.location_city), ("R-1", "غزة"))

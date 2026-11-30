@@ -120,11 +120,13 @@ def _anonymize(user):
     if business is not None:
         # The commercial identity (legal_name, trade_name, registration_number,
         # city) stays on past jobs, wages and disputes. The owner's contact
-        # details and the street address (often the owner's home) go.
+        # details, the wallet number (often the owner's own phone) and the street
+        # address (often the owner's home) go.
         business.contact_name = ""
         business.contact_phone = ""
+        business.jawwal_pay_wallet = ""
         business.location_address = ""
-        business.save(update_fields=["contact_name", "contact_phone", "location_address"])
+        business.save(update_fields=["contact_name", "contact_phone", "jawwal_pay_wallet", "location_address"])
 
     Notification.objects.filter(recipient=user).delete()
 
