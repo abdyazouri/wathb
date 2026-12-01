@@ -73,6 +73,8 @@ struct WorkerProfileView: View {
 struct AccountSection: View {
     @Binding var deleting: Bool
     @Binding var toast: String?
+    /// The admin app shows no «حذف حسابي».
+    var canDelete = true
     @State private var biometric = TokenStore.biometricLogin
     @State private var password = ""
     @State private var deleteBusy = false
@@ -95,9 +97,11 @@ struct AccountSection: View {
             }
             .buttonStyle(OutlineButtonStyle(color: Brand.error))
 
-            Button("حذف حسابي") { password = ""; deleting = true }
-                .buttonStyle(OutlineButtonStyle(color: Brand.error))
-                .disabled(deleteBusy)
+            if canDelete {
+                Button("حذف حسابي") { password = ""; deleting = true }
+                    .buttonStyle(OutlineButtonStyle(color: Brand.error))
+                    .disabled(deleteBusy)
+            }
         }
         .alert("تأكيد حذف الحساب", isPresented: $deleting) {
             SecureField("كلمة المرور للتأكيد", text: $password)

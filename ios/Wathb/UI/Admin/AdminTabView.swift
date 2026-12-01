@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Admin home: «المنشآت»، «الوظائف»، «العمال»، «الاعتراضات».
+/// Admin home: «المنشآت»، «الوظائف»، «العمال»، «الاعتراضات»، «حسابي».
 struct AdminTabView: View {
     var body: some View {
         TabView {
@@ -12,7 +12,33 @@ struct AdminTabView: View {
                 .tabItem { Label("العمال", systemImage: "person.2.fill") }
             NavigationStack { AdminDisputesView() }
                 .tabItem { Label("الاعتراضات", systemImage: "hammer.fill") }
+            NavigationStack { AdminAccountView() }
+                .tabItem { Label("حسابي", systemImage: "person.crop.circle.fill") }
         }
+    }
+}
+
+/// «حسابي» for the admin: the signed-in phone, Face ID login and «تسجيل الخروج».
+struct AdminAccountView: View {
+    @State private var phone: String?
+    @State private var deleting = false
+    @State private var toast: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let phone {
+                    Text("الهاتف: \(phone.localPhone)").font(.wathb(15)).foregroundStyle(Brand.muted)
+                }
+                AccountSection(deleting: $deleting, toast: $toast, canDelete: false)
+            }
+            .padding(16)
+        }
+        .background(Brand.background)
+        .task { if phone == nil { phone = try? await API.me().phone } }
+        .navigationTitle("حسابي")
+        .navigationBarTitleDisplayMode(.inline)
+        .toast($toast)
     }
 }
 
