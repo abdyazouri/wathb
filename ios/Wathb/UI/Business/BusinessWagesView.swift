@@ -195,6 +195,7 @@ struct WagePaymentView: View {
                 TextField("", text: $code)
                     .font(.wathb(22, .bold))
                     .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)  // see UIKeyboardType.isDigits
                     .textContentType(.oneTimeCode)
                     .onChange(of: code) { _, v in code = String(v.asciiDigits.prefix(8)) }
                     .fieldBox()

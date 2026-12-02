@@ -148,12 +148,20 @@ struct FormField: View {
             TextField("", text: $text)
                 .font(.wathb(17))
                 .keyboardType(keyboard)
+                .multilineTextAlignment(keyboard.isDigits ? .trailing : .leading)
                 .textContentType(contentType)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .fieldBox()
         }
     }
+}
+
+extension UIKeyboardType {
+    /// In this right-to-left app, a field with a digits keyboard shows nothing while it is being
+    /// edited (the typed number is there but drawn outside the box), e.g. after coming back from
+    /// another app. Trailing alignment keeps it visible, on the left where digits sit anyway.
+    var isDigits: Bool { [.phonePad, .numberPad, .decimalPad, .asciiCapableNumberPad].contains(self) }
 }
 
 /// Password with the «إظهار كلمة المرور» eye, like the Android screens.
