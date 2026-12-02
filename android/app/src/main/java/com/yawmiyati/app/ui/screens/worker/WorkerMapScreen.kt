@@ -68,12 +68,23 @@ import kotlin.coroutines.resume
 private const val GAZA_LAT = 31.501
 private const val GAZA_LNG = 34.468
 
+private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+private fun granted(context: Context, permission: String) =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+/** Precise or approximate: Android 12+ lets the user grant approximate location only. */
+private fun hasLocationPermission(context: Context) = LOCATION_PERMISSIONS.any { granted(context, it) }
+
 @Suppress("MissingPermission")
 private suspend fun awaitLocation(context: Context): Pair<Double, Double>? =
     withTimeoutOrNull(12_000L) {
         suspendCancellableCoroutine { cont ->
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            // GPS needs precise location; with approximate only, the network provider is used.
+            val providers = if (granted(context, Manifest.permission.ACCESS_FINE_LOCATION))
+                listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            else listOf(LocationManager.NETWORK_PROVIDER)
 
             // Try cached location first (immediate)
             for (p in providers) {
@@ -124,10 +135,11 @@ fun WorkerMapScreen(
     var isLocating by remember { mutableStateOf(false) }
     var selectedJobId by remember { mutableStateOf<String?>(null) }
 
+    // Asks for precise and approximate together: on Android 12+ a request for precise alone is ignored.
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) scope.launch {
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (results.values.any { it }) scope.launch {
             isLocating = true
             val loc = awaitLocation(context)
             if (loc != null) { workerLat = loc.first; workerLng = loc.second }
@@ -139,10 +151,7 @@ fun WorkerMapScreen(
     val doLocate: () -> Unit = {
         if (!isLocating) {
             scope.launch {
-                val hasFine = ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.ACCESS_FINE_LOCATION
-                ) == PackageManager.PERMISSION_GRANTED
-                if (hasFine) {
+                if (hasLocationPermission(context)) {
                     isLocating = true
                     val loc = awaitLocation(context)
                     if (loc != null) {
@@ -153,7 +162,7 @@ fun WorkerMapScreen(
                     }
                     isLocating = false
                 } else {
-                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    locationPermissionLauncher.launch(LOCATION_PERMISSIONS)
                 }
             }
         }
