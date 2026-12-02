@@ -1,7 +1,9 @@
 import SwiftUI
 
-// Same consent text and version as android ConsentScreen.kt (the server records the version).
-private let consentVersion = 1
+// Same consent text and version as backend accounts/consent.py and android ConsentScreen.kt (the server records the version).
+let consentVersion = 2
+
+let privacyPolicyURL = URL(string: "https://wathb.quotefather.com/privacy")!
 
 private let consentText = """
 شروط الاستخدام وسياسة الخصوصية — وَثْب
@@ -9,13 +11,14 @@ private let consentText = """
 باستخدامك لتطبيق وَثْب، فإنك توافق على ما يلي:
 
 ١. جمع البيانات
-نجمع رقم هاتفك وبيانات ملفك الشخصي وسجل عملك على المنصة. قد نجمع رقم هويتك الوطنية عند التحقق منك، ويُخزَّن مشفَّراً ولا يُكشف عنه.
+نجمع رقم هاتفك وبيانات ملفك الشخصي وسجل عملك على المنصة.
 
 ٢. استخدام البيانات
 تُستخدم بياناتك لمطابقتك بأصحاب العمل، وإدارة المدفوعات، وتحسين الخدمة، وضمان سلامة المنصة.
 
 ٣. حماية بياناتك
 لا نبيع بياناتك ولا نشاركها مع أطراف خارجية لأغراض تجارية.
+حاضنتنا Tech for Palestine تطّلع، عبر لوحة متابعة للقراءة فقط، على أسماء المنشآت والعمال وحالة العمل والأجور، دون أرقام الهواتف أو الهويات أو بيانات المحافظ أو أرقام العمليات أو نصوص الاعتراضات.
 
 ٤. حقوقك
 يحق لك طلب حذف حسابك وبياناتك في أي وقت عبر التواصل مع الدعم.
@@ -26,31 +29,65 @@ private let consentText = """
 بالمتابعة، تؤكد أنك قرأت هذه الشروط وتوافق عليها.
 """
 
+/// The consent: before registering, or for a signed-in account that has not accepted the current
+/// version (`forExistingAccount`: «موافقة ومتابعة» records it, «تسجيل الخروج» leaves). Needs the 18+ box.
 struct ConsentView: View {
+    var forExistingAccount = false
     let onAccepted: (Int) -> Void
     @State private var checked = false
+    @State private var busy = false
+    @State private var toast: String?
 
     var body: some View {
         VStack(spacing: 16) {
+            if forExistingAccount {
+                Text("حدّثنا الشروط وسياسة الخصوصية. اقرأها ووافق عليها لتتابع استخدام وَثْب.")
+                    .font(.wathb(15)).foregroundStyle(Brand.muted).frame(maxWidth: .infinity, alignment: .leading)
+            }
             ScrollView {
                 Text(consentText).font(.wathb(15)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
             }
-            Button { checked.toggle() } label: {
-                HStack {
+            HStack(alignment: .top) {
+                Button { checked.toggle() } label: {
                     Image(systemName: checked ? "checkmark.square.fill" : "square").font(.title3)
-                    Text("قرأت الشروط وأوافق عليها").font(.wathb(15))
-                    Spacer()
+                        .foregroundStyle(checked ? Brand.primary : .primary)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
-                .foregroundStyle(checked ? Brand.primary : .primary)
+                .accessibilityLabel("أؤكد أن عمري 18 سنة فأكثر، وأوافق على سياسة الخصوصية")
+                // «سياسة الخصوصية» opens the policy on the website (same address as privacyPolicyURL).
+                Text("أؤكد أن عمري 18 سنة فأكثر، وأوافق على [سياسة الخصوصية](https://wathb.quotefather.com/privacy)")
+                    .font(.wathb(15)).tint(Brand.primary)
+                Spacer()
             }
-            Button("أكمل التسجيل") { onAccepted(consentVersion) }
+            Button(forExistingAccount ? "موافقة ومتابعة" : "أكمل التسجيل") { accept() }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(!checked)
+                .disabled(!checked || busy)
+            if forExistingAccount {
+                Button("تسجيل الخروج") { Task { await Session.shared.logout() } }
+                    .font(.wathb(15)).foregroundStyle(Brand.primary)
+                    .disabled(busy)
+            }
         }
         .padding(24)
         .background(Brand.background)
-        .navigationTitle("الشروط والأحكام")
+        .navigationTitle(forExistingAccount ? "تحديث الشروط وسياسة الخصوصية" : "الشروط والأحكام")
         .navigationBarTitleDisplayMode(.inline)
+        .toast($toast)
+    }
+
+    private func accept() {
+        guard forExistingAccount else { onAccepted(consentVersion); return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await API.acceptConsent(version: consentVersion)
+                Session.shared.consentAccepted()
+                onAccepted(consentVersion)
+            } catch {
+                toast = error.localizedDescription
+            }
+        }
     }
 }
 

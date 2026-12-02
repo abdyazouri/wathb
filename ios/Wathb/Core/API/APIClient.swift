@@ -111,6 +111,10 @@ actor APIClient {
             if code == 403, error.field("error") as? String == "password_change_required" {
                 await Session.requirePasswordChange()
             }
+            // The account has not accepted the current consent: the consent replaces the home screen.
+            if code == 403, error.field("error") as? String == "consent_required" {
+                await Session.requireConsent()
+            }
             throw error
         }
         return data

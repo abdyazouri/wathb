@@ -49,6 +49,11 @@ enum API {
                                        ChangePasswordRequest(currentPassword: current, newPassword: new))
     }
 
+    /// A signed-in worker or business accepts the current consent (lifts the server's 403 consent_required).
+    static func acceptConsent(version: Int) async throws {
+        try await c.postIgnoringResult("auth/consent/", ConsentRequest(consentVersion: version))
+    }
+
     static func deleteAccount(password: String) async throws {
         try await c.postIgnoringResult("auth/delete-account/", PasswordRequest(password: password))
         TokenStore.clear()

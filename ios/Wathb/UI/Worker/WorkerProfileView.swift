@@ -69,7 +69,7 @@ struct WorkerProfileView: View {
     }
 }
 
-/// Face ID login switch, «تسجيل الخروج» and «حذف حسابي» (shared by every role's account screen).
+/// Face ID login switch, «تسجيل الخروج», «حذف حسابي» and «سياسة الخصوصية» (shared by every role's account screen).
 struct AccountSection: View {
     @Binding var deleting: Bool
     @Binding var toast: String?
@@ -102,6 +102,10 @@ struct AccountSection: View {
                     .buttonStyle(OutlineButtonStyle(color: Brand.error))
                     .disabled(deleteBusy)
             }
+
+            Link("سياسة الخصوصية", destination: privacyPolicyURL)
+                .font(.wathb(15)).foregroundStyle(Brand.primary)
+                .frame(maxWidth: .infinity)
         }
         .alert("تأكيد حذف الحساب", isPresented: $deleting) {
             SecureField("كلمة المرور للتأكيد", text: $password)

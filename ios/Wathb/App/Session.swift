@@ -16,6 +16,8 @@ final class Session {
     var supportWhatsapp = ""
     /// An admin reset the password: «اختر كلمة مرور جديدة» replaces the home screen until it is done.
     var mustChangePassword = false
+    /// The account has not accepted the current consent: it replaces the home screen until accepted.
+    var mustAcceptConsent = false
     /// The temporary password typed at login, in memory only, so the user is not asked for it again.
     var temporaryPassword: String?
     /// A one-off message over the home screen (e.g. «تم تغيير كلمة المرور»).
@@ -43,11 +45,18 @@ final class Session {
         screen = .home(role: user.role)
     }
 
-    /// A saved session (or unlock) may belong to an account an admin has since reset.
+    /// A saved session (or unlock) may belong to an account an admin has since reset, or one that
+    /// has not accepted the current consent.
     func checkPasswordChange() async {
         guard case .home = screen, let me = try? await API.me() else { return }
         if me.mustChangePassword == true { mustChangePassword = true }
+        if me.consentRequired == true { mustAcceptConsent = true }
     }
+
+    /// Any API call answered 403 consent_required.
+    static func requireConsent() async { shared.mustAcceptConsent = true }
+
+    func consentAccepted() { mustAcceptConsent = false }
 
     /// Any API call answered 403 password_change_required.
     static func requirePasswordChange() async { shared.mustChangePassword = true }
@@ -61,6 +70,7 @@ final class Session {
     private func forgetPasswordChange() {
         mustChangePassword = false
         temporaryPassword = nil
+        mustAcceptConsent = false
     }
 
     func unlocked() { screen = .home(role: TokenStore.role ?? "") }

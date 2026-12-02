@@ -25,6 +25,8 @@ struct RootView: View {
             case .unlock: UnlockView()
             case .home where session.mustChangePassword:
                 ChangePasswordView()
+            case .home where session.mustAcceptConsent:
+                NavigationStack { ConsentView(forExistingAccount: true) { _ in } }
             case .home(let role):
                 switch role {
                 case "WORKER": WorkerTabView()
@@ -36,6 +38,7 @@ struct RootView: View {
         }
         .animation(.default, value: session.screen)
         .animation(.default, value: session.mustChangePassword)
+        .animation(.default, value: session.mustAcceptConsent)
         .toast($session.homeToast)
         .task { await session.loadConfig() }
         .task(id: session.screen) { await session.checkPasswordChange() }

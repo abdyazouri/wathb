@@ -10,6 +10,7 @@ struct TokenPair: Decodable { let access: String; let refresh: String }
 struct RefreshRequest: Encodable { let refresh: String }
 struct RefreshResponse: Decodable { let access: String; let refresh: String? }
 struct PasswordRequest: Encodable { let password: String }
+struct ConsentRequest: Encodable { let consentVersion: Int }
 struct ChangePasswordRequest: Encodable { let currentPassword: String; let newPassword: String }
 /// Shown once to the admin; never stored or logged.
 struct TemporaryPasswordResponse: Decodable { let temporaryPassword: String }
@@ -41,6 +42,8 @@ struct User: Decodable {
     let isVerified: Bool
     /// An admin reset the password: the user must choose a new one before anything else.
     let mustChangePassword: Bool?
+    /// The account must accept the current consent (18+ and the privacy policy) before anything else.
+    let consentRequired: Bool?
 }
 
 // MARK: - Jobs
