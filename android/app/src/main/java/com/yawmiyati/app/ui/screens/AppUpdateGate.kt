@@ -1,5 +1,7 @@
 package com.yawmiyati.app.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -77,29 +79,13 @@ fun AppUpdateGate(content: @Composable () -> Unit) {
 
             if (versionCode < config.minSupportedVersionCode) {
                 // Blocking screen — cannot dismiss.
-                BlockingUpdateScreen(
-                    apkUrl = config.apkDownloadUrl,
-                    onOpenStore = {
-                        if (config.apkDownloadUrl.isNotBlank()) {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(config.apkDownloadUrl))
-                            )
-                        }
-                    }
-                )
+                BlockingUpdateScreen(onOpenStore = { openPlayStore(context) })
             } else {
                 Column(Modifier.fillMaxSize()) {
                     // Dismissible update banner.
                     if (!updateBannerDismissed && versionCode < config.latestVersionCode) {
                         UpdateBanner(
-                            apkUrl = config.apkDownloadUrl,
-                            onUpdate = {
-                                if (config.apkDownloadUrl.isNotBlank()) {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(config.apkDownloadUrl))
-                                    )
-                                }
-                            },
+                            onUpdate = { openPlayStore(context) },
                             onDismiss = { updateBannerDismissed = true }
                         )
                     }
@@ -110,8 +96,20 @@ fun AppUpdateGate(content: @Composable () -> Unit) {
     }
 }
 
+/** Wathb's Google Play listing: the Play Store app, or the web page where it is missing. */
+private fun openPlayStore(context: Context) {
+    val id = BuildConfig.APPLICATION_ID
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")))
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id"))
+        )
+    }
+}
+
 @Composable
-private fun BlockingUpdateScreen(apkUrl: String, onOpenStore: () -> Unit) {
+private fun BlockingUpdateScreen(onOpenStore: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -132,7 +130,6 @@ private fun BlockingUpdateScreen(apkUrl: String, onOpenStore: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = onOpenStore,
-                enabled = apkUrl.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = WathbDeepTeal),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -143,7 +140,7 @@ private fun BlockingUpdateScreen(apkUrl: String, onOpenStore: () -> Unit) {
 }
 
 @Composable
-private fun UpdateBanner(apkUrl: String, onUpdate: () -> Unit, onDismiss: () -> Unit) {
+private fun UpdateBanner(onUpdate: () -> Unit, onDismiss: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(8.dp),
         colors = CardDefaults.cardColors(containerColor = WathbDeepTeal)

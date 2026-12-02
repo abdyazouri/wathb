@@ -18,7 +18,6 @@ class AppConfigTest {
 
         assertEquals(1, config.minSupportedVersionCode)
         assertEquals(1, config.latestVersionCode)
-        assertEquals("https://wathb.quotefather.com/", config.apkDownloadUrl)
         assertEquals("+970598783757", config.supportWhatsapp)
     }
 
@@ -28,6 +27,5 @@ class AppConfigTest {
 
         assertEquals(3, config.minSupportedVersionCode)
         assertEquals("", config.supportWhatsapp)
-        assertEquals("", config.apkDownloadUrl)
     }
 }

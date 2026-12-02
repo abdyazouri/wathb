@@ -7,11 +7,10 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 
-/** GET app/config/ — the server sends snake_case keys. */
+/** GET app/config/ — the server sends snake_case keys. Its apk_download_url is ignored: updates come from Google Play. */
 data class AppConfigResponse(
     @SerializedName("min_supported_version_code") val minSupportedVersionCode: Int = 0,
     @SerializedName("latest_version_code") val latestVersionCode: Int = 0,
-    @SerializedName("apk_download_url") val apkDownloadUrl: String = "",
     @SerializedName("support_whatsapp") val supportWhatsapp: String = "",
 )
 
