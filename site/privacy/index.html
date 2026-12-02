@@ -454,6 +454,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
   flex-wrap:wrap;gap:1rem;
 }
 .footer-copy{font-size:.78rem}
+.footer-links{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem}
 .footer-link{color:rgba(255,255,255,.8);font-size:.78rem;text-decoration:underline;text-underline-offset:2px}
 .footer-link:hover{color:var(--gold)}
 .footer-link[aria-current="page"]{text-decoration:none;color:#fff}
@@ -505,14 +506,14 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 .skip:focus{top:0}
 
 /* =========================================================
-   PRIVACY POLICY
+   PRIVACY POLICY / ACCOUNT DELETION
    ========================================================= */
 .policy{background:var(--surface);padding-block:3.5rem 4.5rem}
 .policy-body{max-width:760px}
 .policy h1{font-size:clamp(1.6rem,3.6vw,2.3rem);font-weight:700;line-height:1.25;margin:0 0 .4rem;color:var(--fg)}
 .policy-date{font-size:.85rem;color:var(--teal);font-weight:600;margin:0 0 1.8rem}
 .policy h2{font-size:1.15rem;font-weight:700;color:var(--teal-text);margin:2.2rem 0 .7rem;
-  padding-block-start:1.4rem;border-block-start:1px solid var(--border)}
+  padding-block-start:1.4rem;border-block-start:1px solid var(--border);scroll-margin-top:6.5rem}
 .policy p{margin:0 0 .9rem;font-size:.97rem;line-height:1.8;color:var(--fg)}
 .policy ul,.policy ol{margin:0 0 .9rem;padding-inline-start:1.4rem}
 .policy ul{list-style:disc}
@@ -522,6 +523,7 @@ html[lang="ar"] .policy ol{list-style:arabic-indic}
 .policy li::marker{color:var(--teal)}
 .policy strong{color:var(--teal-text)}
 .policy a{color:var(--teal-text);text-underline-offset:2px}
+.policy bdi{white-space:nowrap}  /* a short Arabic phrase in the English text never breaks mid-phrase */
 </style>
 </head>
 <body>
@@ -572,8 +574,9 @@ html[lang="ar"] .policy ol{list-style:arabic-indic}
 <h2>مزودو الخدمة</h2>
 <p>نستعين بشركات تقنية موثوقة لاستضافة التطبيق، وإرسال الإشعارات، وعرض الخرائط، والبريد الإلكتروني. تعالج هذه الشركات بعض البيانات نيابة عنا ولهذا الغرض فقط، وبيانات التطبيق محفوظة على خوادم في الولايات المتحدة.</p>
 <p>وحين تتواصل مع الدعم عبر واتساب، تخضع المحادثة لسياسة الخصوصية الخاصة بواتساب.</p>
-<h2>الاحتفاظ وحذف الحساب</h2>
+<h2 id="delete-account">الاحتفاظ وحذف الحساب</h2>
 <ul><li><strong>تحذف حسابك</strong> من «حسابي ← حذف حسابي»، ما لم يكن لديك عمل جارٍ أو أجر غير مسوّى أو اعتراض مفتوح، فتُنهيه أولًا.</li><li><strong>عند الحذف</strong> نحذف أو نُخفي ما يعرّف بك: الاسم، ورقم الهاتف، وكلمة المرور. وفي حساب المنشأة نحذف أيضًا اسم المسؤول وهاتفه والعنوان ورقم المحفظة، ويبقى اسمها القانوني والتجاري ومدينتها ورقم تسجيلها، إن وُجد، على سجلات العمل.</li><li><strong>تبقى سجلات أيام العمل والأجور</strong> دون ما يعرّف بك، حتى يبقى سجل الدفع صحيحًا للطرف الآخر ولأي اعتراض قائم. وتبقى إدخالات سجل الإجراءات، دون ربطها باسمك. وقد تبقى في السجلات نصوص كتبها الطرفان، كأسباب الإلغاء ونصوص الاعتراضات، ورقم عملية التحويل.</li><li><strong>الحسابات القائمة:</strong> نحتفظ ببياناتها طالما الحساب مستخدَم.</li></ul>
+<p>طريقة حذف الحساب: <a href="../delete-account/">صفحة حذف الحساب</a>.</p>
 <h2>الأمان</h2>
 <ul><li>الاتصال بين التطبيق وخوادمنا مشفّر، وكلمات المرور محفوظة مشفّرة.</li><li>كل حساب يرى ما يخصه فقط، وصلاحيات الإدارة محدودة ومسجّلة.</li><li>الإشعارات على شاشة القفل لا تعرض الأسماء ولا مبالغ الأجور.</li></ul>
 <h2>العمر</h2>
@@ -598,8 +601,9 @@ html[lang="ar"] .policy ol{list-style:arabic-indic}
 <h2>Service providers</h2>
 <p>We use trusted technology providers for hosting, push notifications, maps and email. They process some data on our behalf and only for that purpose, and app data is stored on servers in the United States.</p>
 <p>When you contact support on WhatsApp, the conversation is subject to WhatsApp's own privacy policy.</p>
-<h2>Retention and account deletion</h2>
+<h2 id="delete-account-en">Retention and account deletion</h2>
 <ul><li><strong>Delete your account</strong> from «<bdi dir="rtl">حسابي ← حذف حسابي</bdi>» (My account → Delete my account), unless you have work in progress, an unsettled wage or an open dispute; settle it first.</li><li><strong>On deletion</strong> we delete or hide what identifies you: your name, phone number and password. For a business account, we also delete the contact person's name and phone number, the address and the wallet number, while the business's legal and trade names, city and registration number, if any, stay on the work records.</li><li><strong>Work-day and wage records remain</strong> without your identity, so the payment history stays accurate for the other party and for any open dispute. Action-log entries also remain, no longer linked to your name. Records may still contain text written by either side, such as cancellation reasons and dispute text, and the transfer's transaction number.</li><li><strong>Active accounts:</strong> we keep their data while the account is in use.</li></ul>
+<p>How to delete your account: <a href="../delete-account/">Delete your account</a>.</p>
 <h2>Security</h2>
 <p>Connections between the app and our servers are encrypted, and passwords are stored encrypted. Each account sees only what concerns it, and admin access is limited and logged. Lock-screen notifications show no names or wage amounts.</p>
 <h2>Age</h2>
@@ -645,9 +649,14 @@ html[lang="ar"] .policy ol{list-style:arabic-indic}
         <span class="ar">© وَثْب ٢٠٢٦. جميع الحقوق محفوظة.</span>
         <span class="en">© Wathb 2026. All rights reserved.</span>
       </p>
-      <a class="footer-link" href="./" aria-current="page">
-        <span class="ar">سياسة الخصوصية</span><span class="en">Privacy Policy</span>
-      </a>
+      <div class="footer-links">
+        <a class="footer-link" href="./" aria-current="page">
+          <span class="ar">سياسة الخصوصية</span><span class="en">Privacy Policy</span>
+        </a>
+        <a class="footer-link" href="../delete-account/">
+          <span class="ar">حذف الحساب</span><span class="en">Delete account</span>
+        </a>
+      </div>
       <button class="lang-btn" id="langBtn2">
         <span class="ar">English</span><span class="en">العربية</span>
       </button>
@@ -745,6 +754,20 @@ if('IntersectionObserver' in window){
   document.querySelectorAll('.fade').forEach(function(el){ el.classList.add('in'); });
 }
 
+})();
+</script>
+<script>
+/* #delete-account is the deletion section's link in both languages: the Arabic heading carries the id,
+   and when the page shows English, the English heading (#delete-account-en) is scrolled to instead. */
+(function(){
+  function go(){
+    if(location.hash!=='#delete-account' && location.hash!=='#delete-account-en') return;
+    var el = document.getElementById(document.documentElement.lang==='en' ? 'delete-account-en' : 'delete-account');
+    if(el) el.scrollIntoView();
+  }
+  window.addEventListener('load', go);
+  window.addEventListener('hashchange', go);
+  document.querySelectorAll('.lang-btn').forEach(function(btn){ btn.addEventListener('click', go); });
 })();
 </script>
 </body>
