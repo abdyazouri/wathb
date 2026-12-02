@@ -8,9 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +23,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yawmiyati.app.YawmiyatiApp
 import com.yawmiyati.app.data.auth.AuthRepository
-import com.yawmiyati.app.data.auth.AuthResult
 import com.yawmiyati.app.data.auth.ConsentGate
 import com.yawmiyati.app.data.auth.PasswordChange
 import com.yawmiyati.app.data.auth.SessionEventBus
@@ -174,28 +170,23 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
         }
 
         composable(Screen.ConsentUpdate.route) {
-            val scope = rememberCoroutineScope()
-            val authVm: com.yawmiyati.app.viewmodels.AuthViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-            var busy by remember { mutableStateOf(false) }
-            var error by remember { mutableStateOf<String?>(null) }
+            val vm: com.yawmiyati.app.viewmodels.ConsentUpdateViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            val state = vm.state.collectAsState().value
+            LaunchedEffect(state) {
+                if (state is com.yawmiyati.app.viewmodels.ConsentUpdateState.Done) {
+                    navController.navigate(homeRoute) { popUpTo(0) { inclusive = true } }
+                }
+            }
             ConsentScreen(
                 forExistingAccount = true,
-                busy = busy,
-                error = error,
-                onAccepted = { version ->
-                    busy = true
-                    error = null
-                    scope.launch {
-                        when (val result = AuthRepository(tokenManager).acceptConsent(version)) {
-                            is AuthResult.Success -> navController.navigate(homeRoute) { popUpTo(0) { inclusive = true } }
-                            is AuthResult.Error -> error = result.message
-                        }
-                        busy = false
-                    }
-                },
+                busy = state is com.yawmiyati.app.viewmodels.ConsentUpdateState.Loading ||
+                    state is com.yawmiyati.app.viewmodels.ConsentUpdateState.Done,
+                error = (state as? com.yawmiyati.app.viewmodels.ConsentUpdateState.Error)?.message,
+                onAccepted = { version -> vm.accept(version) },
                 onBack = {
-                    authVm.logout()
-                    navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
+                    vm.logout {
+                        navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
+                    }
                 }
             )
         }
