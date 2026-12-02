@@ -106,7 +106,7 @@ fun OsmMapView(
                 position = GeoPoint(lat, lng)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 icon = ContextCompat.getDrawable(context, R.drawable.ic_map_pin)
-                title = "موقع الوظيفة"
+                title = "موقع فرصة العمل"
             }
             mapView.overlays.add(marker)
         }

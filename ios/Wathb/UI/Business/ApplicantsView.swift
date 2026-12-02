@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «طلبات التوظيف» for one job: offer or reject, withdraw an offer, open the accepted task.
+/// «طلبات التقدّم» for one job: offer or reject, withdraw an offer, open the accepted task.
 struct ApplicantsView: View {
     let job: Job
     @Environment(BusinessNav.self) private var nav
@@ -20,7 +20,7 @@ struct ApplicantsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if let applicants {
-                    if applicants.isEmpty { MessageView(message: "لا توجد طلبات لهذه الوظيفة بعد") }
+                    if applicants.isEmpty { MessageView(message: "لا توجد طلبات لفرصة العمل هذه بعد") }
                     ForEach(applicants) { card($0) }
                 } else if let error {
                     MessageView(message: error, isError: true) { Task { await load() } }
@@ -33,7 +33,7 @@ struct ApplicantsView: View {
         .background(Brand.background)
         .refreshable { await load() }
         .task { await load() }
-        .navigationTitle("طلبات التوظيف")
+        .navigationTitle("طلبات التقدّم")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toast)
     }
@@ -64,7 +64,7 @@ struct ApplicantsView: View {
             switch app.status {
             case "PENDING":
                 HStack(spacing: 8) {
-                    Button("عرض الوظيفة") { act(app, "offer", success: "أُرسل العرض للعامل") }.buttonStyle(PrimaryButtonStyle())
+                    Button("عرض فرصة العمل") { act(app, "offer", success: "أُرسل العرض للعامل") }.buttonStyle(PrimaryButtonStyle())
                     Button("رفض") { act(app, "reject", success: "تم رفض الطلب") }.buttonStyle(OutlineButtonStyle(color: Brand.error))
                 }
                 .disabled(busy)

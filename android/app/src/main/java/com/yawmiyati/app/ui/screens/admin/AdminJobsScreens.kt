@@ -67,7 +67,7 @@ import com.yawmiyati.app.viewmodels.AdminJobsUiState
 import com.yawmiyati.app.viewmodels.AdminJobsViewModel
 import com.yawmiyati.app.viewmodels.isDraft
 
-// ── «الوظائف»: every business's jobs ──────────────────────────────────────────
+// ── «فرص العمل»: every business's jobs ──────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +81,7 @@ fun AdminJobsScreen(
     // Also reloads when coming back from a job's details or a publish.
     LaunchedEffect(Unit) { viewModel.load() }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("الوظائف") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text("فرص العمل") }) }) { padding ->
         Column(Modifier.padding(padding)) {
             AdminJobFilterChips(selected = filter, onSelect = viewModel::setFilter)
             Refreshable(isRefreshing = false, onRefresh = viewModel::load) {
@@ -91,7 +91,7 @@ fun AdminJobsScreen(
                         ErrorMessage(message = state.message, onRetry = viewModel::load)
                     }
                     is AdminJobsUiState.Success -> if (state.jobs.isEmpty()) {
-                        PullableState { EmptyState("لا توجد وظائف") }
+                        PullableState { EmptyState("لا توجد فرص عمل") }
                     } else {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -197,7 +197,7 @@ fun AdminJobDetailScreen(
     onBack: () -> Unit,
     onPublish: (JobListingResponse) -> Unit
 ) {
-    Scaffold(topBar = { AdminTopBar("تفاصيل الوظيفة", onBack) }) { padding ->
+    Scaffold(topBar = { AdminTopBar("تفاصيل فرصة العمل", onBack) }) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -260,7 +260,7 @@ fun AdminPublishConfirmScreen(
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 3
             )
-            Text("بعد النشر يرى العمال الوظيفة فورًا ويصل إشعار للمنشأة.",
+            Text("بعد النشر يرى العمال فرصة العمل فورًا ويصل إشعار للمنشأة.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             val loading = actionState is AdminJobActionState.Loading
@@ -278,7 +278,7 @@ fun AdminPublishConfirmScreen(
     }
 }
 
-/** «إضافة وظيفة نيابة عن المنشأة»: the business's own form; the server validates it the same way and keeps it a draft. */
+/** «إضافة فرصة عمل نيابة عن المنشأة»: the business's own form; the server validates it the same way and keeps it a draft. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminAddJobScreen(
@@ -304,7 +304,7 @@ fun AdminAddJobScreen(
     ) { padding ->
         JobForm(
             submitLabel = "حفظ كمسودة",
-            footnote = "تُحفظ الوظيفة مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.",
+            footnote = "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.",
             isLoading = actionState is AdminJobActionState.Loading,
             onSubmit = { viewModel.createJob(business.id, it) },
             modifier = Modifier.padding(padding)
@@ -329,7 +329,7 @@ internal fun JobTerms(job: JobListingResponse) {
         AdminDetailRow("العنوان", job.locationAddress)
         AdminDetailRow("الدفع", "عبر Jawwal Pay يوم العمل نفسه")
         if (job.isFunded) AdminDetailRow("التمويل", "ممولة من صندوق دعم العمال")
-        TermsSection("وصف الوظيفة", job.description)
+        TermsSection("وصف فرصة العمل", job.description)
         TermsSection("المهارات المطلوبة", job.requiredSkills)
         TermsSection("اشتراطات الحضور", job.attendanceRequirements)
         TermsSection("سياسة الإلغاء", job.cancellationPolicy)

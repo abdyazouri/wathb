@@ -82,7 +82,7 @@ fun JobCreateScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("نشر وظيفة جديدة") },
+                title = { Text("نشر فرصة عمل جديدة") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
@@ -93,7 +93,7 @@ fun JobCreateScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         JobForm(
-            submitLabel = "نشر الوظيفة",
+            submitLabel = "نشر فرصة العمل",
             isLoading = uiState is JobCreateUiState.Loading,
             onSubmit = { viewModel.createJob(it) },
             modifier = Modifier.padding(padding)
@@ -103,7 +103,7 @@ fun JobCreateScreen(
 
 /**
  * The job form a business fills in. Payment is always Jawwal Pay, set by the server — nothing to choose.
- * Shared by «نشر وظيفة جديدة» (the business) and «إضافة وظيفة نيابة عن المنشأة» (an admin).
+ * Shared by «نشر فرصة عمل جديدة» (the business) and «إضافة فرصة عمل نيابة عن المنشأة» (an admin).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,13 +145,13 @@ fun JobForm(
 
         OutlinedTextField(
             value = title, onValueChange = { title = it },
-            label = { Text("عنوان الوظيفة") }, singleLine = true,
+            label = { Text("عنوان فرصة العمل") }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = description, onValueChange = { description = it },
-            label = { Text("وصف الوظيفة") }, minLines = 2, maxLines = 4,
+            label = { Text("وصف فرصة العمل") }, minLines = 2, maxLines = 4,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(

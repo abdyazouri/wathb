@@ -28,7 +28,7 @@ struct JobDetailView: View {
         .safeAreaInset(edge: .bottom) {
             if job?.status == "PUBLISHED" { applyBar }
         }
-        .navigationTitle("تفاصيل الوظيفة")
+        .navigationTitle("تفاصيل فرصة العمل")
         .navigationBarTitleDisplayMode(.inline)
         .task { if job == nil { await load() } }
         .toast($toast)
@@ -61,12 +61,12 @@ struct JobDetailView: View {
             DetailRow(label: "الأجر", value: ArabicFormat.wage(job.wageAmount, currency: job.wageCurrency, basis: job.wageBasis))
             DetailRow(label: "الدفع", value: "يوميًا، فور انتهاء العمل")
 
-            section("وصف الوظيفة", job.description)
+            section("وصف فرصة العمل", job.description)
             section("المهارات المطلوبة", job.requiredSkills)
             section("اشتراطات الحضور", job.attendanceRequirements)
             if job.isFunded {
                 Divider()
-                Text("هذه الوظيفة ممولة من خلال صندوق دعم العمال").font(.wathb(15)).foregroundStyle(Brand.secondary)
+                Text("فرصة العمل هذه ممولة من خلال صندوق دعم العمال").font(.wathb(15)).foregroundStyle(Brand.secondary)
             }
         }
         .padding(16)
@@ -92,9 +92,9 @@ struct JobDetailView: View {
             case .applied:
                 Button("تم تقديم طلبك ✓") {}.buttonStyle(PrimaryButtonStyle()).disabled(true)
             case .alreadyApplied:
-                Button("تقدّمت لهذه الوظيفة من قبل") {}.buttonStyle(PrimaryButtonStyle()).disabled(true)
+                Button("تقدّمت لفرصة العمل هذه من قبل") {}.buttonStyle(PrimaryButtonStyle()).disabled(true)
             default:
-                LoadingButton(title: "تقدّم للوظيفة", loading: applyState == .loading, action: apply)
+                LoadingButton(title: "تقدّم لفرصة العمل", loading: applyState == .loading, action: apply)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -115,10 +115,10 @@ struct JobDetailView: View {
                 toast = "تم تقديم طلبك بنجاح"
             } catch let e as APIError where e.status == 409 {
                 applyState = .alreadyApplied
-                toast = "لقد تقدّمت لهذه الوظيفة من قبل"
+                toast = "لقد تقدّمت لفرصة العمل هذه من قبل"
             } catch let e as APIError where e.status == 403 {
                 applyState = .idle
-                toast = "غير مصرح لك بالتقدم لهذه الوظيفة"
+                toast = "غير مصرح لك بالتقدم لفرصة العمل هذه"
             } catch {
                 applyState = .idle
                 toast = error.localizedDescription

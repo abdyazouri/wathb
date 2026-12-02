@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The job form a business fills in. Payment is always Jawwal Pay, set by the server — nothing to choose.
-/// Shared by «نشر وظيفة جديدة» (the business) and «إضافة وظيفة نيابة عن المنشأة» (an admin).
+/// Shared by «نشر فرصة عمل جديدة» (the business) and «إضافة فرصة عمل نيابة عن المنشأة» (an admin).
 struct JobForm: View {
     let buttonTitle: String
     var footnote = "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه."
@@ -24,9 +24,9 @@ struct JobForm: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                FormField(label: "عنوان الوظيفة", text: $title)
+                FormField(label: "عنوان فرصة العمل", text: $title)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("وصف الوظيفة").font(.wathb(14, .medium)).foregroundStyle(Brand.muted)
+                    Text("وصف فرصة العمل").font(.wathb(14, .medium)).foregroundStyle(Brand.muted)
                     TextField("", text: $description, axis: .vertical)
                         .font(.wathb(17)).lineLimit(2...5)
                         .padding(.vertical, 12).fieldBox()
@@ -101,12 +101,12 @@ struct JobForm: View {
     }
 }
 
-/// «نشر وظيفة جديدة» for the business: creates the job, then publishes it.
+/// «نشر فرصة عمل جديدة» for the business: creates the job, then publishes it.
 struct JobCreateView: View {
     @Environment(BusinessNav.self) private var nav
 
     var body: some View {
-        JobForm(buttonTitle: "نشر الوظيفة") { request in
+        JobForm(buttonTitle: "نشر فرصة العمل") { request in
             let draft: Job
             do { draft = try await APIClient.shared.post("jobs/", request) }
             catch let e as APIError where e.status == 403 {
@@ -117,12 +117,12 @@ struct JobCreateView: View {
                 nav.back()
                 return nil
             } catch {
-                // The draft is saved; it can be published later from «وظائفي».
+                // The draft is saved; it can be published later from «فرص العمل».
                 Task { try? await Task.sleep(for: .seconds(2)); nav.back() }
-                return "حُفظت الوظيفة كمسودة ولم تُنشر: \(error.localizedDescription)"
+                return "حُفظت فرصة العمل كمسودة ولم تُنشر: \(error.localizedDescription)"
             }
         }
-        .navigationTitle("نشر وظيفة جديدة")
+        .navigationTitle("نشر فرصة عمل جديدة")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

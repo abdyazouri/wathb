@@ -40,7 +40,7 @@ private sealed interface AdminRoute {
     data class Publish(val job: JobListingResponse) : AdminRoute
 }
 
-/** Admin home: «المنشآت»، «الوظائف»، «العمال»، «الاعتراضات» (same as the iPhone app). */
+/** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات» (same as the iPhone app). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminMainScreen(
@@ -114,8 +114,8 @@ fun AdminMainScreen(
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick  = { selectedTab = 1 },
-                        icon     = { Icon(Icons.Filled.Work, contentDescription = "الوظائف") },
-                        label    = { Text("الوظائف") }
+                        icon     = { Icon(Icons.Filled.Work, contentDescription = "فرص العمل") },
+                        label    = { Text("فرص العمل") }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,

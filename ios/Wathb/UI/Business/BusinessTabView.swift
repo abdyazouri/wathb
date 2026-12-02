@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Business home (android BusinessMainScreen): «وظائفي»، «المهام»، «الأجور»، «حسابي».
+/// Business home (android BusinessMainScreen): «فرص العمل»، «المهام»، «الأجور»، «حسابي».
 struct BusinessTabView: View {
     @State private var tab = 0
     @State private var jobs = BusinessNav()
@@ -10,7 +10,7 @@ struct BusinessTabView: View {
     var body: some View {
         TabView(selection: $tab) {
             BusinessStack(nav: jobs) { BusinessJobsView() }
-                .tabItem { Label("وظائفي", systemImage: "briefcase.fill") }.tag(0)
+                .tabItem { Label("فرص العمل", systemImage: "briefcase.fill") }.tag(0)
             BusinessStack(nav: tasks) { BusinessAssignmentsView() }
                 .tabItem { Label("المهام", systemImage: "person.2.fill") }.tag(1)
             BusinessStack(nav: wages) { BusinessWagesView() }
@@ -61,7 +61,7 @@ private struct BusinessStack<Root: View>: View {
     }
 }
 
-// MARK: - «وظائفي»
+// MARK: - «فرص العمل»
 
 struct BusinessJobsView: View {
     @Environment(BusinessNav.self) private var nav
@@ -85,14 +85,14 @@ struct BusinessJobsView: View {
                 } else if unverified {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("حسابك في انتظار التحقق").font(.wathb(22, .bold)).foregroundStyle(Brand.primary)
-                        Text("يتم التحقق من الحسابات التجارية من قِبَل فريق وَثْب قبل السماح بنشر الوظائف. سنُخطرك عند الموافقة.")
+                        Text("يتم التحقق من الحسابات التجارية من قِبَل فريق وَثْب قبل السماح بنشر فرص العمل. سنُخطرك عند الموافقة.")
                             .font(.wathb(16)).foregroundStyle(Brand.muted)
                     }
                     .padding(.vertical, 40)
                 } else if let error {
                     MessageView(message: error, isError: true) { Task { await load() } }
                 } else if jobs.isEmpty {
-                    MessageView(message: "لا توجد وظائف منشورة بعد.\nاضغط + لنشر وظيفتك الأولى.")
+                    MessageView(message: "لا توجد فرص عمل منشورة بعد.\nاضغط + لنشر أول فرصة عمل لك.")
                 } else {
                     ForEach(jobs) { job in
                         jobCard(job)
@@ -117,19 +117,19 @@ struct BusinessJobsView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { nav.open(.createJob) } label: { Image(systemName: "plus.circle.fill").font(.title3) }
-                    .accessibilityLabel("نشر وظيفة")
+                    .accessibilityLabel("نشر فرصة عمل")
             }
         }
         .toast($toast)
-        .alert("إلغاء الوظيفة", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } })) {
+        .alert("إلغاء فرصة العمل", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } })) {
             TextField("سبب الإلغاء (مطلوب)", text: $cancelReason)
             Button("تأكيد الإلغاء", role: .destructive) {
                 guard let job = cancelling, !cancelReason.isBlank else { toast = "اكتب سبب الإلغاء"; return }
-                act(job, success: "تم إلغاء الوظيفة") { _ = try await API.cancelJob(job.id, reason: cancelReason.trimmed) }
+                act(job, success: "تم إلغاء فرصة العمل") { _ = try await API.cancelJob(job.id, reason: cancelReason.trimmed) }
             }
             Button("تراجع", role: .cancel) {}
         } message: {
-            Text("سيتم إلغاء جميع الطلبات والمهام المرتبطة بهذه الوظيفة.")
+            Text("سيتم إلغاء جميع الطلبات والمهام المرتبطة بفرصة العمل هذه.")
         }
     }
 
@@ -153,15 +153,15 @@ struct BusinessJobsView: View {
 
             switch job.status {
             case "DRAFT":
-                LoadingButton(title: "نشر الوظيفة", loading: busyJob == job.id) {
-                    act(job, success: "نُشرت الوظيفة") { _ = try await API.publish(job.id) }
+                LoadingButton(title: "نشر فرصة العمل", loading: busyJob == job.id) {
+                    act(job, success: "نُشرت فرصة العمل") { _ = try await API.publish(job.id) }
                 }
             case "PUBLISHED":
-                Button("إلغاء الوظيفة") { cancelReason = ""; cancelling = job }
+                Button("إلغاء فرصة العمل") { cancelReason = ""; cancelling = job }
                     .buttonStyle(OutlineButtonStyle(color: Brand.error))
             case "FILLED", "CANCELLED":
                 LoadingButton(title: "انشر مرة ثانية", loading: busyJob == job.id) {
-                    act(job, success: "تم إنشاء مسودة جديدة — اضغط «نشر الوظيفة» عليها") { _ = try await API.cloneJob(job.id) }
+                    act(job, success: "تم إنشاء مسودة جديدة — اضغط «نشر فرصة العمل» عليها") { _ = try await API.cloneJob(job.id) }
                 }
             default:
                 EmptyView()

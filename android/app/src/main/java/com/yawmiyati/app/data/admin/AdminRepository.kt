@@ -114,7 +114,7 @@ class AdminRepository {
             else {
                 val code = response.code()
                 val msg = when (code) {
-                    409 -> "تغيّرت شروط الوظيفة بعد فتح هذه الشاشة. ارجع وأعد فتحها لمراجعة الشروط الجديدة."
+                    409 -> "تغيّرت شروط فرصة العمل بعد فتح هذه الشاشة. ارجع وأعد فتحها لمراجعة الشروط الجديدة."
                     403 -> "ليس لديك صلاحية إدارية"
                     else -> parseError(response.errorBody()?.string())
                 }

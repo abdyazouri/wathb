@@ -21,7 +21,7 @@ TIMEOUT = (3, 5)  # seconds: connect, read
 ANDROID_CHANNEL = "wathb_alerts"
 
 BODIES = {
-    "JobListing": "افتح وَثْب لتفاصيل الوظيفة.",
+    "JobListing": "افتح وَثْب لتفاصيل فرصة العمل.",
     "JobApplication": "افتح وَثْب لتفاصيل طلبك.",
     "Assignment": "افتح وَثْب لتفاصيل المهمة.",
     "WageObligation": "افتح وَثْب لتفاصيل الأجر.",

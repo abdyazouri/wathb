@@ -175,7 +175,7 @@ fun WorkerMapScreen(
 
             if (jobs.isEmpty() && jobsState !is JobsUiState.Loading) {
                 EmptyState(
-                    message = "لا توجد وظائف متاحة على الخريطة",
+                    message = "لا توجد فرص عمل متاحة على الخريطة",
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -208,7 +208,7 @@ fun WorkerMapScreen(
                 if (jobsState is JobsUiState.Loading) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                 } else {
-                    Icon(Icons.Filled.Refresh, contentDescription = "تحديث الوظائف")
+                    Icon(Icons.Filled.Refresh, contentDescription = "تحديث فرص العمل")
                 }
             }
 
@@ -273,7 +273,7 @@ fun WorkerMapScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = WathbDeepTeal),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("عرض تفاصيل الوظيفة")
+                            Text("عرض تفاصيل فرصة العمل")
                         }
                     }
                 }

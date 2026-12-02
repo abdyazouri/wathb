@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Job filters shared by «الوظائف» and the business details
+// MARK: - Job filters shared by «فرص العمل» and the business details
 
 enum AdminJobFilter: String, CaseIterable, Hashable {
     case all, active, published, inProgress, completed, drafts, cancelled
@@ -39,7 +39,7 @@ extension Job {
     var isDraft: Bool { ["DRAFT", "PENDING_REVIEW"].contains(status) }
 }
 
-// MARK: - «الوظائف»: every business's jobs
+// MARK: - «فرص العمل»: every business's jobs
 
 struct AdminJobsView: View {
     @State private var filter = AdminJobFilter.active
@@ -55,7 +55,7 @@ struct AdminJobsView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if let jobs {
-                        if jobs.isEmpty { MessageView(message: "لا توجد وظائف") }
+                        if jobs.isEmpty { MessageView(message: "لا توجد فرص عمل") }
                         else { Text("العدد: \(total.arabic)").font(.wathb(13)).foregroundStyle(Brand.muted)
                                 .frame(maxWidth: .infinity, alignment: .leading) }
                         ForEach(jobs) { job in
@@ -78,7 +78,7 @@ struct AdminJobsView: View {
         }
         .background(Brand.background)
         .task(id: filter) { await load() }
-        .navigationTitle("الوظائف")
+        .navigationTitle("فرص العمل")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -146,12 +146,12 @@ struct AdminJobDetailView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .padding(.top, 8)
                 }
-                if published { Text("نُشرت الوظيفة وأُبلغت المنشأة").font(.wathb(14)).foregroundStyle(Brand.primary) }
+                if published { Text("نُشرت فرصة العمل وأُبلغت المنشأة").font(.wathb(14)).foregroundStyle(Brand.primary) }
             }
             .padding(20)
         }
         .background(Brand.background)
-        .navigationTitle("تفاصيل الوظيفة")
+        .navigationTitle("تفاصيل فرصة العمل")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -174,7 +174,7 @@ struct JobTermsView: View {
             DetailRow(label: "الدفع", value: "عبر Jawwal Pay يوم العمل نفسه")
             if job.isFunded { DetailRow(label: "التمويل", value: "ممولة من صندوق دعم العمال") }
 
-            section("وصف الوظيفة", job.description)
+            section("وصف فرصة العمل", job.description)
             section("المهارات المطلوبة", job.requiredSkills)
             section("اشتراطات الحضور", job.attendanceRequirements)
             section("سياسة الإلغاء", job.cancellationPolicy)
@@ -208,17 +208,17 @@ struct AdminBusinessJobsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Divider().padding(.vertical, 6)
-            Text("وظائف المنشأة").font(.wathb(17, .bold))
+            Text("فرص عمل المنشأة").font(.wathb(17, .bold))
 
             if approved {
                 NavigationLink {
-                    AdminJobFormView(business: business) { message = "حُفظت الوظيفة مسودة وأُبلغت المنشأة" }
+                    AdminJobFormView(business: business) { message = "حُفظت فرصة العمل مسودة وأُبلغت المنشأة" }
                 } label: {
-                    Label("إضافة وظيفة نيابة عن المنشأة", systemImage: "plus")
+                    Label("إضافة فرصة عمل نيابة عن المنشأة", systemImage: "plus")
                 }
                 .buttonStyle(OutlineButtonStyle())
             } else {
-                Text("تُضاف الوظائف وتُنشر للمنشآت الموافق عليها فقط.").font(.wathb(14)).foregroundStyle(Brand.muted)
+                Text("تُضاف فرص العمل وتُنشر للمنشآت الموافق عليها فقط.").font(.wathb(14)).foregroundStyle(Brand.muted)
             }
             if let message { Text(message).font(.wathb(14)).foregroundStyle(Brand.primary) }
 
@@ -228,7 +228,7 @@ struct AdminBusinessJobsSection: View {
                 }, selection: $filter)
                 .padding(.horizontal, -16)
                 if shown.isEmpty {
-                    Text("لا توجد وظائف").font(.wathb(14)).foregroundStyle(Brand.muted)
+                    Text("لا توجد فرص عمل").font(.wathb(14)).foregroundStyle(Brand.muted)
                 }
                 ForEach(shown) { row($0) }
             } else if let error {
@@ -248,7 +248,7 @@ struct AdminBusinessJobsSection: View {
             if job.isDraft && approved {
                 NavigationLink {
                     AdminPublishConfirmView(job: job) {
-                        message = "نُشرت الوظيفة وأُبلغت المنشأة"
+                        message = "نُشرت فرصة العمل وأُبلغت المنشأة"
                     }
                 } label: {
                     Text("نشر نيابة عن المنشأة")
@@ -264,7 +264,7 @@ struct AdminBusinessJobsSection: View {
     }
 }
 
-/// «إضافة وظيفة نيابة عن المنشأة»: the business's own form; the server validates it the same way and keeps it a draft.
+/// «إضافة فرصة عمل نيابة عن المنشأة»: the business's own form; the server validates it the same way and keeps it a draft.
 struct AdminJobFormView: View {
     let business: AdminBusiness
     let onSaved: () -> Void
@@ -272,7 +272,7 @@ struct AdminJobFormView: View {
 
     var body: some View {
         JobForm(buttonTitle: "حفظ كمسودة",
-                footnote: "تُحفظ الوظيفة مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.") { request in
+                footnote: "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.") { request in
             do {
                 _ = try await API.adminCreateJob(business.id, request)
                 onSaved()
@@ -307,7 +307,7 @@ struct AdminPublishConfirmView: View {
                 Divider().padding(.vertical, 4)
                 FormField(label: "سبب النشر نيابة عن المنشأة (اختياري)", text: $reason)
                 Text("لا تكتب اسمًا أو رقم هاتف في الملاحظة").font(.wathb(12)).foregroundStyle(Brand.muted)
-                Text("بعد النشر يرى العمال الوظيفة فورًا ويصل إشعار للمنشأة.").font(.wathb(13)).foregroundStyle(Brand.muted)
+                Text("بعد النشر يرى العمال فرصة العمل فورًا ويصل إشعار للمنشأة.").font(.wathb(13)).foregroundStyle(Brand.muted)
                 if let error { Text(error).font(.wathb(14)).foregroundStyle(Brand.error) }
                 LoadingButton(title: "تأكيد النشر", loading: busy) { publish() }.padding(.top, 8)
             }
@@ -319,7 +319,7 @@ struct AdminPublishConfirmView: View {
     }
 
     private func publish() {
-        guard let version = job.version else { error = "تعذّر قراءة نسخة الوظيفة. ارجع وأعد فتحها."; return }
+        guard let version = job.version else { error = "تعذّر قراءة نسخة فرصة العمل. ارجع وأعد فتحها."; return }
         busy = true
         Task {
             defer { busy = false }
@@ -328,7 +328,7 @@ struct AdminPublishConfirmView: View {
                 onPublished()
                 dismiss()
             } catch let e as APIError where e.status == 409 {
-                error = "تغيّرت شروط الوظيفة بعد فتح هذه الشاشة. ارجع وأعد فتحها لمراجعة الشروط الجديدة."
+                error = "تغيّرت شروط فرصة العمل بعد فتح هذه الشاشة. ارجع وأعد فتحها لمراجعة الشروط الجديدة."
             } catch let e as APIError where e.status == 403 {
                 error = "ليس لديك صلاحية إدارية"
             } catch {

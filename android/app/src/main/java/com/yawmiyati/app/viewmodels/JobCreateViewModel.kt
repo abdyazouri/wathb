@@ -17,7 +17,7 @@ sealed class JobCreateUiState {
     data class Error(val message: String) : JobCreateUiState()
 }
 
-/** What the job form collects; shared by the business («نشر وظيفة جديدة») and the admin (on behalf). */
+/** What the job form collects; shared by the business («نشر فرصة عمل جديدة») and the admin (on behalf). */
 data class JobFormInput(
     val title: String,
     val description: String,

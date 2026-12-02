@@ -112,7 +112,7 @@ fun WorkerHomeScreen(
                 modifier = Modifier.padding(padding)
             ) {
                 PullableState { EmptyState(
-                    message = "لا توجد وظائف متاحة حالياً",
+                    message = "لا توجد فرص عمل متاحة حالياً",
                     modifier = Modifier.fillMaxSize()
                 ) }
             }

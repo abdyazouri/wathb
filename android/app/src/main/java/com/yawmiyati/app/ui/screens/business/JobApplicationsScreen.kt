@@ -70,7 +70,7 @@ fun JobApplicationsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("طلبات التوظيف") },
+                title = { Text("طلبات التقدّم") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
@@ -88,7 +88,7 @@ fun JobApplicationsScreen(
             when (val state = uiState) {
                 is ApplicationsUiState.Loading -> PullableState { LoadingIndicator() }
                 is ApplicationsUiState.Empty   -> PullableState { EmptyState(
-                    message = "لا توجد طلبات لهذه الوظيفة بعد",
+                    message = "لا توجد طلبات لفرصة العمل هذه بعد",
                     modifier = Modifier.fillMaxSize()
                 ) }
                 is ApplicationsUiState.Error   -> PullableState { ErrorMessage(
@@ -184,7 +184,7 @@ private fun ApplicationCard(
                         enabled = !isActionLoading,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("عرض الوظيفة")
+                        Text("عرض فرصة العمل")
                     }
                     OutlinedButton(
                         onClick = onReject,

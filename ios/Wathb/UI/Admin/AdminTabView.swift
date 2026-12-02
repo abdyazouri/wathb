@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Admin home: «المنشآت»، «الوظائف»، «العمال»، «الاعتراضات»، «حسابي».
+/// Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات»، «حسابي».
 struct AdminTabView: View {
     var body: some View {
         TabView {
             NavigationStack { AdminBusinessesView() }
                 .tabItem { Label("المنشآت", systemImage: "building.2.fill") }
             NavigationStack { AdminJobsView() }
-                .tabItem { Label("الوظائف", systemImage: "briefcase.fill") }
+                .tabItem { Label("فرص العمل", systemImage: "briefcase.fill") }
             NavigationStack { AdminWorkersView() }
                 .tabItem { Label("العمال", systemImage: "person.2.fill") }
             NavigationStack { AdminDisputesView() }

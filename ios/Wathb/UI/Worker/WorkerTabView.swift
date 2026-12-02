@@ -85,7 +85,7 @@ struct JobsView: View {
                 } else if let error = model.error {
                     MessageView(message: error, isError: true) { Task { await model.load() } }
                 } else if model.jobs.isEmpty {
-                    MessageView(message: "لا توجد وظائف متاحة حالياً")
+                    MessageView(message: "لا توجد فرص عمل متاحة حالياً")
                 } else {
                     ForEach(model.jobs) { job in
                         NavigationLink(value: WorkerRoute.job(job.id)) { JobCard(job: job) }

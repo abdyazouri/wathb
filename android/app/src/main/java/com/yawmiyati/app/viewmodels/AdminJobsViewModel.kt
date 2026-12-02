@@ -20,7 +20,7 @@ sealed class AdminJobsUiState {
     data class Error(val message: String) : AdminJobsUiState()
 }
 
-/** «الوظائف»: every business's jobs, filtered by status, 20 per page. */
+/** «فرص العمل»: every business's jobs, filtered by status, 20 per page. */
 class AdminJobsViewModel(
     private val repository: AdminRepository = AdminRepository()
 ) : ViewModel() {
@@ -106,7 +106,7 @@ class AdminJobActionsViewModel(
         viewModelScope.launch {
             _actionState.value = AdminJobActionState.Loading
             _actionState.value = when (val r = repository.createJobForBusiness(businessId, input.toRequest())) {
-                is AdminResult.Success -> AdminJobActionState.Done("حُفظت الوظيفة مسودة وأُبلغت المنشأة")
+                is AdminResult.Success -> AdminJobActionState.Done("حُفظت فرصة العمل مسودة وأُبلغت المنشأة")
                 is AdminResult.Error -> AdminJobActionState.Error(r.message)
             }
         }
@@ -117,7 +117,7 @@ class AdminJobActionsViewModel(
         viewModelScope.launch {
             _actionState.value = AdminJobActionState.Loading
             _actionState.value = when (val r = repository.publishJobForBusiness(job.id, job.version, reason.trim())) {
-                is AdminResult.Success -> AdminJobActionState.Done("نُشرت الوظيفة وأُبلغت المنشأة")
+                is AdminResult.Success -> AdminJobActionState.Done("نُشرت فرصة العمل وأُبلغت المنشأة")
                 is AdminResult.Error -> AdminJobActionState.Error(r.message)
             }
         }

@@ -91,7 +91,7 @@ fun BusinessHomeScreen(
         when (cancelState) {
             is CancelJobUiState.Cancelled -> {
                 cancelJobId = null
-                snackbarHostState.showSnackbar("تم إلغاء الوظيفة")
+                snackbarHostState.showSnackbar("تم إلغاء فرصة العمل")
                 jobsViewModel.resetCancelState()
             }
             is CancelJobUiState.Error -> {
@@ -105,7 +105,7 @@ fun BusinessHomeScreen(
     LaunchedEffect(cloneState) {
         when (cloneState) {
             is CloneJobUiState.Cloned -> {
-                snackbarHostState.showSnackbar("تم إنشاء مسودة جديدة — ابحث عنها في قائمة الوظائف")
+                snackbarHostState.showSnackbar("تم إنشاء مسودة جديدة — ابحث عنها في قائمة فرص العمل")
                 jobsViewModel.resetCloneState()
             }
             is CloneJobUiState.Error -> {
@@ -118,8 +118,8 @@ fun BusinessHomeScreen(
 
     cancelJobId?.let { jobId ->
         ConfirmCancelDialog(
-            title = "إلغاء الوظيفة",
-            body = "سيتم إلغاء جميع الطلبات والمهام المرتبطة بهذه الوظيفة.",
+            title = "إلغاء فرصة العمل",
+            body = "سيتم إلغاء جميع الطلبات والمهام المرتبطة بفرصة العمل هذه.",
             isLoading = cancelState is CancelJobUiState.Loading,
             onConfirm = { reason -> jobsViewModel.cancelJob(jobId, reason) },
             onDismiss = { cancelJobId = null }
@@ -153,7 +153,7 @@ fun BusinessHomeScreen(
                 onClick = onCreateJob,
                 containerColor = WathbDeepTeal
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "نشر وظيفة", tint = Color.White)
+                Icon(Icons.Filled.Add, contentDescription = "نشر فرصة عمل", tint = Color.White)
             }
         }
     ) { padding ->
@@ -165,7 +165,7 @@ fun BusinessHomeScreen(
                 modifier = Modifier.padding(padding)
             ) {
                 PullableState { EmptyState(
-                    message = "لا توجد وظائف منشورة بعد.\nاضغط + لنشر وظيفتك الأولى.",
+                    message = "لا توجد فرص عمل منشورة بعد.\nاضغط + لنشر أول فرصة عمل لك.",
                     modifier = Modifier.fillMaxSize()
                 ) }
             }
@@ -191,7 +191,7 @@ fun BusinessHomeScreen(
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                "يتم التحقق من الحسابات التجارية من قِبَل فريق وَثْب قبل السماح بنشر الوظائف. سنُخطرك عند الموافقة.",
+                                "يتم التحقق من الحسابات التجارية من قِبَل فريق وَثْب قبل السماح بنشر فرص العمل. سنُخطرك عند الموافقة.",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -296,7 +296,7 @@ private fun BusinessJobCard(
                             strokeWidth = 2.dp
                         )
                     }
-                    Text("نشر الوظيفة")
+                    Text("نشر فرصة العمل")
                 }
             }
             if (job.status == "PUBLISHED") {
@@ -310,7 +310,7 @@ private fun BusinessJobCard(
                     border = androidx.compose.foundation.BorderStroke(
                         1.dp, MaterialTheme.colorScheme.error
                     )
-                ) { Text("إلغاء الوظيفة") }
+                ) { Text("إلغاء فرصة العمل") }
             }
             if (job.status in listOf("FILLED", "CANCELLED")) {
                 Spacer(Modifier.height(8.dp))

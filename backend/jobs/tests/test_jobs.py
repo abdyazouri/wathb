@@ -84,7 +84,7 @@ class JobStateMachineTests(APITestCase):
     def test_publish_draft_job_returns_400(self):
         response = self.client.post(reverse("job-publish", args=[self.job.pk]))
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("لا يمكن نشر وظيفة حالتها «مسودة»", response.data["detail"])
+        self.assertIn("لا يمكن نشر فرصة عمل حالتها «مسودة»", response.data["detail"])
 
     def test_publish_pending_review_job_succeeds(self):
         self.job.status = JobListingStatus.PENDING_REVIEW

@@ -67,8 +67,8 @@ fun BusinessMainScreen(
             NavigationBarItem(
                 selected = selectedTab == 0,
                 onClick  = { selectedTab = 0 },
-                icon     = { Icon(Icons.Filled.Work, contentDescription = "وظائفي") },
-                label    = { Text("وظائفي") }
+                icon     = { Icon(Icons.Filled.Work, contentDescription = "فرص العمل") },
+                label    = { Text("فرص العمل") }
             )
             NavigationBarItem(
                 selected = selectedTab == 1,

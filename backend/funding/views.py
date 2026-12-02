@@ -167,10 +167,10 @@ class AdminAllocateFundingView(APIView):
         try:
             job = JobListing.objects.get(pk=job_listing_id)
         except JobListing.DoesNotExist:
-            return Response({"detail": "الوظيفة غير موجودة."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "فرصة العمل غير موجودة."}, status=status.HTTP_404_NOT_FOUND)
 
         if FundingAllocation.objects.filter(job_listing=job).exists():
-            return Response({"detail": "لهذه الوظيفة تخصيص تمويل مسبق."}, status=status.HTTP_409_CONFLICT)
+            return Response({"detail": "لفرصة العمل هذه تخصيص تمويل مسبق."}, status=status.HTTP_409_CONFLICT)
 
         allocation = FundingAllocation.objects.create(
             budget=budget,

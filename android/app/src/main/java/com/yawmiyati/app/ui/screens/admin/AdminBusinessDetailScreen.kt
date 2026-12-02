@@ -212,15 +212,15 @@ private fun BusinessJobsSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
-        Text("وظائف المنشأة", style = MaterialTheme.typography.titleMedium)
+        Text("فرص عمل المنشأة", style = MaterialTheme.typography.titleMedium)
 
         if (approved) {
             OutlinedButton(onClick = onAddJob, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                Text("إضافة وظيفة نيابة عن المنشأة")
+                Text("إضافة فرصة عمل نيابة عن المنشأة")
             }
         } else {
-            Text("تُضاف الوظائف وتُنشر للمنشآت الموافق عليها فقط.", style = MaterialTheme.typography.bodyMedium,
+            Text("تُضاف فرص العمل وتُنشر للمنشآت الموافق عليها فقط.", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
@@ -235,7 +235,7 @@ private fun BusinessJobsSection(
                 )
                 val shown = list.filter(filter::matches)
                 if (shown.isEmpty()) {
-                    Text("لا توجد وظائف", style = MaterialTheme.typography.bodyMedium,
+                    Text("لا توجد فرص عمل", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 shown.forEach { job ->

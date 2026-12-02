@@ -2,7 +2,7 @@ package com.yawmiyati.app.viewmodels
 
 import com.yawmiyati.app.data.api.JobListingResponse
 
-/** Job filters shared by «الوظائف» and the business details (same as iOS AdminJobFilter). */
+/** Job filters shared by «فرص العمل» and the business details (same as iOS AdminJobFilter). */
 enum class AdminJobFilter(val title: String, val statuses: List<String>) {
     ALL("الكل", emptyList()),
     ACTIVE("فعّالة", listOf("PUBLISHED", "FILLED", "IN_PROGRESS")),

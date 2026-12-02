@@ -129,7 +129,7 @@ fun WorkerApplicationsScreen(
                     modifier = Modifier.padding(padding).fillMaxSize()
                 ) {
                     if (items.isEmpty()) {
-                        PullableState { EmptyState(message = "لم تتقدم لأي وظيفة بعد", modifier = Modifier.fillMaxSize()) }
+                        PullableState { EmptyState(message = "لم تتقدم لأي فرصة عمل بعد", modifier = Modifier.fillMaxSize()) }
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),

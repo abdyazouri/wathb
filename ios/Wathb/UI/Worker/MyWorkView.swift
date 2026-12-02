@@ -116,7 +116,7 @@ struct MyWorkView: View {
     @ViewBuilder private var applicationsList: some View {
         let items = model.split.applications
         if items.isEmpty {
-            MessageView(message: "لم تتقدم لأي وظيفة بعد")
+            MessageView(message: "لم تتقدم لأي فرصة عمل بعد")
         } else {
             ForEach(items) { item in
                 switch item {

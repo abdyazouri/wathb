@@ -81,7 +81,7 @@ fun JobDetailScreen(
     LaunchedEffect(applyState) {
         when (val s = applyState) {
             is ApplyUiState.Applied        -> snackbarHostState.showSnackbar("تم تقديم طلبك بنجاح")
-            is ApplyUiState.AlreadyApplied -> snackbarHostState.showSnackbar("لقد تقدّمت لهذه الوظيفة من قبل")
+            is ApplyUiState.AlreadyApplied -> snackbarHostState.showSnackbar("لقد تقدّمت لفرصة العمل هذه من قبل")
             is ApplyUiState.Error -> {
                 snackbarHostState.showSnackbar(s.message)
                 viewModel.resetApplyState()
@@ -97,14 +97,14 @@ fun JobDetailScreen(
     val buttonLabel = when (applyState) {
         is ApplyUiState.Loading        -> ""
         is ApplyUiState.Applied        -> "تم تقديم طلبك ✓"
-        is ApplyUiState.AlreadyApplied -> "تقدّمت لهذه الوظيفة من قبل"
-        else                            -> "تقدّم للوظيفة"
+        is ApplyUiState.AlreadyApplied -> "تقدّمت لفرصة العمل هذه من قبل"
+        else                            -> "تقدّم لفرصة العمل"
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("تفاصيل الوظيفة") },
+                title = { Text("تفاصيل فرصة العمل") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
@@ -241,7 +241,7 @@ private fun JobDetailContent(
 
         if (job.description.isNotBlank()) {
             HorizontalDivider()
-            Text(text = "وصف الوظيفة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(text = "وصف فرصة العمل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(text = job.description, style = MaterialTheme.typography.bodyMedium)
         }
 
@@ -260,7 +260,7 @@ private fun JobDetailContent(
         if (job.isFunded) {
             HorizontalDivider()
             Text(
-                text = "هذه الوظيفة ممولة من خلال صندوق دعم العمال",
+                text = "فرصة العمل هذه ممولة من خلال صندوق دعم العمال",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.secondary
             )

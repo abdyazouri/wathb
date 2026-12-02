@@ -83,7 +83,7 @@ class AssignmentAcceptView(APIView):
         # The job row is locked so two workers cannot take the last place at once.
         job = JobListing.objects.select_for_update().get(pk=assignment.job_id)
         if job.places_taken() >= job.num_workers_needed:
-            return Response({"detail": "اكتمل عدد العمال المطلوب لهذه الوظيفة."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "اكتمل عدد العمال المطلوب لفرصة العمل هذه."}, status=status.HTTP_400_BAD_REQUEST)
 
         snapshot = assignment.job.material_terms_snapshot()
         assignment.terms_snapshot = snapshot

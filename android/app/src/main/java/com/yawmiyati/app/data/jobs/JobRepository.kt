@@ -62,8 +62,8 @@ open class JobRepository {
             } else {
                 val code = response.code()
                 val msg = when (code) {
-                    409 -> "لقد تقدّمت لهذه الوظيفة من قبل"
-                    403 -> "غير مصرح لك بالتقدم لهذه الوظيفة"
+                    409 -> "لقد تقدّمت لفرصة العمل هذه من قبل"
+                    403 -> "غير مصرح لك بالتقدم لفرصة العمل هذه"
                     else -> parseError(response.errorBody()?.string())
                 }
                 JobResult.Error(msg, isAuth = code == 401, isAlreadyApplied = code == 409)

@@ -102,7 +102,7 @@ class JobSubmitView(APIView):
 
         if not job.can_transition_to(JobListingStatus.PENDING_REVIEW):
             return Response(
-                {"detail": f"لا يمكن إرسال وظيفة حالتها «{job.get_status_display()}» للمراجعة."},
+                {"detail": f"لا يمكن إرسال فرصة عمل حالتها «{job.get_status_display()}» للمراجعة."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -122,7 +122,7 @@ class JobPublishView(APIView):
 
         if not job.can_transition_to(JobListingStatus.PUBLISHED):
             return Response(
-                {"detail": f"لا يمكن نشر وظيفة حالتها «{job.get_status_display()}»."},
+                {"detail": f"لا يمكن نشر فرصة عمل حالتها «{job.get_status_display()}»."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -133,7 +133,7 @@ class JobPublishView(APIView):
             ).exists()
             if not has_allocation:
                 return Response(
-                    {"detail": "الوظيفة الممولة تحتاج تخصيص تمويل معتمد قبل النشر."},
+                    {"detail": "فرصة العمل الممولة تحتاج تخصيص تمويل معتمد قبل النشر."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
@@ -194,21 +194,21 @@ class AdminBusinessJobsView(APIView):
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         # Same gate as IsVerifiedBusiness on the business's own create.
         if business.verification_status != VerificationStatus.APPROVED or not business.user.is_active:
-            return Response({"detail": "المنشأة غير موثّقة أو حسابها غير مفعّل، فلا يمكن إضافة وظائف لها."},
+            return Response({"detail": "المنشأة غير موثّقة أو حسابها غير مفعّل، فلا يمكن إضافة فرص عمل لها."},
                             status=status.HTTP_403_FORBIDDEN)
         write_ser = JobListingCreateSerializer(data=request.data)
         write_ser.is_valid(raise_exception=True)
         job = write_ser.save(business=business)  # status DRAFT (model default)
         _admin_audit(request, "job_created_by_admin", job, on_behalf_of_business=business.pk,
                      note=f"created by admin on behalf of business {business.pk}")
-        _notify_business(job, NotificationType.JOB_CREATED_BY_ADMIN, f"أضاف مشرف وَثْب وظيفة باسمك: {job.title}",
-                         f"وظيفة يوم {job.work_date} محفوظة كمسودة في «وظائفي». راجعها، وتُنشر بموافقتك.")
+        _notify_business(job, NotificationType.JOB_CREATED_BY_ADMIN, f"أضاف مشرف وَثْب فرصة عمل باسمك: {job.title}",
+                         f"فرصة عمل يوم {job.work_date} محفوظة كمسودة في «فرص العمل». راجعها، وتُنشر بموافقتك.")
         return Response(JobListingSerializer(job).data, status=status.HTTP_201_CREATED)
 
 
 class AdminJobPublishView(APIView):
     """POST admin/jobs/<id>/publish/ {"expected_version": n, "reason": "..."} — an admin publishes a job on
-    behalf of its business (the owner cannot press «نشر الوظيفة» themselves).
+    behalf of its business (the owner cannot press «نشر فرصة العمل» themselves).
 
     Same rules as the business's own publish: a verified, active business, a DRAFT or PENDING_REVIEW job,
     and approved funding for a funded job. expected_version must match, so only the terms the admin
@@ -227,22 +227,22 @@ class AdminJobPublishView(APIView):
         expected = request.data.get("expected_version")
         if expected is None or str(expected) != str(job.version):
             return Response(
-                {"detail": "تغيّرت شروط الوظيفة أو لم تُحدَّد نسختها. راجع الشروط من جديد قبل النشر.",
+                {"detail": "تغيّرت شروط فرصة العمل أو لم تُحدَّد نسختها. راجع الشروط من جديد قبل النشر.",
                  "version": job.version},
                 status=status.HTTP_409_CONFLICT,
             )
         business = job.business
         if business.verification_status != VerificationStatus.APPROVED:
-            return Response({"detail": "المنشأة غير موثّقة، فلا يمكن نشر وظائفها."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "المنشأة غير موثّقة، فلا يمكن نشر فرص عملها."}, status=status.HTTP_400_BAD_REQUEST)
         if not business.user.is_active:
             return Response({"detail": "حساب المنشأة غير مفعّل."}, status=status.HTTP_400_BAD_REQUEST)
         if job.status not in (JobListingStatus.DRAFT, JobListingStatus.PENDING_REVIEW):
-            return Response({"detail": f"لا يمكن نشر وظيفة حالتها «{job.get_status_display()}»."},
+            return Response({"detail": f"لا يمكن نشر فرصة عمل حالتها «{job.get_status_display()}»."},
                             status=status.HTTP_400_BAD_REQUEST)
         if job.is_funded:
             from funding.models import FundingAllocation
             if not FundingAllocation.objects.filter(job_listing=job, status__in=["RESERVED", "ALLOCATED"]).exists():
-                return Response({"detail": "الوظيفة الممولة تحتاج تخصيص تمويل معتمد قبل النشر."},
+                return Response({"detail": "فرصة العمل الممولة تحتاج تخصيص تمويل معتمد قبل النشر."},
                                 status=status.HTTP_400_BAD_REQUEST)
 
         previous = job.status
@@ -255,8 +255,8 @@ class AdminJobPublishView(APIView):
         _admin_audit(request, "job_published_by_admin", job, on_behalf_of_business=business.pk,
                      previous_status=previous, version=job.version, reason=str(request.data.get("reason", ""))[:300])
         from notifications.models import NotificationType
-        _notify_business(job, NotificationType.JOB_PUBLISHED_BY_ADMIN, f"نشر مشرف وَثْب وظيفتك: {job.title}",
-                         f"وظيفة يوم {job.work_date} منشورة الآن ويراها العمال. تابع المتقدمين من «وظائفي».")
+        _notify_business(job, NotificationType.JOB_PUBLISHED_BY_ADMIN, f"نشر مشرف وَثْب فرصة عملك: {job.title}",
+                         f"فرصة عمل يوم {job.work_date} منشورة الآن ويراها العمال. تابع المتقدمين من «فرص العمل».")
         return Response(JobListingSerializer(job).data)
 
 
@@ -279,7 +279,7 @@ class JobCancelView(APIView):
 
         if not job.can_transition_to(JobListingStatus.CANCELLED):
             return Response(
-                {"detail": f"لا يمكن إلغاء وظيفة حالتها «{job.get_status_display()}»."},
+                {"detail": f"لا يمكن إلغاء فرصة عمل حالتها «{job.get_status_display()}»."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -410,7 +410,7 @@ class WorkerApplicationListView(generics.ListAPIView):
         )
 
 
-WORKER_NOT_VERIFIED = "لا يمكنك التقدّم للوظائف قبل توثيق حسابك. سيراجع فريق وَثْب حسابك ويوثّقه قريبًا."
+WORKER_NOT_VERIFIED = "لا يمكنك التقدّم لفرص العمل قبل توثيق حسابك. سيراجع فريق وَثْب حسابك ويوثّقه قريبًا."
 
 
 class JobApplyView(APIView):
@@ -425,10 +425,10 @@ class JobApplyView(APIView):
         try:
             job = JobListing.objects.get(pk=pk, status=JobListingStatus.PUBLISHED)
         except JobListing.DoesNotExist:
-            return Response({"detail": "الوظيفة غير موجودة أو غير متاحة."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": "فرصة العمل غير موجودة أو غير متاحة."}, status=status.HTTP_404_NOT_FOUND)
 
         if JobApplication.objects.filter(job=job, worker=request.user).exists():
-            return Response({"detail": "لقد تقدّمت لهذه الوظيفة مسبقاً."}, status=status.HTTP_409_CONFLICT)
+            return Response({"detail": "لقد تقدّمت لفرصة العمل هذه مسبقاً."}, status=status.HTTP_409_CONFLICT)
 
         app = JobApplication.objects.create(
             job=job,
@@ -537,12 +537,12 @@ def _notify_worker(worker, notification_type, job):
         titles = {
             "JOB_OFFER": f"اختارك صاحب العمل: {job.title}",
             "APPLICATION_REJECTED": f"تم رفض طلبك: {job.title}",
-            "JOB_CANCELLED": f"تم إلغاء الوظيفة: {job.title}",
+            "JOB_CANCELLED": f"تم إلغاء فرصة العمل: {job.title}",
         }
         bodies = {
             "JOB_OFFER": f"اختارتك {job.business.legal_name} للعمل في '{job.title}' بتاريخ {job.work_date}. راجع الشروط وأكّد حضورك من «طلباتي».",
-            "APPLICATION_REJECTED": f"تم رفض طلبك للوظيفة '{job.title}'.",
-            "JOB_CANCELLED": f"أُلغيت الوظيفة '{job.title}' بتاريخ {job.work_date}.",
+            "APPLICATION_REJECTED": f"تم رفض طلبك لفرصة العمل '{job.title}'.",
+            "JOB_CANCELLED": f"أُلغيت فرصة العمل '{job.title}' بتاريخ {job.work_date}.",
         }
         with transaction.atomic():
             Notification.objects.create(

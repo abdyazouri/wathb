@@ -105,7 +105,7 @@ class ApiErrorsAreArabicTests(APITestCase):
         )
         self.client.force_authenticate(user=biz)
         response = self.client.post(reverse("job-publish", args=[job.pk]))
-        self.assertEqual(response.data["detail"], "لا يمكن نشر وظيفة حالتها «مسودة».")
+        self.assertEqual(response.data["detail"], "لا يمكن نشر فرصة عمل حالتها «مسودة».")
         self.assertNotIn("DRAFT", response.data["detail"])
 
     def test_wage_display_basis_is_arabic(self):
