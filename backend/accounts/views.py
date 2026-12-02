@@ -286,6 +286,29 @@ class ChangePasswordView(APIView):
         return Response({"detail": "تم تغيير كلمة المرور."})
 
 
+class ConsentView(APIView):
+    """POST {"consent_version": <the current version>}: a signed-in worker or business accepts the
+    current consent (the 18+ confirmation and the privacy policy). Records the version and date."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from audit.models import AuditEvent
+        from accounts.consent import CONSENT_ROLES, CONSENT_VERSION
+
+        user = request.user
+        if user.role not in CONSENT_ROLES:
+            raise ValidationError({"detail": "لا تحتاج هذه الحسابات إلى الموافقة."})
+        if request.data.get("consent_version") != CONSENT_VERSION:
+            raise ValidationError({"consent_version": [f"يجب الموافقة على الشروط الحالية (الإصدار {CONSENT_VERSION})."]})
+        with transaction.atomic():
+            user.consent_version = CONSENT_VERSION
+            user.accepted_at = timezone.now()
+            user.save(update_fields=["consent_version", "accepted_at"])
+            AuditEvent.objects.create(actor=user, action="consent_accepted", model_name="User", object_id=str(user.pk),
+                                      details={"version": CONSENT_VERSION}, ip_address=request.META.get("REMOTE_ADDR"))
+        return Response({"consent_version": user.consent_version, "accepted_at": user.accepted_at})
+
+
 def _admin_reset_password(request, user):
     from accounts.passwords import reset_password_by_admin
     if not user.is_active:

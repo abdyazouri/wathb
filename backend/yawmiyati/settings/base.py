@@ -187,6 +187,8 @@ PAYMENT_PROVIDER = config("PAYMENT_PROVIDER", default="jawwal")
 IS_PRODUCTION = False
 
 APP_MIN_SUPPORTED_VERSION_CODE = config("APP_MIN_SUPPORTED_VERSION_CODE", default=1, cast=int)
+# Oldest consent version still accepted (accounts/consent.py). Release-day switch, with the line above.
+CONSENT_REQUIRED_VERSION = config("CONSENT_REQUIRED_VERSION", default=1, cast=int)
 APP_LATEST_VERSION_CODE = config("APP_LATEST_VERSION_CODE", default=1, cast=int)
 APP_APK_DOWNLOAD_URL = config("APP_APK_DOWNLOAD_URL", default="")
 SUPPORT_WHATSAPP = config("SUPPORT_WHATSAPP", default="+970000000000")

@@ -1,9 +1,10 @@
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-from accounts.consent import CONSENT_VERSION
+from accounts.consent import CONSENT_VERSION, consent_required
 from accounts.models import User, WorkerProfile, BusinessProfile, Role
 
 
@@ -67,7 +68,8 @@ class RegisterSerializer(serializers.ModelSerializer):
         return value
 
     def validate_consent_version(self, value):
-        if value != CONSENT_VERSION:
+        # Until the release-day switch (settings.CONSENT_REQUIRED_VERSION) older apps may still send v1.
+        if not settings.CONSENT_REQUIRED_VERSION <= value <= CONSENT_VERSION:
             raise serializers.ValidationError(
                 f"يجب الموافقة على الشروط الحالية (الإصدار {CONSENT_VERSION})."
             )
@@ -96,11 +98,11 @@ class RegisterSerializer(serializers.ModelSerializer):
         contact_phone = validated_data.pop("contact_phone", "")
         password = validated_data.pop("password")
         email = validated_data.pop("email", None) or None
-        validated_data.pop("consent_version", None)  # already validated; stored explicitly below
+        consent_version = validated_data.pop("consent_version")  # already validated; stored explicitly below
 
         user = User(**validated_data)
         user.email = email
-        user.consent_version = CONSENT_VERSION
+        user.consent_version = consent_version
         user.accepted_at = timezone.now()
         user.set_password(password)
         user.save()
@@ -118,12 +120,18 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    # The apps open the consent screen when true (the server answers 403 consent_required meanwhile).
+    consent_required = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = ["id", "phone", "email", "role", "is_verified", "date_joined",
-                  "consent_version", "accepted_at", "must_change_password"]
+                  "consent_version", "accepted_at", "must_change_password", "consent_required"]
         read_only_fields = ["id", "role", "is_verified", "date_joined",
                             "consent_version", "accepted_at", "must_change_password"]
+
+    def get_consent_required(self, user):
+        return consent_required(user)
 
 
 class WorkerProfileSerializer(serializers.ModelSerializer):

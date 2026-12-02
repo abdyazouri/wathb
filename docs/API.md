@@ -79,7 +79,10 @@ POST /api/v1/auth/token/refresh/
 POST /api/v1/auth/logout/
 GET  /api/v1/auth/me/
 PATCH /api/v1/auth/me/
+POST /api/v1/auth/consent/
 ```
+
+**Consent.** Registration sends `consent_version`; the server accepts `CONSENT_REQUIRED_VERSION` (Render env var, default 1) up to the current version (2, `backend/accounts/consent.py`) and records it with `accepted_at`. `GET auth/me/` returns `consent_required`. When `CONSENT_REQUIRED_VERSION` is raised above a worker's or business's recorded version, every other call answers `403` with `"error": "consent_required"` (except `auth/me`, `auth/consent`, `notifications/devices` and `auth/delete-account`) until they send `POST auth/consent/ {"consent_version": 2}`, which records the version and date and writes a `consent_accepted` audit event. Admins are never asked.
 
 ### Workers
 
