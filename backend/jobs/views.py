@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from accounts.models import Role
 from accounts.permissions import IsAdminRole, IsWorker, IsBusiness, IsVerifiedBusiness
+from accounts.test_data import jobs_for_worker
 from jobs.models import PaymentMethod, JobListing, JobApplication, JobListingStatus, ApplicationStatus, JobCategory
 from jobs.serializers import (
     JobListingSerializer,
@@ -26,7 +27,7 @@ class JobListView(generics.ListCreateAPIView):
     def get_queryset(self):
         user = self.request.user
         if user.role == Role.WORKER:
-            qs = JobListing.objects.filter(status=JobListingStatus.PUBLISHED).select_related("business")
+            qs = jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), user).select_related("business")
         elif user.role == Role.BUSINESS:
             qs = JobListing.objects.filter(business__user=user).select_related("business")
         elif user.role == Role.ADMIN:
@@ -73,7 +74,7 @@ class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
             return JobListing.objects.filter(business__user=user)
         if user.role == Role.ADMIN:
             return JobListing.objects.all()
-        return JobListing.objects.filter(status=JobListingStatus.PUBLISHED)
+        return jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), user)
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
@@ -423,7 +424,7 @@ class JobApplyView(APIView):
             return Response({"error": "worker_not_verified", "detail": WORKER_NOT_VERIFIED},
                             status=status.HTTP_400_BAD_REQUEST)
         try:
-            job = JobListing.objects.get(pk=pk, status=JobListingStatus.PUBLISHED)
+            job = jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), request.user).get(pk=pk)
         except JobListing.DoesNotExist:
             return Response({"detail": "فرصة العمل غير موجودة أو غير متاحة."}, status=status.HTTP_404_NOT_FOUND)
 

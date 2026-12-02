@@ -72,6 +72,8 @@ class VerificationStatus(models.TextChoices):
 
 class WorkerProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="worker_profile")
+    # Test data (e.g. the Google Play review worker): see accounts/test_data.py.
+    is_test = models.BooleanField(default=False)
     full_name = models.CharField(max_length=200)
     location_city = models.CharField(max_length=100, blank=True)
     location_region = models.CharField(max_length=100, blank=True)
@@ -90,7 +92,7 @@ class WorkerProfile(models.Model):
 
 class BusinessProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="business_profile")
-    # Test data: hidden from every observer page and export (observers app).
+    # Test data (e.g. the Google Play review business): see accounts/test_data.py.
     is_test = models.BooleanField(default=False)
     legal_name = models.CharField(max_length=300)
     trade_name = models.CharField(max_length=300, blank=True)

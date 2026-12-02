@@ -1,6 +1,7 @@
 """The observer dashboard: a summary of everything in the database plus simple lists, one filter bar.
 
-Default: no dates, no search, no exclusions (test data counts; future work dates count).
+Default: no dates, no search; future work dates count. Test data (is_test businesses and workers and
+their records, accounts/test_data.py) never appears.
 The filter bar narrows the summary and every list:
 - From / To, each kind of record by its own date: businesses and workers by the day they registered;
   jobs, tasks and wages by the job's work date; payment declarations by the day declared; disputes by
@@ -16,6 +17,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from accounts.models import BusinessProfile, Role, User, VerificationStatus
+from accounts.test_data import test_business, test_work, test_worker
 from assignments.models import Assignment, AssignmentStatus
 from disputes.models import Dispute, DisputeStatus
 from jobs.models import JobListing, JobListingStatus
@@ -95,10 +97,11 @@ class Records:
 
     def businesses(self):
         scope = Q() if self.all else Q(pk__in=self.ids)
-        return BusinessProfile.objects.filter(scope, self.f.dates("user__date_joined"), self.f.text(*BUSINESS_TEXT))
+        return BusinessProfile.objects.filter(scope, self.f.dates("user__date_joined"), self.f.text(*BUSINESS_TEXT)
+                                              ).exclude(test_business())
 
     def workers(self):
-        qs = User.objects.filter(role=Role.WORKER)
+        qs = User.objects.filter(role=Role.WORKER).exclude(test_worker())
         if not self.all:
             qs = qs.filter(Q(job_applications__job__business_id__in=self.ids)
                            | Q(assignments__job__business_id__in=self.ids))
@@ -106,26 +109,29 @@ class Records:
 
     def jobs(self):
         return JobListing.objects.filter(self._scope(""), self.f.dates("work_date", is_date=True),
-                                         self.f.text(*JOB_TEXT)).distinct()
+                                         self.f.text(*JOB_TEXT)).exclude(test_business("business__")).distinct()
 
     def tasks(self):
         return Assignment.objects.filter(self._scope("job__"), self.f.dates("job__work_date", is_date=True),
-                                         self.f.text(*TASK_TEXT)).distinct()
+                                         self.f.text(*TASK_TEXT)).exclude(test_work()).distinct()
 
     def wages(self):
         return WageObligation.objects.filter(self._scope("assignment__job__"),
                                              self.f.dates("assignment__job__work_date", is_date=True),
-                                             self.f.text(*_prefixed("assignment__", TASK_TEXT))).distinct()
+                                             self.f.text(*_prefixed("assignment__", TASK_TEXT))
+                                             ).exclude(test_work("assignment__job__", "assignment__worker__")).distinct()
 
     def declarations(self):
         return PaymentDeclaration.objects.filter(self._scope("wage_obligation__assignment__job__"),
                                                  self.f.dates("declared_at"),
                                                  self.f.text(*_prefixed("wage_obligation__assignment__", TASK_TEXT))
-                                                 ).distinct()
+                                                 ).exclude(test_work("wage_obligation__assignment__job__",
+                                                                     "wage_obligation__assignment__worker__")).distinct()
 
     def disputes(self):
         return Dispute.objects.filter(self._scope("assignment__job__"), self.f.dates("created_at"),
-                                      self.f.text(*_prefixed("assignment__", TASK_TEXT))).distinct()
+                                      self.f.text(*_prefixed("assignment__", TASK_TEXT))
+                                      ).exclude(test_work("assignment__job__", "assignment__worker__")).distinct()
 
 
 def _by_status(qs, field, statuses):

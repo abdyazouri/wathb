@@ -163,10 +163,20 @@ class SummaryTests(ObserverTestBase):
                           by_worker["disputes"]["total"]), (1, 1, 1, 1))
         self.assertEqual(summary_for(profile, q="قطف")["jobs"]["total"], 1)
 
-    def test_is_test_has_no_effect(self):
+    def test_test_data_never_counts(self):
+        before = summary_for(self.make_observer())
+        self.assertEqual((before["businesses"]["total"], before["jobs"]["total"], before["disputes"]["total"]), (2, 4, 1))
+        # A test business: it, its job, the task, the wage and the dispute on it disappear.
         BusinessProfile.objects.filter(pk=self.biz_b.pk).update(is_test=True)
         n = summary_for(self.make_observer())
-        self.assertEqual((n["businesses"]["total"], n["jobs"]["total"], n["disputes"]["total"]), (2, 4, 1))
+        self.assertEqual((n["businesses"]["total"], n["jobs"]["total"], n["tasks"]["total"],
+                          n["wages"]["total"], n["disputes"]["total"]),
+                         (1, 3, before["tasks"]["total"] - 1, before["wages"]["total"] - 1, 0))
+        # A test worker: they and their work disappear too, even at a real business.
+        WorkerProfile.objects.filter(user=self.w1).update(is_test=True)
+        n = summary_for(self.make_observer())
+        self.assertEqual((n["workers"]["total"], n["tasks"]["total"], n["wages"]["total"]),
+                         (before["workers"]["total"] - 1, before["tasks"]["total"] - 2, before["wages"]["total"] - 2))
 
 
 class DashboardTests(ObserverTestBase):
