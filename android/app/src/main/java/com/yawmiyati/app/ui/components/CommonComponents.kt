@@ -19,10 +19,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yawmiyati.app.YawmiyatiApp
@@ -110,5 +112,17 @@ fun EmptyState(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(24.dp)
         )
+    }
+}
+
+/** «سياسة الخصوصية» under «حسابي»: the policy on the website. */
+@Composable
+fun PrivacyPolicyLink(modifier: Modifier = Modifier) {
+    val uriHandler = LocalUriHandler.current
+    TextButton(
+        onClick = { uriHandler.openUri(com.yawmiyati.app.ui.screens.auth.PRIVACY_POLICY_URL) },
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text("سياسة الخصوصية", color = MaterialTheme.colorScheme.primary)
     }
 }

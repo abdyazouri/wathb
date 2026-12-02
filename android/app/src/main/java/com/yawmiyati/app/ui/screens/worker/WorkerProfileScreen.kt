@@ -219,6 +219,8 @@ fun WorkerProfileScreen(
                         ) {
                             Text("حذف حسابي")
                         }
+                        Spacer(Modifier.height(4.dp))
+                        com.yawmiyati.app.ui.components.PrivacyPolicyLink()
     
                         Spacer(Modifier.height(16.dp))
                     }
