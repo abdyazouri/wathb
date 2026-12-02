@@ -28,6 +28,10 @@ interface AuthApi {
     @POST("auth/delete-account/")
     suspend fun deleteAccount(@Body request: DeleteAccountRequest): Response<Unit>
 
+    /** A signed-in worker or business accepts the current consent (ConsentScreen). */
+    @POST("auth/consent/")
+    suspend fun acceptConsent(@Body request: ConsentRequest): Response<Unit>
+
     @POST("auth/change-password/")
     suspend fun changePassword(@Body request: ChangePasswordRequest): Response<Unit>
 }

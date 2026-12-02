@@ -5,6 +5,7 @@ sealed class Screen(val route: String) {
     object Unlock             : Screen("unlock")
     object ChangePassword     : Screen("change_password")
     object Consent            : Screen("consent")
+    object ConsentUpdate      : Screen("consent_update")
     object Register           : Screen("register")
     object WorkerHome         : Screen("worker_home")
     object WorkerProfile      : Screen("worker_profile")

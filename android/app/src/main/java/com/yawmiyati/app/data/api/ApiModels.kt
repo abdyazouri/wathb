@@ -19,6 +19,8 @@ data class RefreshResponse(val access: String, val refresh: String? = null)
 
 data class DeleteAccountRequest(val password: String)
 
+data class ConsentRequest(@SerializedName("consent_version") val consentVersion: Int)
+
 data class RegisterWorkerRequest(
     val phone: String,
     val password: String,
@@ -53,7 +55,9 @@ data class UserResponse(
     @SerializedName("is_verified") val isVerified: Boolean,
     @SerializedName("date_joined") val dateJoined: String,
     /** An admin gave a temporary password; the user must choose a new one first. */
-    @SerializedName("must_change_password") val mustChangePassword: Boolean = false
+    @SerializedName("must_change_password") val mustChangePassword: Boolean = false,
+    /** The account must accept the current consent before anything else (ConsentGate). */
+    @SerializedName("consent_required") val consentRequired: Boolean = false
 )
 
 data class ChangePasswordRequest(

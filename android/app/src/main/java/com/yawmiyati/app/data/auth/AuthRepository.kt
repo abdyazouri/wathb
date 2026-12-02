@@ -29,6 +29,7 @@ class AuthRepository(private val tokenManager: TokenManager) {
                     val user = meResponse.body()!!
                     tokenManager.saveRole(user.role)
                     if (user.mustChangePassword) PasswordChange.require(temporary = password) else PasswordChange.clear()
+                    if (user.consentRequired) ConsentGate.require() else ConsentGate.clear()
                     PushTokens.registerInBackground()
                     AuthResult.Success(user)
                 } else {
@@ -122,6 +123,20 @@ class AuthRepository(private val tokenManager: TokenManager) {
         }
         tokenManager.clear()
         PasswordChange.clear()
+        ConsentGate.clear()
+    }
+
+    /** The consent screen for a signed-in account: records the current version, lifting the server's block. */
+    suspend fun acceptConsent(version: Int): AuthResult<Unit> = try {
+        val response = api.acceptConsent(com.yawmiyati.app.data.api.ConsentRequest(version))
+        if (response.isSuccessful) {
+            ConsentGate.clear()
+            AuthResult.Success(Unit)
+        } else {
+            AuthResult.Error(parseErrorMessage(response.errorBody()?.string()))
+        }
+    } catch (e: Exception) {
+        AuthResult.Error(networkMessage(e))
     }
 
     /** «اختر كلمة مرور جديدة»: replaces the temporary password and lifts the server's block. */
@@ -139,11 +154,13 @@ class AuthRepository(private val tokenManager: TokenManager) {
         AuthResult.Error(networkMessage(e))
     }
 
-    /** True when the signed-in account must choose a new password (checked when a saved session opens). */
+    /** Whether the signed-in account must choose a new password or accept the current consent
+     *  (checked when a saved session opens). */
     suspend fun checkPasswordChangeRequired() {
         try {
             val me = api.me()
             if (me.isSuccessful && me.body()?.mustChangePassword == true) PasswordChange.require()
+            if (me.isSuccessful && me.body()?.consentRequired == true) ConsentGate.require()
         } catch (_: Exception) {
         }
     }

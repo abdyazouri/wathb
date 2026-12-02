@@ -8,6 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +26,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yawmiyati.app.YawmiyatiApp
 import com.yawmiyati.app.data.auth.AuthRepository
+import com.yawmiyati.app.data.auth.AuthResult
+import com.yawmiyati.app.data.auth.ConsentGate
 import com.yawmiyati.app.data.auth.PasswordChange
 import com.yawmiyati.app.data.auth.SessionEventBus
 import com.yawmiyati.app.data.push.PushRouting
@@ -30,6 +35,7 @@ import com.yawmiyati.app.data.push.PushTarget
 import com.yawmiyati.app.ui.screens.NotificationsScreen
 import com.yawmiyati.app.ui.screens.admin.AdminMainScreen
 import com.yawmiyati.app.ui.screens.auth.ChangePasswordScreen
+import com.yawmiyati.app.ui.screens.auth.CONSENT_VERSION
 import com.yawmiyati.app.ui.screens.auth.ConsentScreen
 import com.yawmiyati.app.ui.screens.auth.LoginScreen
 import com.yawmiyati.app.ui.screens.auth.RegisterScreen
@@ -69,6 +75,13 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
             navController.navigate(Screen.ChangePassword.route) { popUpTo(0) { inclusive = true } }
         }
     }
+    // An account that has not accepted the current consent: the consent replaces everything until it does.
+    val consentRequired = ConsentGate.required.collectAsState().value
+    LaunchedEffect(consentRequired, passwordChangeRequired, signedIn, currentRoute) {
+        if (consentRequired && !passwordChangeRequired && signedIn && currentRoute != Screen.ConsentUpdate.route) {
+            navController.navigate(Screen.ConsentUpdate.route) { popUpTo(0) { inclusive = true } }
+        }
+    }
     // A saved session (or one opened by fingerprint) checks once whether the account was reset.
     var checkedSavedSession by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(signedIn) {
@@ -79,16 +92,16 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
     }
 
     // A tapped push opens its screen once someone is signed in (after the lock screen if it is on).
-    LaunchedEffect(pendingPush, signedIn, passwordChangeRequired) {
+    LaunchedEffect(pendingPush, signedIn, passwordChangeRequired, consentRequired) {
         val target = pendingPush ?: return@LaunchedEffect
-        if (!signedIn || passwordChangeRequired) return@LaunchedEffect
+        if (!signedIn || passwordChangeRequired || consentRequired) return@LaunchedEffect
         PushRouting.routeFor(tokenManager.getRole(), target)
             ?.takeIf { it != currentRoute }
             ?.let { navController.navigate(it) { launchSingleTop = true } }
         onPushHandled()
     }
 
-    if (signedIn && !passwordChangeRequired) NotificationPermissionOnce()
+    if (signedIn && !passwordChangeRequired && !consentRequired) NotificationPermissionOnce()
 
     val homeRoute = when (tokenManager.getRole()) {
         "WORKER"   -> Screen.WorkerHome.route
@@ -101,6 +114,7 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
     LaunchedEffect(Unit) {
         SessionEventBus.sessionExpired.collect {
             PasswordChange.clear()
+            ConsentGate.clear()
             navController.navigate(Screen.Login.route) {
                 popUpTo(0) { inclusive = true }
             }
@@ -114,6 +128,7 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                 onLoginSuccess = { role ->
                     val dest = when {
                         PasswordChange.required.value -> Screen.ChangePassword.route
+                        ConsentGate.required.value -> Screen.ConsentUpdate.route
                         role == "WORKER"   -> Screen.WorkerHome.route
                         role == "BUSINESS" -> Screen.BusinessHome.route
                         role == "ADMIN"    -> Screen.AdminVerification.route
@@ -158,6 +173,33 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
             )
         }
 
+        composable(Screen.ConsentUpdate.route) {
+            val scope = rememberCoroutineScope()
+            val authVm: com.yawmiyati.app.viewmodels.AuthViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            var busy by remember { mutableStateOf(false) }
+            var error by remember { mutableStateOf<String?>(null) }
+            ConsentScreen(
+                forExistingAccount = true,
+                busy = busy,
+                error = error,
+                onAccepted = { version ->
+                    busy = true
+                    error = null
+                    scope.launch {
+                        when (val result = AuthRepository(tokenManager).acceptConsent(version)) {
+                            is AuthResult.Success -> navController.navigate(homeRoute) { popUpTo(0) { inclusive = true } }
+                            is AuthResult.Error -> error = result.message
+                        }
+                        busy = false
+                    }
+                },
+                onBack = {
+                    authVm.logout()
+                    navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
+                }
+            )
+        }
+
         composable(Screen.Consent.route) {
             ConsentScreen(
                 onAccepted = { consentVersion ->
@@ -169,9 +211,9 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
 
         composable(
             route = "${Screen.Register.route}?cv={cv}",
-            arguments = listOf(navArgument("cv") { type = NavType.IntType; defaultValue = 1 })
+            arguments = listOf(navArgument("cv") { type = NavType.IntType; defaultValue = CONSENT_VERSION })
         ) { backStackEntry ->
-            val consentVersion = backStackEntry.arguments?.getInt("cv") ?: 1
+            val consentVersion = backStackEntry.arguments?.getInt("cv") ?: CONSENT_VERSION
             RegisterScreen(
                 consentVersion = consentVersion,
                 onRegisterSuccess = { role ->

@@ -44,12 +44,16 @@ object ApiClient {
     }
 
     // A reset account answers 403 password_change_required everywhere: open «اختر كلمة مرور جديدة».
+    // An account that has not accepted the current consent answers 403 consent_required: open the consent.
     private val passwordChangeInterceptor = Interceptor { chain ->
         val response = chain.proceed(chain.request())
-        if (response.code == 403 &&
-            com.yawmiyati.app.data.auth.PasswordChange.isRequiredError(403, response.peekBody(4096).string())
-        ) {
-            com.yawmiyati.app.data.auth.PasswordChange.require()
+        if (response.code == 403) {
+            val body = response.peekBody(4096).string()
+            if (com.yawmiyati.app.data.auth.PasswordChange.isRequiredError(403, body)) {
+                com.yawmiyati.app.data.auth.PasswordChange.require()
+            } else if (com.yawmiyati.app.data.auth.ConsentGate.isRequiredError(403, body)) {
+                com.yawmiyati.app.data.auth.ConsentGate.require()
+            }
         }
         response
     }
