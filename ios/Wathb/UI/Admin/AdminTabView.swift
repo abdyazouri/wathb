@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات»، «حسابي».
+/// Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات»، «البلاغات»، «حسابي».
 struct AdminTabView: View {
     var body: some View {
         TabView {
@@ -12,6 +12,8 @@ struct AdminTabView: View {
                 .tabItem { Label("العمال", systemImage: "person.2.fill") }
             NavigationStack { AdminDisputesView() }
                 .tabItem { Label("الاعتراضات", systemImage: "hammer.fill") }
+            NavigationStack { AdminReportsView() }
+                .tabItem { Label("البلاغات", systemImage: "flag.fill") }
             NavigationStack { AdminAccountView() }
                 .tabItem { Label("حسابي", systemImage: "person.crop.circle.fill") }
         }

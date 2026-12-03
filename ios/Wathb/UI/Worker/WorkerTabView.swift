@@ -101,6 +101,8 @@ struct JobsView: View {
         .background(Brand.background)
         .refreshable { await model.load() }
         .task { if model.loading { await model.load() } }
+        // Back from «حظر هذه المنشأة»: its opportunities disappear.
+        .onReceive(NotificationCenter.default.publisher(for: .businessBlocked)) { _ in Task { await model.load() } }
         .navigationTitle("وَثْب")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

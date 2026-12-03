@@ -8,6 +8,7 @@ struct ApplicantsView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var toast: String?
+    @State private var reporting: JobApplication?
 
     var body: some View {
         ScrollView {
@@ -35,6 +36,14 @@ struct ApplicantsView: View {
         .task { await load() }
         .navigationTitle("طلبات التقدّم")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $reporting) { app in
+            ReportSheet(title: "إبلاغ عن هذا العامل", offerBlock: true) { reason, note, block in
+                let r = try await API.reportApplicant(app.id, reason: reason, note: note, block: block)
+                toast = r.detail ?? ReportRules.received
+                // A blocked worker's applications are rejected or withdrawn by the server.
+                if r.blocked == true { Task { await load() } }
+            }
+        }
         .toast($toast)
     }
 
@@ -78,6 +87,10 @@ struct ApplicantsView: View {
             default:
                 EmptyView()
             }
+
+            Button("إبلاغ عن هذا العامل") { reporting = app }
+                .font(.wathb(13, .medium)).foregroundStyle(Brand.muted)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .card()
     }

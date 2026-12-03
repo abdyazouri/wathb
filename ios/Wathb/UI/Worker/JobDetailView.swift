@@ -11,7 +11,11 @@ struct JobDetailView: View {
     @State private var coverNote = ""
     @State private var applyState = ApplyState.idle
     @State private var toast: String?
+    @State private var reporting = false
+    @State private var confirmBlock = false
+    @State private var blocking = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
@@ -31,6 +35,33 @@ struct JobDetailView: View {
         .navigationTitle("تفاصيل فرصة العمل")
         .navigationBarTitleDisplayMode(.inline)
         .task { if job == nil { await load() } }
+        .toolbar {
+            if job != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { reporting = true } label: { Label("إبلاغ عن هذه الفرصة", systemImage: "flag") }
+                        Button(role: .destructive) { confirmBlock = true } label: {
+                            Label("حظر هذه المنشأة", systemImage: "hand.raised")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").accessibilityLabel("خيارات أخرى")
+                    }
+                    .disabled(blocking)
+                }
+            }
+        }
+        .sheet(isPresented: $reporting) {
+            ReportSheet(title: "إبلاغ عن هذه الفرصة") { reason, note, _ in
+                let r = try await API.reportJob(jobId, reason: reason, note: note)
+                toast = r.detail ?? ReportRules.received
+            }
+        }
+        .alert("حظر هذه المنشأة؟", isPresented: $confirmBlock) {
+            Button("حظر", role: .destructive, action: block)
+            Button("إلغاء", role: .cancel) {}
+        } message: {
+            Text(ReportRules.blockBusinessExplanation)
+        }
         .toast($toast)
     }
 
@@ -104,6 +135,22 @@ struct JobDetailView: View {
     private func load() async {
         do { job = try await API.job(jobId); error = nil }
         catch { if job == nil { self.error = error.localizedDescription } }
+    }
+
+    /// «حظر هذه المنشأة»: back to the list, which reloads without this business's opportunities.
+    private func block() {
+        blocking = true
+        Task {
+            do {
+                _ = try await API.blockJobBusiness(jobId)
+                NotificationCenter.default.post(name: .businessBlocked, object: nil)
+                Session.shared.homeToast = "تم حظر المنشأة"
+                dismiss()
+            } catch {
+                blocking = false
+                toast = error.localizedDescription
+            }
+        }
     }
 
     private func apply() {

@@ -64,6 +64,11 @@ actor APIClient {
         try await send("PATCH", path, body: NoBody?.none)
     }
 
+    /// DELETE answered 204 (no body).
+    func delete(_ path: String) async throws {
+        _ = try await raw("DELETE", path, query: [:], body: nil)
+    }
+
     /// For calls whose answer is not needed (204 or ignored body).
     func postIgnoringResult<B: Encodable>(_ path: String, _ body: B, authorized: Bool = true) async throws {
         _ = try await raw("POST", path, query: [:], body: try encoder.encode(body), authorized: authorized)

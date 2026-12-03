@@ -337,6 +337,70 @@ struct ResolutionNotes: Encodable { let resolutionNotes: String }
 struct VerifyDeclarationRequest: Encodable { let action: String; let reviewNotes: String }
 struct PhoneResolveRequest: Encodable { let action: String; let notes: String }
 
+// MARK: - Reports and blocks
+
+/// A worker reports a job (`job`); a business reports an applicant (`application`, `block`). Nils are left out.
+struct ReportRequest: Encodable {
+    let job: String?
+    let application: String?
+    let reason: String
+    let note: String
+    let block: Bool?
+}
+
+struct ReportResponse: Decodable {
+    let id: String
+    let blocked: Bool?
+    /// «وصل بلاغك، وسيراجعه فريق وَثْب.»
+    let detail: String?
+}
+
+/// One row of «المحظورون»: the business or worker I blocked.
+struct BlockRow: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String?
+    let role: String
+    let createdAt: String
+}
+
+struct BlockJobRequest: Encodable { let job: String }
+
+struct ReportPerson: Decodable, Hashable {
+    let role: String?
+    let phone: String?
+    let name: String?
+}
+
+struct ReportJob: Decodable, Hashable {
+    let id: String
+    let title: String
+    let status: String?
+    let statusDisplay: String?
+}
+
+/// A row of the admin's «البلاغات».
+struct AdminReport: Decodable, Identifiable, Hashable {
+    let id: String
+    let status: String
+    let statusDisplay: String?
+    let reason: String
+    let reasonDisplay: String?
+    let note: String?
+    /// JOB or WORKER
+    let targetType: String
+    let blocked: Bool?
+    let isTest: Bool?
+    let createdAt: String
+    let reporter: ReportPerson?
+    let target: ReportPerson?
+    let job: ReportJob?
+    let resolutionAction: String?
+    let resolutionNote: String?
+    let resolvedAt: String?
+}
+
+struct ReportResolveRequest: Encodable { let action: String; let note: String }
+
 // MARK: - Notifications
 
 struct AppNotification: Decodable, Identifiable, Hashable {

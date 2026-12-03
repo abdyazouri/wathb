@@ -321,3 +321,39 @@ extension API {
         try await c.postIgnoringResult("wages/\(wageId)/declare-payment/", DeclarePaymentRequest(transactionReference: reference))
     }
 }
+
+// MARK: - Reports and blocks (android ModerationApi.kt)
+
+extension API {
+    /// «إبلاغ عن هذه الفرصة» (worker).
+    static func reportJob(_ jobId: String, reason: String, note: String) async throws -> ReportResponse {
+        try await c.post("moderation/reports/", ReportRequest(job: jobId, application: nil, reason: reason,
+                                                              note: note.trimmed, block: nil))
+    }
+
+    /// «إبلاغ عن هذا العامل» (business); `block` is «لا أريد طلبات من هذا العامل».
+    static func reportApplicant(_ applicationId: String, reason: String, note: String, block: Bool) async throws -> ReportResponse {
+        try await c.post("moderation/reports/", ReportRequest(job: nil, application: applicationId, reason: reason,
+                                                              note: note.trimmed, block: block))
+    }
+
+    /// «المحظورون»: the businesses (worker) or workers (business) I blocked.
+    static func blocks() async throws -> [BlockRow] { try await c.get("moderation/blocks/") }
+
+    /// A worker blocks the business of this job (201 new, 200 already blocked).
+    static func blockJobBusiness(_ jobId: String) async throws -> BlockRow {
+        try await c.post("moderation/blocks/", BlockJobRequest(job: jobId))
+    }
+
+    static func unblock(_ blockId: String) async throws { try await c.delete("moderation/blocks/\(blockId)/") }
+
+    /// «البلاغات»: open reports first; `openOnly` shows only the open ones.
+    static func adminReports(openOnly: Bool) async throws -> [AdminReport] {
+        try await c.get("admin/reports/", query: openOnly ? ["status": "OPEN"] : [:])
+    }
+
+    /// action: dismiss / cancel_job / suspend_business / deactivate_worker
+    static func resolveReport(_ id: String, action: String, note: String) async throws -> AdminReport {
+        try await c.post("admin/reports/\(id)/resolve/", ReportResolveRequest(action: action, note: note.trimmed))
+    }
+}
