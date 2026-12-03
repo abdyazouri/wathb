@@ -2,7 +2,7 @@
 
 ## سياسة الخصوصية
 
-آخر تحديث: 1 ديسمبر 2026.
+آخر تحديث: 3 ديسمبر 2026.
 
 وَثْب تطبيق موبايل يطابق العرض والطلب على العمل اليومي في غزة، ويوثّق كل يوم عمل وكل أجر حتى يقرّ العامل باستلامه. تشرح هذه السياسة ما نجمعه من بيانات حين تستخدم التطبيق أو الموقع، ولماذا، ومن يراه، وكيف تتحكم فيه.
 
@@ -10,7 +10,7 @@
 
 ## البيانات التي نجمعها
 
-- **بيانات الحساب:** الاسم، ورقم الهاتف، ونوع الحساب: عامل أو منشأة. ورقم هاتف العامل هو نفسه رقم محفظته الإلكترونية، وله أن يضيف مدينته ومنطقته، وهل هو متاح للعمل. وكلمة المرور تُحفظ مشفّرة ولا يمكن قراءتها.
+- **بيانات الحساب:** الاسم، ورقم الهاتف، ونوع الحساب: عامل أو منشأة. ورقم هاتف العامل هو نفسه رقم محفظته الإلكترونية، وله أن يضيف مدينته ومنطقته، وهل هو متاح للعمل. وكلمة المرور تُحفظ بصيغة مُجزّأة (hash) لا يمكن قراءتها.
 - **بيانات المنشأة:** اسمها القانوني والتجاري، واسم المسؤول عنها ورقم هاتفه، وعنوانها ومدينتها، ورقم محفظتها الإلكترونية إن أدخلته، وما نحتاجه لتوثيقها.
 - **فرص العمل:** ما تنشره المنشأة: نوع العمل، والمكان، والتاريخ، والساعات، والأجر، وعدد العمال.
 - **سير العمل:** طلبات التقدّم وملاحظاتها، والعروض، وتأكيد الحضور، وإتمام العمل وساعاته وملاحظاته، وأسباب الإلغاء، وطلب الأجر.
@@ -40,7 +40,7 @@
 
 - **المنشأة والعامل:** حين يتقدم عامل لفرصة، ترى المنشأة اسمه ورقم هاتفه. وحين تعرض المنشأة العمل على عامل، يرى اسمها ورقم هاتفها، ليسأل قبل أن يقبل، ويتواصلا بشأن العمل.
 - **إدارة وَثْب:** يطّلع فريق الإدارة على البيانات لتوثيق الحسابات ومراجعة الاعتراضات والدعم الفني، وكل إجراء إداري يُسجَّل.
-- **الجهة الداعمة:** وَثْب ضمن حاضنة Tech for Palestine. يطّلع ممثلوها، عبر لوحة متابعة للقراءة فقط، على أسماء المنشآت والعمال وحالة العمل والأجور، دون أرقام الهواتف أو الهويات أو بيانات المحافظ أو أرقام العمليات أو نصوص الاعتراضات.
+- **الجهة الداعمة:** وَثْب ضمن حاضنة Tech for Palestine. يطّلع ممثلوها، عبر لوحة متابعة للقراءة فقط، على أسماء المنشآت والعمال، وعناوين فرص العمل، وحالة العمل والأجور، دون أرقام الهواتف أو الهويات أو بيانات المحافظ أو أرقام العمليات أو نصوص الاعتراضات.
 - **لا أحد غير ذلك،** إلا إن ألزمنا القانون.
 
 ## مزودو الخدمة
@@ -58,7 +58,7 @@
 
 ## الأمان
 
-- الاتصال بين التطبيق وخوادمنا مشفّر، وكلمات المرور محفوظة مشفّرة.
+- الاتصال بين التطبيق وخوادمنا مشفّر، وكلمات المرور تُحفظ بصيغة مُجزّأة (hash) لا يمكن قراءتها.
 - كل حساب يرى ما يخصه فقط، وصلاحيات الإدارة محدودة ومسجّلة.
 - الإشعارات على شاشة القفل لا تعرض الأسماء ولا مبالغ الأجور.
 
@@ -80,13 +80,13 @@
 
 ## Privacy Policy
 
-Last updated: 1 December 2026.
+Last updated: 3 December 2026.
 
 Wathb is a mobile app that matches supply and demand for day work in Gaza, and records every day of work and every wage until the worker confirms payment. This policy explains what data we collect when you use the app or the website, why, who sees it, and how you control it. It applies to workers, businesses and everyone who uses Wathb. Wathb is operated by the Wathb team in Gaza, Palestine. Privacy contact: abd@quotefather.com.
 
 ### What we collect
 
-- **Account:** your name, your phone number, and your account type: worker or business. A worker's phone number is also their e-wallet number, and workers can add their city, area and availability for work. Your password is stored encrypted and cannot be read.
+- **Account:** your name, your phone number, and your account type: worker or business. A worker's phone number is also their e-wallet number, and workers can add their city, area and availability for work. Your password is stored hashed and cannot be read.
 - **Business details:** the business's legal and trade names, the contact person's name and phone number, its address and city, its e-wallet number if entered, and what we need to verify it.
 - **Work opportunities:** what a business posts: the type of work, place, date, hours, wage and number of workers.
 - **The work flow:** applications and their notes, offers, attendance confirmations, completed work with its hours and notes, cancellation reasons, and wage requests.
@@ -109,7 +109,7 @@ Only to run Wathb: matching work opportunities with workers and sending offers a
 
 - **Businesses and workers:** when a worker applies, the business sees their name and phone number. When a business offers the work to a worker, the worker sees the business's name and phone number, so they can ask before accepting and coordinate the work.
 - **The Wathb team:** we access data to verify accounts, review disputes and provide support, and every admin action is logged.
-- **Our supporting organisation:** Wathb is part of the Tech for Palestine incubator. Its representatives see, through a read-only dashboard, the names of businesses and workers and the status of work and wages, without phone numbers, IDs, wallet details, transaction numbers or dispute text.
+- **Our supporting organisation:** Wathb is part of the Tech for Palestine incubator. Its representatives see, through a read-only dashboard, the names of businesses and workers, job titles, and the status of work and wages, without phone numbers, IDs, wallet details, transaction numbers or dispute text.
 - **No one else,** unless the law requires it.
 
 ### Service providers
@@ -127,7 +127,7 @@ When you contact support on WhatsApp, the conversation is subject to WhatsApp's 
 
 ### Security
 
-Connections between the app and our servers are encrypted, and passwords are stored encrypted. Each account sees only what concerns it, and admin access is limited and logged. Lock-screen notifications show no names or wage amounts.
+Connections between the app and our servers are encrypted, and passwords are stored hashed and cannot be read. Each account sees only what concerns it, and admin access is limited and logged. Lock-screen notifications show no names or wage amounts.
 
 ### Age
 

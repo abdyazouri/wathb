@@ -478,6 +478,10 @@ Web deletion:
 
 ### 8.2 Data types
 
+**Approximate location (owner's decision, 3 Dec 2026):** the city and area a worker types in «حسابي»
+(`location_city`, `location_region`), and a business's city, are declared as **Approximate location**,
+collected, not shared, optional, for App functionality. The device's own location is never sent.
+
 Legend: **Coll.** collected, **Shr.** shared, **Eph.** processed ephemerally, **Req/Opt** required
 or optional.
 
@@ -485,7 +489,7 @@ or optional.
 
 | Type | Coll. | Shr. | Eph. | Req/Opt | Purposes | Notes |
 |---|---|---|---|---|---|---|
-| Approximate location | **Yes** (recommended) | No | No | Optional | App functionality | This is the worker's **typed** city/area (`location_city`, `location_region`) and the business city. Google's definition names "the city a user is in". It is **not** device location. If you consider typed city text only part of "Address", you could answer No. The conservative answer is Yes |
+| Approximate location | **Yes** (owner's decision, 3 Dec 2026) | No | No | Optional | App functionality | This is the worker's **typed** city/area (`location_city`, `location_region`) and the business city. Google's definition names "the city a user is in". It is **not** device location. If you consider typed city text only part of "Address", you could answer No. The conservative answer is Yes |
 | Precise location | **No** | No | | | | GPS stays on the device (1.4). OSM tile requests at zoom ≥11 reveal only the viewed area at tile level. This does not fit "precise" location under Google's definitions, so No |
 
 **Personal info**
@@ -578,16 +582,15 @@ The policy was not edited. Items are ordered by importance.
    It still says account deletion is "عبر التواصل مع الدعم", while it is self-service in the app (and by
    email). Changing that sentence means a consent v3 (text in `backend/accounts/consent.py`, Android
    `ConsentScreen.kt`, iOS `RegisterViews.swift`).
-4. **Job-site addresses survive account deletion.** The policy says a deleted business loses "the
-   address" (`:55`, `:124`). Only `BusinessProfile.location_address` is cleared. `JobListing.location_address`
-   on past and cancelled jobs is kept (`deletion.py:84-96`, `:121-129`). Either clear it, or list it among
-   the kept records.
-5. **Observer dashboard scope.** The policy says T4P sees "names of businesses and workers and the status
-   of work and wages" (`:43`, `:112`). The named level also shows **job titles**, **wage amounts**, **work
-   dates** and **registration dates** (`backend/observers/views.py:172-197`). Amounts and dates are
-   arguably part of "status of work and wages". Job titles are not mentioned.
-6. **"Passwords are stored encrypted"** (`:13`, `:61`, `:89`, `:130`). They are hashed (PBKDF2), not
-   encrypted. "Hashed and cannot be read" is more accurate. No Data safety impact.
+4. **Job-site addresses on deletion: fixed (commit 05c395a).** Deleting a business now also clears
+   `JobListing.location_address` on every job it posted and in the terms copies on applications and tasks
+   (`accounts/deletion.py`, `_clear_job_addresses`). Only the city stays; no coordinates are stored.
+5. **Observer dashboard scope: job titles now in the policy** (3 Dec 2026: "the names of businesses and
+   workers, job titles, and the status of work and wages"). The named level also shows wage amounts,
+   work dates and registration dates (`backend/observers/views.py:172-197`), read as part of "the status
+   of work and wages".
+6. **Passwords: fixed in the policy** (3 Dec 2026): «تُحفظ بصيغة مُجزّأة (hash) لا يمكن قراءتها» /
+   "stored hashed and cannot be read", in both places in each language.
 7. **Map provider and location.** The policy says location "is never sent to our servers" (`:23`,
    `:99`). That is true, but tile requests let OpenStreetMap infer the general area being viewed
    (1.4). "Maps" is listed among service providers (`:48`, `:117`), so this is consistent but not
@@ -611,7 +614,9 @@ The policy was not edited. Items are ordered by importance.
 5. Google's Firebase Play data-disclosure page entries for FCM and Firebase Installations match 2.1 and
    8.2 (Device or other IDs. Add anything else they list).
 6. Decide on T4P sharing (7, 8.3) and the purpose label ("Analytics" suggested).
-7. Decide on Approximate location for typed cities (8.2) and the optional partial-deletion question (8.1).
+7. ~~Approximate location for typed cities~~: decided, **Yes**. The city and area a worker types
+   (`location_city`, `location_region`) count as Approximate location (8.2). Still open: the optional
+   partial-deletion question (8.1).
 8. ~~Consent v2 and a privacy-policy link in the app~~: done in 1.1.0 (9.2, 9.3).
 9. ~~«تحديد موقعي» on Android 12+~~: fixed in 1.1.0 (section 5).
 10. Re-run this audit if the dependency tree changes. In particular, adding `firebase-analytics`,
