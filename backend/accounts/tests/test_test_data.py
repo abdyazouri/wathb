@@ -149,3 +149,25 @@ class ReviewNumbersTests(APITestCase):
             "phone": "0590000003", "password": "StrongPass123!", "role": Role.WORKER,
             "full_name": "x", "consent_version": 2})
         self.assertEqual(fresh.status_code, status.HTTP_201_CREATED, fresh.data)
+
+
+class ChangeReviewPhoneTests(APITestCase):
+
+    def test_changes_only_review_accounts(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        call_command("create_review_accounts", business_phone="0590000001", worker_phone="0590000002", stdout=StringIO())
+        call_command("change_review_phone", old="0590000001", new="0590000011", stdout=StringIO())
+        business = User.objects.get(phone="+970590000011")
+        self.assertEqual(business.business_profile.contact_phone, "+970590000011")
+        self.assertFalse(User.objects.filter(phone="+970590000001").exists())
+        real = make_worker("+970599018001")
+        for old, new in (("0599018001", "0590000012"),   # a real account
+                         ("0590000002", "0599018001"),   # the new number is taken
+                         ("0590000099", "0590000013")):  # nobody has it
+            with self.subTest(old=old):
+                with self.assertRaises(CommandError):
+                    call_command("change_review_phone", old=old, new=new, stdout=StringIO())
+        real.refresh_from_db()
+        self.assertEqual(real.phone, "+970599018001")
