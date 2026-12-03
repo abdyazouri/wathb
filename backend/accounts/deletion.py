@@ -130,6 +130,9 @@ def _anonymize(user):
         _clear_job_addresses(business)
 
     Notification.objects.filter(recipient=user).delete()
+    # Blocks with a deleted account do nothing any more and name both people. Reports stay (moderation record).
+    from moderation.models import Block
+    Block.objects.filter(Q(blocker=user) | Q(blocked=user)).delete()
 
     user.phone = _placeholder_phone(user)
     user.email = None

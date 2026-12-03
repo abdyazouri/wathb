@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from accounts.models import Role
 from accounts.permissions import IsAdminRole, IsWorker, IsBusiness, IsVerifiedBusiness
 from accounts.test_data import jobs_for_worker
+from moderation.blocking import exclude_blocked_applicants, exclude_blocked_jobs
 from jobs.models import PaymentMethod, JobListing, JobApplication, JobListingStatus, ApplicationStatus, JobCategory
 from jobs.serializers import (
     JobListingSerializer,
@@ -20,6 +21,11 @@ from jobs.serializers import (
 logger = logging.getLogger(__name__)
 
 
+def _worker_jobs(worker):
+    """Published work opportunities a worker may see and apply to: his side (test or real), no blocked business."""
+    return exclude_blocked_jobs(jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), worker), worker)
+
+
 class JobListView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = JobListingSerializer
@@ -27,7 +33,7 @@ class JobListView(generics.ListCreateAPIView):
     def get_queryset(self):
         user = self.request.user
         if user.role == Role.WORKER:
-            qs = jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), user).select_related("business")
+            qs = _worker_jobs(user).select_related("business")
         elif user.role == Role.BUSINESS:
             qs = JobListing.objects.filter(business__user=user).select_related("business")
         elif user.role == Role.ADMIN:
@@ -74,7 +80,7 @@ class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
             return JobListing.objects.filter(business__user=user)
         if user.role == Role.ADMIN:
             return JobListing.objects.all()
-        return jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), user)
+        return _worker_jobs(user)
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
@@ -261,6 +267,40 @@ class AdminJobPublishView(APIView):
         return Response(JobListingSerializer(job).data)
 
 
+def cancel_job(job, reason):
+    """«إلغاء فرصة العمل» by its business or an admin (also from a report): open applications and offers
+    and accepted tasks that have not started are cancelled, and those workers are told."""
+    with transaction.atomic():
+        job.status = JobListingStatus.CANCELLED
+        job.cancellation_reason = reason
+        job.save(update_fields=["status", "cancellation_reason"])
+
+        # Capture workers to notify before bulk update changes statuses.
+        workers_to_notify = list(
+            job.applications
+            .filter(status__in=[ApplicationStatus.PENDING, ApplicationStatus.OFFERED])
+            .select_related("worker")
+            .values_list("worker", flat=True)
+        )
+
+        # Cancel pending/offered applications.
+        job.applications.filter(
+            status__in=[ApplicationStatus.PENDING, ApplicationStatus.OFFERED]
+        ).update(status=ApplicationStatus.CANCELLED)
+
+        # Cancel accepted assignments (work hasn't started yet).
+        from assignments.models import Assignment, AssignmentStatus
+        Assignment.objects.filter(
+            job=job,
+            status__in=[AssignmentStatus.OFFERED, AssignmentStatus.ACCEPTED]
+        ).update(status=AssignmentStatus.CANCELLED)
+
+        # Notify affected workers.
+        from accounts.models import User as AccountUser
+        for worker in AccountUser.objects.filter(pk__in=workers_to_notify):
+            _notify_worker(worker, "JOB_CANCELLED", job)
+
+
 class JobCancelView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -288,35 +328,7 @@ class JobCancelView(APIView):
         if not reason:
             return Response({"detail": "يجب ذكر السبب."}, status=status.HTTP_400_BAD_REQUEST)
 
-        with transaction.atomic():
-            job.status = JobListingStatus.CANCELLED
-            job.cancellation_reason = reason
-            job.save(update_fields=["status", "cancellation_reason"])
-
-            # Capture workers to notify before bulk update changes statuses.
-            workers_to_notify = list(
-                job.applications
-                .filter(status__in=[ApplicationStatus.PENDING, ApplicationStatus.OFFERED])
-                .select_related("worker")
-                .values_list("worker", flat=True)
-            )
-
-            # Cancel pending/offered applications.
-            job.applications.filter(
-                status__in=[ApplicationStatus.PENDING, ApplicationStatus.OFFERED]
-            ).update(status=ApplicationStatus.CANCELLED)
-
-            # Cancel accepted assignments (work hasn't started yet).
-            from assignments.models import Assignment, AssignmentStatus
-            Assignment.objects.filter(
-                job=job,
-                status__in=[AssignmentStatus.OFFERED, AssignmentStatus.ACCEPTED]
-            ).update(status=AssignmentStatus.CANCELLED)
-
-            # Notify affected workers.
-            from accounts.models import User as AccountUser
-            for worker in AccountUser.objects.filter(pk__in=workers_to_notify):
-                _notify_worker(worker, "JOB_CANCELLED", job)
+        cancel_job(job, reason)
 
         return Response(JobListingSerializer(job).data)
 
@@ -380,8 +392,7 @@ class JobApplicationListView(generics.ListAPIView):
             return JobApplication.objects.none()
         month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         return (
-            JobApplication.objects
-            .filter(job=job)
+            exclude_blocked_applicants(JobApplication.objects.filter(job=job), self.request.user)
             .select_related("worker", "worker__worker_profile")
             .annotate(
                 attended_this_month=Count(
@@ -424,7 +435,7 @@ class JobApplyView(APIView):
             return Response({"error": "worker_not_verified", "detail": WORKER_NOT_VERIFIED},
                             status=status.HTTP_400_BAD_REQUEST)
         try:
-            job = jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), request.user).get(pk=pk)
+            job = _worker_jobs(request.user).get(pk=pk)
         except JobListing.DoesNotExist:
             return Response({"detail": "فرصة العمل غير موجودة أو غير متاحة."}, status=status.HTTP_404_NOT_FOUND)
 

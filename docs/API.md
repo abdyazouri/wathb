@@ -84,6 +84,19 @@ POST /api/v1/auth/consent/
 
 **Consent.** Registration sends `consent_version`; the server accepts `CONSENT_REQUIRED_VERSION` (Render env var, default 1) up to the current version (2, `backend/accounts/consent.py`) and records it with `accepted_at`. `GET auth/me/` returns `consent_required`. When `CONSENT_REQUIRED_VERSION` is raised above a worker's or business's recorded version, every other call answers `403` with `"error": "consent_required"` (except `auth/me`, `auth/consent`, `notifications/devices` and `auth/delete-account`) until they send `POST auth/consent/ {"consent_version": 2}`, which records the version and date and writes a `consent_accepted` audit event. Admins are never asked.
 
+### Reports and blocks (moderation)
+
+```
+POST   /api/v1/moderation/reports/            (worker: {"job", "reason", "note"}; business: {"application", "reason", "note", "block"})
+GET    /api/v1/moderation/blocks/             («المحظورون»: the blocks I made)
+POST   /api/v1/moderation/blocks/             (worker only: {"job"} blocks that opportunity's business)
+DELETE /api/v1/moderation/blocks/{id}/        (unblock; only the one who blocked)
+GET    /api/v1/admin/reports/?status=OPEN     (admin; open first, newest first)
+POST   /api/v1/admin/reports/{id}/resolve/    (admin: {"action": dismiss | cancel_job | suspend_business | deactivate_worker, "note"})
+```
+
+Reasons: `OFFENSIVE`, `FAKE_OR_SCAM`, `TERMS_MISMATCH`, `HARASSMENT`, `OTHER`; note at most 500 characters. A block works both ways: the worker no longer sees the business's opportunities (list, map, detail, apply, notifications about them) and the business no longer sees his applications. Blocking ends open applications (worker blocks: withdrawn, a pending offer declined; business blocks: rejected, a pending offer cancelled) without notifications, and never touches agreed work (accepted tasks, wages, payment declarations, disputes, wage reminders). A business blocks a worker only by reporting him with `"block": true`. Reports and blocks by test accounts are test data (`is_test`). Every report, block, unblock and admin action is in the audit log.
+
 ### Workers
 
 ```

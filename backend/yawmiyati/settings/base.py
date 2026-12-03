@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "audit",
     "reporting",
     "observers",
+    "moderation",
 ]
 
 MIDDLEWARE = [

@@ -141,6 +141,23 @@ class AdminBusinessListView(generics.ListAPIView):
         return qs
 
 
+def suspend_business(admin, bp, reason, **audit_details):
+    """«إيقاف المنشأة» (also from a report): unverified, so it cannot publish."""
+    bp.verification_status = "SUSPENDED"
+    bp.suspension_reason = reason
+    bp.save()
+    bp.user.is_verified = False
+    bp.user.save(update_fields=["is_verified"])
+    _log_audit(admin, "business_suspended", "BusinessProfile", str(bp.pk), {"reason": reason, **audit_details})
+
+
+def suspend_worker(admin, wp, **audit_details):
+    """«إيقاف العامل» (also from a report): unverified, so he cannot apply."""
+    wp.user.is_verified = False
+    wp.user.save(update_fields=["is_verified"])
+    _log_audit(admin, "worker_suspended", "WorkerProfile", str(wp.pk), audit_details or None)
+
+
 class AdminBusinessVerifyView(APIView):
     permission_classes = [IsAdminRole]
 
@@ -172,12 +189,7 @@ class AdminBusinessVerifyView(APIView):
         elif action == "suspend":
             if not reason:
                 return Response({"detail": "يجب ذكر سبب الإيقاف."}, status=status.HTTP_400_BAD_REQUEST)
-            bp.verification_status = "SUSPENDED"
-            bp.suspension_reason = reason
-            bp.save()
-            bp.user.is_verified = False
-            bp.user.save(update_fields=["is_verified"])
-            _log_audit(request.user, "business_suspended", "BusinessProfile", str(bp.pk), {"reason": reason})
+            suspend_business(request.user, bp, reason)
         else:
             return Response({"detail": "الإجراء غير صالح. الخيارات: approve أو reject أو suspend."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -219,9 +231,7 @@ class AdminWorkerVerifyView(APIView):
             wp.user.save(update_fields=["is_verified"])
             _log_audit(request.user, "worker_verified", "WorkerProfile", str(wp.pk))
         elif action == "suspend":
-            wp.user.is_verified = False
-            wp.user.save(update_fields=["is_verified"])
-            _log_audit(request.user, "worker_suspended", "WorkerProfile", str(wp.pk))
+            suspend_worker(request.user, wp)
         else:
             return Response(
                 {"detail": "الإجراء غير صالح. الخيارات: verify أو suspend."},

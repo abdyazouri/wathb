@@ -118,7 +118,11 @@ class NotificationListView(generics.ListAPIView):
     serializer_class = NotificationSerializer
 
     def get_queryset(self):
-        return Notification.objects.filter(recipient=self.request.user)
+        from moderation.blocking import exclude_blocked_job_notifications
+        qs = Notification.objects.filter(recipient=self.request.user)
+        if self.request.user.role == "WORKER":
+            qs = exclude_blocked_job_notifications(qs, self.request.user)
+        return qs
 
     def list(self, request, *args, **kwargs):
         from wages.views import auto_acknowledge_provider_payments

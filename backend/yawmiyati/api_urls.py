@@ -13,5 +13,6 @@ urlpatterns = [
     path("disputes/", include("disputes.urls")),
     path("funding/", include("funding.urls")),
     path("notifications/", include("notifications.urls")),
+    path("moderation/", include("moderation.urls")),
     path("admin/", include("reporting.admin_urls")),
 ]

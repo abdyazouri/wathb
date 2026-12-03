@@ -9,6 +9,7 @@ from disputes.urls import admin_urlpatterns as dispute_admin_urls
 from funding.urls import admin_urlpatterns as funding_admin_urls
 from wages.views import AdminStaleWageListView, AdminUnpaidWageListView
 from jobs.views import AdminBusinessJobsView, AdminJobPublishView
+from moderation.views import AdminReportListView, AdminReportResolveView
 
 urlpatterns = [
     path("businesses/", AdminBusinessListView.as_view(), name="admin-business-list"),
@@ -26,4 +27,6 @@ urlpatterns = [
     path("observers/", include("observers.api_urls")),
     path("jobs/<uuid:pk>/publish/", AdminJobPublishView.as_view(), name="admin-job-publish"),
     path("businesses/<int:pk>/jobs/", AdminBusinessJobsView.as_view(), name="admin-business-jobs"),
+    path("reports/", AdminReportListView.as_view(), name="admin-report-list"),
+    path("reports/<uuid:pk>/resolve/", AdminReportResolveView.as_view(), name="admin-report-resolve"),
 ] + dispute_admin_urls + funding_admin_urls

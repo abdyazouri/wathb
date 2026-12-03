@@ -29,6 +29,14 @@ def is_test_worker(user):
     return bool(profile and profile.is_test)
 
 
+def is_test_user(user):
+    """A test worker or a test business (their reports and blocks are test data too)."""
+    if is_test_worker(user):
+        return True
+    business = getattr(user, "business_profile", None)
+    return bool(business and business.is_test)
+
+
 def jobs_for_worker(qs, user):
     """A worker only sees work opportunities from businesses on the same side (test or real)."""
     return qs.filter(business__is_test=is_test_worker(user))
