@@ -16,6 +16,7 @@
 - **سير العمل:** طلبات التقدّم وملاحظاتها، والعروض، وتأكيد الحضور، وإتمام العمل وساعاته وملاحظاته، وأسباب الإلغاء، وطلب الأجر.
 - **الأجور والدفع:** مبلغ الأجر، وتاريخ الدفع، ورقم العملية في المحفظة الإلكترونية، وتأكيد العامل للاستلام أو اعتراضه ونص الاعتراض.
 - **الإشعارات:** نص الإشعارات المرسلة إليك، وما يلزم لإيصالها إلى جوالك.
+- **البلاغات والحظر:** حين تُبلغ عن فرصة عمل أو عن عامل، نحفظ البلاغ: سببه، وملاحظتك إن كتبتها، ومن أبلغ وعمّن، ونتيجة مراجعته. وحين تحظر منشأة أو عاملًا، نحفظ الحظر حتى تلغيه.
 - **سجل الإجراءات:** سجل بكل إجراء مهم في التطبيق، ومن قام به ومتى. لا يُعدَّل، ويحمي الطرفين عند أي خلاف.
 
 ## ما لا نجمعه
@@ -52,7 +53,7 @@
 ## الاحتفاظ وحذف الحساب
 
 - **تحذف حسابك** من «حسابي ← حذف حسابي»، ما لم يكن لديك عمل جارٍ أو أجر غير مسوّى أو اعتراض مفتوح، فتُنهيه أولًا.
-- **عند الحذف** نحذف أو نُخفي ما يعرّف بك: الاسم، ورقم الهاتف، وكلمة المرور. وفي حساب المنشأة نحذف أيضًا اسم المسؤول وهاتفه والعنوان ورقم المحفظة، ويبقى اسمها القانوني والتجاري ومدينتها ورقم تسجيلها، إن وُجد، على سجلات العمل.
+- **عند الحذف** نحذف أو نُخفي ما يعرّف بك: الاسم، ورقم الهاتف، وكلمة المرور. وفي حساب المنشأة نحذف أيضًا اسم المسؤول وهاتفه والعنوان ورقم المحفظة، ويبقى اسمها القانوني والتجاري ومدينتها ورقم تسجيلها، إن وُجد، على سجلات العمل. عند حذف الحساب نحذف قائمة المحظورين لديك، ونحتفظ بالبلاغات المرتبطة بالحساب لأغراض السلامة والمراجعة.
 - **تبقى سجلات أيام العمل والأجور** دون ما يعرّف بك، حتى يبقى سجل الدفع صحيحًا للطرف الآخر ولأي اعتراض قائم. وتبقى إدخالات سجل الإجراءات، دون ربطها باسمك. وقد تبقى في السجلات نصوص كتبها الطرفان، كأسباب الإلغاء ونصوص الاعتراضات، ورقم عملية التحويل.
 - **الحسابات القائمة:** نحتفظ ببياناتها طالما الحساب مستخدَم.
 
@@ -92,6 +93,7 @@ Wathb is a mobile app that matches supply and demand for day work in Gaza, and r
 - **The work flow:** applications and their notes, offers, attendance confirmations, completed work with its hours and notes, cancellation reasons, and wage requests.
 - **Wages and payment:** the wage amount, the payment date, the e-wallet transaction number, and the worker's confirmation of receipt, or their dispute and its text.
 - **Notifications:** the text of notifications sent to you, and what is needed to deliver them to your phone.
+- **Reports and blocks:** when you report a work opportunity or a worker, we keep the report: its reason, your note if you write one, who reported whom, and the outcome of our review. When you block a business or a worker, we keep the block until you lift it.
 - **Action log:** a record of every important action in the app, who did it and when. It cannot be edited, and protects both sides in any dispute.
 
 ### What we do not collect
@@ -121,7 +123,7 @@ When you contact support on WhatsApp, the conversation is subject to WhatsApp's 
 ### Retention and account deletion
 
 - **Delete your account** from «حسابي ← حذف حسابي» (My account → Delete my account), unless you have work in progress, an unsettled wage or an open dispute; settle it first.
-- **On deletion** we delete or hide what identifies you: your name, phone number and password. For a business account, we also delete the contact person's name and phone number, the address and the wallet number, while the business's legal and trade names, city and registration number, if any, stay on the work records.
+- **On deletion** we delete or hide what identifies you: your name, phone number and password. For a business account, we also delete the contact person's name and phone number, the address and the wallet number, while the business's legal and trade names, city and registration number, if any, stay on the work records. When you delete your account, we delete your block list and keep reports linked to the account for safety and review.
 - **Work-day and wage records remain** without your identity, so the payment history stays accurate for the other party and for any open dispute. Action-log entries also remain, no longer linked to your name. Records may still contain text written by either side, such as cancellation reasons and dispute text, and the transfer's transaction number.
 - **Active accounts:** we keep their data while the account is in use.
 
