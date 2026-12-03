@@ -441,6 +441,10 @@ html[dir="rtl"] .ws-bar{flex-direction:row-reverse}
 .footer-brand{display:flex;flex-direction:column;gap:.7rem}
 .footer-logo{display:flex;align-items:center;gap:.5rem;text-decoration:none;font-weight:700;font-size:1rem;color:#fff}
 .footer-blurb{font-size:.83rem;margin:0;max-width:200px;color:rgba(255,255,255,.65)}
+/* T4P incubator line (the English <p> stays exactly as copied from the T4P Hub, so it is styled from its wrapper) */
+.footer-brand>.en>p,.footer-brand>p.ar{font-size:.83rem;margin:0;max-width:240px;color:rgba(255,255,255,.65)}
+.footer-brand>.en>p a,.footer-brand>p.ar a{color:rgba(255,255,255,.8);text-decoration:underline;text-underline-offset:2px}
+.footer-brand>.en>p a:hover,.footer-brand>p.ar a:hover{color:var(--gold)}
 .footer-col h4{
   font-size:.75rem;font-weight:600;color:rgba(255,255,255,.45);
   text-transform:uppercase;letter-spacing:.08em;margin:0 0 .5rem;
@@ -1057,6 +1061,8 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <span class="ar">تطبيق للعمل اليومي في غزة.</span>
           <span class="en">An app for daily work in Gaza.</span>
         </p>
+        <div class="en" lang="en" dir="ltr"><p>Wathb (وَثْب) is part of the <a href="https://techforpalestine.org/projects">Tech for Palestine</a> incubator community.</p></div>
+        <p class="ar">وَثْب جزء من حاضنة <a href="https://techforpalestine.org/projects" dir="ltr">Tech for Palestine</a>.</p>
       </div>
 
       <div class="footer-col">
