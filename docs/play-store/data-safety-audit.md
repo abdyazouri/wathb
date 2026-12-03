@@ -578,10 +578,10 @@ The policy was not edited. Items are ordered by importance.
    mode is on. The mode is off today (`base.py:185`). Reword the policy before enabling it.
 2. **Privacy policy link inside the Android app: fixed in 1.1.0.** «سياسة الخصوصية» under «حسابي»
    (workers and businesses) and in the consent's 18+ line, both opening https://wathb.quotefather.com/privacy.
-3. **The in-app consent text (v2, shipped in 1.1.0).** The national-ID line is gone and T4P is named.
-   It still says account deletion is "عبر التواصل مع الدعم", while it is self-service in the app (and by
-   email). Changing that sentence means a consent v3 (text in `backend/accounts/consent.py`, Android
-   `ConsentScreen.kt`, iOS `RegisterViews.swift`).
+3. **The in-app consent text (v2): fixed in place on 3 Dec 2026.** No real account had accepted v2
+   (the owner's production check: 15 real accounts, all on v1). v2 now says deletion is done from
+   «حسابي ← حذف حسابي» in the app or by contacting support, and names job titles on the T4P line. The
+   server, Android and iPhone copies are identical (checked by `accounts/tests/test_consent_v2.py`).
 4. **Job-site addresses on deletion: fixed (commit 05c395a).** Deleting a business now also clears
    `JobListing.location_address` on every job it posted and in the terms copies on applications and tasks
    (`accounts/deletion.py`, `_clear_job_addresses`). Only the city stays; no coordinates are stored.

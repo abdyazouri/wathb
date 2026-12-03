@@ -25,6 +25,25 @@ class ConsentTextTests(APITestCase):
         self.assertIn("Tech for Palestine", CONSENT_TEXT)
 
 
+class ConsentTextInEveryAppTests(APITestCase):
+    """The Android and iPhone apps show the same v2 text the server records."""
+
+    def app_text(self, relative, name):
+        import pathlib
+        import re
+        source = (pathlib.Path(__file__).resolve().parents[3] / relative).read_text(encoding="utf-8")
+        return re.search(name + r'[^"]*"""(.*?)"""', source, re.S).group(1).strip()
+
+    def test_android_and_ios_match_the_server(self):
+        self.assertEqual(self.app_text("android/app/src/main/java/com/yawmiyati/app/ui/screens/auth/ConsentScreen.kt",
+                                       "CONSENT_TEXT"), CONSENT_TEXT.strip())
+        self.assertEqual(self.app_text("ios/Wathb/UI/Auth/RegisterViews.swift", "consentText"), CONSENT_TEXT.strip())
+
+    def test_v2_says_where_to_delete_and_names_job_titles(self):
+        self.assertIn("«حسابي ← حذف حسابي» في التطبيق، أو بالتواصل مع الدعم", CONSENT_TEXT)
+        self.assertIn("أسماء المنشآت والعمال، وعناوين فرص العمل، وحالة العمل والأجور", CONSENT_TEXT)
+
+
 class RegistrationBeforeTheSwitchTests(APITestCase):
 
     def test_v1_and_v2_are_accepted_and_the_sent_version_is_recorded(self):
