@@ -124,3 +124,28 @@ class CreateReviewAccountsTests(APITestCase):
         with self.assertRaises(CommandError):
             self.run_command()
         self.assertFalse(User.objects.filter(phone="+970599017001").exists())
+
+
+class ReviewNumbersTests(APITestCase):
+    """The owner's chosen review numbers pass the phone validator at registration and sign-in."""
+
+    def test_0590000001_and_0590000002_register_and_sign_in(self):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command("create_review_accounts", business_phone="0590000001", worker_phone="0590000002", stdout=out)
+        passwords = [line.split("password ")[1] for line in out.getvalue().splitlines() if "password " in line]
+        for phone, password in zip(("0590000001", "0590000002"), passwords):
+            with self.subTest(phone=phone):
+                response = self.client.post(reverse("auth-login"), {"phone": phone, "password": password})
+                self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        # The same numbers also pass registration's validation (here: already taken, not invalid).
+        response = self.client.post(reverse("auth-register"), {
+            "phone": "0590000002", "password": "StrongPass123!", "role": Role.WORKER,
+            "full_name": "x", "consent_version": 2})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("مسجّل مسبقاً", str(response.data))
+        fresh = self.client.post(reverse("auth-register"), {
+            "phone": "0590000003", "password": "StrongPass123!", "role": Role.WORKER,
+            "full_name": "x", "consent_version": 2})
+        self.assertEqual(fresh.status_code, status.HTTP_201_CREATED, fresh.data)
