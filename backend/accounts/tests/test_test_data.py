@@ -3,6 +3,7 @@ users and left out of the pilot summary (accounts/test_data.py). The observer da
 in observers/tests."""
 import datetime
 
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -171,3 +172,170 @@ class ChangeReviewPhoneTests(APITestCase):
                     call_command("change_review_phone", old=old, new=new, stdout=StringIO())
         real.refresh_from_db()
         self.assertEqual(real.phone, "+970599018001")
+
+
+class CreateTesterAccountsTests(APITestCase):
+
+    def run_command(self, **options):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command("create_tester_accounts", stdout=out, **options)
+        return out.getvalue()
+
+    @staticmethod
+    def table(output):
+        """{tester: (business phone, business password, worker phone, worker password)} from the printed table."""
+        rows = {}
+        for line in output.splitlines():
+            parts = line.split()
+            if len(parts) == 5 and parts[0].isdigit():
+                rows[int(parts[0])] = tuple(parts[1:])
+        return rows
+
+    def test_creates_14_verified_test_businesses_and_workers_by_default(self):
+        rows = self.table(self.run_command())
+        self.assertEqual(sorted(rows), list(range(1, 15)))
+        self.assertEqual(rows[1][0], "0590010001")
+        self.assertEqual(rows[14][2], "0590020014")
+        for n, (business_phone, business_password, worker_phone, worker_password) in rows.items():
+            with self.subTest(tester=n):
+                business = User.objects.get(phone="+970" + business_phone[1:])
+                worker = User.objects.get(phone="+970" + worker_phone[1:])
+                self.assertEqual((business.role, worker.role), (Role.BUSINESS, Role.WORKER))
+                self.assertTrue(business.is_verified and worker.is_verified)
+                self.assertTrue(business.business_profile.is_test and worker.worker_profile.is_test)
+                self.assertEqual(business.business_profile.legal_name, f"مختبر {n} – منشأة")
+                self.assertEqual(business.business_profile.verification_status, "APPROVED")
+                self.assertEqual(worker.worker_profile.full_name, f"مختبر {n} – عامل")
+                # The printed passwords work and are stored hashed only.
+                self.assertTrue(business.check_password(business_password))
+                self.assertTrue(worker.check_password(worker_password))
+                self.assertNotIn(business_password, business.password)
+        passwords = [p for row in rows.values() for p in (row[1], row[3])]
+        self.assertEqual(len(set(passwords)), 28)
+        self.assertEqual(User.objects.count(), 28)
+
+    def test_start_and_count(self):
+        rows = self.table(self.run_command(start=15, count=2))
+        self.assertEqual(sorted(rows), [15, 16])
+        self.assertEqual(rows[16][0], "0590010016")
+        self.assertEqual(User.objects.count(), 4)
+
+    def test_testers_sign_in_with_the_printed_passwords(self):
+        rows = self.table(self.run_command(count=1))
+        business_phone, business_password, worker_phone, worker_password = rows[1]
+        for phone, password in ((business_phone, business_password), (worker_phone, worker_password)):
+            with self.subTest(phone=phone):
+                response = self.client.post(reverse("auth-login"), {"phone": phone, "password": password})
+                self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+    def test_refuses_when_any_number_is_taken_and_changes_nothing(self):
+        from django.core.management.base import CommandError
+        real = make_worker("+970590020007")
+        with self.assertRaises(CommandError):
+            self.run_command()
+        self.assertEqual(list(User.objects.values_list("pk", flat=True)), [real.pk])
+        real.refresh_from_db()
+        self.assertFalse(real.worker_profile.is_test)
+
+    def test_refuses_numbers_beyond_two_digits(self):
+        from django.core.management.base import CommandError
+        for options in ({"start": 90, "count": 11}, {"start": 0}, {"count": 0}):
+            with self.subTest(**options), self.assertRaises(CommandError):
+                self.run_command(**options)
+        self.assertFalse(User.objects.exists())
+
+    def test_tester_data_is_kept_apart(self):
+        rows = self.table(self.run_command(count=1))
+        tester_worker = User.objects.get(phone="+970" + rows[1][2][1:])
+        tester_business = User.objects.get(phone="+970" + rows[1][0][1:]).business_profile
+        _, real_biz = make_business("+970599016101")
+        real_worker = make_worker("+970599016102", is_verified=True)
+        make_job(real_biz, title="فرصة حقيقية", status=JobListingStatus.PUBLISHED)
+        make_job(tester_business, title="فرصة مختبر", status=JobListingStatus.PUBLISHED)
+        for worker, expected in ((real_worker, {"فرصة حقيقية"}), (tester_worker, {"فرصة مختبر"})):
+            with self.subTest(worker=worker.phone):
+                self.client.force_authenticate(user=worker)
+                rows_ = self.client.get(reverse("job-list")).data
+                rows_ = rows_["results"] if isinstance(rows_, dict) else rows_
+                self.assertEqual({row["title"] for row in rows_}, expected)
+
+
+@override_settings(CONSENT_REQUIRED_VERSION=2, JAWWAL_PAY_AUTOMATIC=False)
+class TesterFullCycleTests(APITestCase):
+    """A closed-test tester walks the whole cycle with their two accounts, signed in as the app is (JWT,
+    consent v2 required as after release day): publish, apply, offer, confirm, check in on the work day,
+    finish, declare the payment and confirm receipt. No real Jawwal Pay wallet: in manual mode the
+    business only types a transaction number."""
+
+    def signed_in(self, phone, password):
+        from rest_framework.test import APIClient
+        response = self.client.post(reverse("auth-login"), {"phone": phone, "password": password})
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
+        return client
+
+    def test_publish_to_paid(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from django.utils import timezone
+        from assignments.models import Assignment
+        from wages.models import WageObligation
+
+        out = StringIO()
+        call_command("create_tester_accounts", count=1, stdout=out)
+        _, business_phone, business_password, worker_phone, worker_password = next(
+            line.split() for line in out.getvalue().splitlines() if line.split()[:1] == ["1"])
+        business = self.signed_in(business_phone, business_password)
+        worker = self.signed_in(worker_phone, worker_password)
+        today = timezone.localdate().isoformat()  # a tester finishes the cycle on the same day
+
+        def ok(response, code=status.HTTP_200_OK):
+            self.assertEqual(response.status_code, code, getattr(response, "data", response))
+            return response.data
+
+        job = ok(business.post(reverse("job-list"), {
+            "title": "ترتيب مخزن (تجربة)", "description": "فرصة عمل تجريبية للاختبار المغلق.",
+            "category": "CLEANING", "location_address": "مدينة غزة", "location_city": "غزة",
+            "work_date": today, "start_time": "08:00", "end_time": "14:00", "wage_amount": 5000,
+        }, format="json"), status.HTTP_201_CREATED)
+        ok(business.post(reverse("job-submit", args=[job["id"]])))
+        ok(business.post(reverse("job-publish", args=[job["id"]])))
+
+        listed = ok(worker.get(reverse("job-list")))
+        listed = listed["results"] if isinstance(listed, dict) else listed
+        self.assertEqual([row["id"] for row in listed], [job["id"]])
+        application = ok(worker.post(reverse("job-apply", args=[job["id"]]), {}, format="json"),
+                         status.HTTP_201_CREATED)
+        ok(business.patch(reverse("application-action", args=[job["id"], application["id"]]),
+                          {"action": "offer"}, format="json"))
+        assignment = Assignment.objects.get(job_id=job["id"])
+        ok(worker.post(reverse("assignment-accept", args=[assignment.pk])))
+
+        record = ok(worker.post(reverse("attendance-list", args=[assignment.pk]),
+                                {"work_date": today, "check_in_time": "08:05"}, format="json"),
+                    status.HTTP_201_CREATED)
+        ok(business.patch(reverse("attendance-confirm", args=[assignment.pk, record["id"]])))
+
+        ok(worker.post(reverse("completion", args=[assignment.pk]), {}, format="json"), status.HTTP_201_CREATED)
+        ok(business.patch(reverse("completion-confirm", args=[assignment.pk])))
+
+        wage = WageObligation.objects.get(assignment=assignment)
+        self.assertEqual(wage.amount, 5000)
+        ok(business.post(reverse("wage-declare-payment", args=[wage.pk]),
+                         {"transaction_reference": "تجربة-1"}, format="json"), status.HTTP_201_CREATED)
+        ok(worker.post(reverse("wage-acknowledge", args=[wage.pk]), {}, format="json"))
+        wage.refresh_from_db()
+        self.assertEqual(wage.status, "VERIFIED_PAID")
+
+        # None of it counts in the pilot summary.
+        admin = make_worker("+970599016201")
+        admin.role = Role.ADMIN
+        admin.save(update_fields=["role"])
+        self.client.force_authenticate(user=admin)
+        summary = self.client.get(reverse("admin-pilot-summary")).data
+        for key in ("verified_businesses", "verified_workers", "published_jobs", "applications",
+                    "completed_worker_days", "payments_verified_paid"):
+            self.assertEqual(summary[key], 0, key)
