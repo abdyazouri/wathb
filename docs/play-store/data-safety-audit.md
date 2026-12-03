@@ -1,6 +1,6 @@
 # Google Play Data safety audit: Wathb Android (`com.wathb.app`)
 
-Audit date: 2 December 2026. Build audited: `versionCode 6`, `versionName 1.1.0` (updated after the 1.1.0 changes; the dependency tree and manifest permissions are unchanged from 0.9.0-trial.3), release build type
+Audit date: 2 December 2026. Build audited: `versionCode 7`, `versionName 1.2.0` (updated for reports and blocks; the dependency tree and manifest permissions are unchanged from 0.9.0-trial.3), release build type
 (`android/app/build.gradle.kts:48-79`). Scope: the Android app only. The iPhone app, the observer web
 dashboard and the website are covered only where they receive data that the Android app sends.
 
@@ -124,6 +124,16 @@ The worker's wallet number is their registered phone. The server uses `worker.ph
 | `GET notifications/`, `PATCH notifications/{pk}/read/`, `POST notifications/read-all/` | none | App activity (read state) |
 | `POST notifications/devices/` (`:21-25`) | `token` (FCM registration token), `platform:"ANDROID"` | Device or other IDs |
 
+**Reports and blocks** (from 1.2.0, versionCode 7; Google Play's User Generated Content policy; server `backend/moderation/`)
+
+| Endpoint | Fields sent | Data type |
+|---|---|---|
+| `POST moderation/reports/` (worker) | `job` (opportunity id), `reason` (one of five fixed reasons), `note` (optional, at most 500 characters) | Other user-generated content (reason and note); App interactions (the report event) |
+| `POST moderation/reports/` (business) | `application` (applicant's application id), `reason`, `note`, `block` (true/false) | Other user-generated content; App interactions |
+| `GET moderation/blocks/`, `POST moderation/blocks/` `{job}` (worker), `DELETE moderation/blocks/{id}/` | the opportunity id when blocking | App interactions (block and unblock events) |
+
+The server stores each report (reporter, reported user, opportunity, reason, note, review outcome) and each block (who blocked whom, until it is lifted), and audits every report, block, unblock and admin decision. Reports and blocks are **not shown on the T4P dashboard** and add nothing to what T4P sees. A deleted account's blocks are removed; its reports stay as a moderation record.
+
 **Admin screens** (Wathb staff use the same app; `A/data/api/AdminApi.kt`)
 
 | Endpoint | Fields sent |
@@ -136,6 +146,7 @@ The worker's wallet number is their registered phone. The server uses `worker.ph
 | `POST admin/jobs/{id}/publish/` (`:61-65`) | `expected_version`, `reason` |
 | `POST admin/disputes/{pk}/resolve/` (`:72-76`) | `resolution_notes` |
 | `PATCH wages/{pk}/admin-phone-resolve/` (`:85-89`) | `action`, `notes` |
+| `GET admin/reports/`, `POST admin/reports/{id}/resolve/` | `status` filter; `action` (dismiss, cancel_job, suspend_business, deactivate_worker), `note` |
 
 ### 1.3 Photos and files
 
@@ -530,10 +541,10 @@ or optional.
 
 | Type | Coll. | Shr. | Eph. | Req/Opt | Purposes | Notes |
 |---|---|---|---|---|---|---|
-| App interactions | **Yes** | **Yes** (T4P: job, task and wage statuses and counts) | No | Required | App functionality, Fraud prevention/security/compliance | Apply/offer/accept/cancel, attendance/completion confirmations, notification read state, consent record, `last_login`, the immutable audit log |
+| App interactions | **Yes** | **Yes** (T4P: job, task and wage statuses and counts) | No | Required | App functionality, Fraud prevention/security/compliance | Apply/offer/accept/cancel, attendance/completion confirmations, notification read state, consent record, `last_login`, the immutable audit log, report and block events (from 1.2.0; not shared with T4P) |
 | In-app search history | **No** | | | | | Only the admin worker search sends a query, and it is not stored. If declared, mark it ephemeral |
 | Installed apps | No | | | | | |
-| Other user-generated content | **Yes** | **Yes** (T4P: job titles, named level only) | No | Optional | App functionality, Fraud prevention/security/compliance | Job title and description, cover notes, attendance and completion notes, cancellation reasons, dispute descriptions, admin notes |
+| Other user-generated content | **Yes** | **Yes** (T4P: job titles, named level only) | No | Optional | App functionality, Fraud prevention/security/compliance | Job title and description, cover notes, attendance and completion notes, cancellation reasons, dispute descriptions, admin notes, report reasons and notes (from 1.2.0; not shared with T4P) |
 | Other actions | No | | | | | Covered by App interactions |
 
 **Web browsing:** No.
