@@ -60,6 +60,7 @@ import com.yawmiyati.app.ui.components.PasswordVisibilityToggle
 fun WorkerProfileScreen(
     onBack: (() -> Unit)? = null,
     onLogout: (() -> Unit)? = null,
+    onOpenBlocked: (() -> Unit)? = null,
     viewModel: WorkerProfileViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
@@ -220,6 +221,11 @@ fun WorkerProfileScreen(
                             Text("حذف حسابي")
                         }
                         Spacer(Modifier.height(4.dp))
+                        if (onOpenBlocked != null) {
+                            TextButton(onClick = onOpenBlocked, modifier = Modifier.fillMaxWidth()) {
+                                Text("المحظورون", color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                         com.yawmiyati.app.ui.components.PrivacyPolicyLink()
     
                         Spacer(Modifier.height(16.dp))

@@ -12,15 +12,23 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.viewmodels.AuthViewModel
+import com.yawmiyati.app.viewmodels.JobsViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,9 +37,24 @@ fun WorkerMainScreen(
     onManageAssignment: (assignmentId: String, workerPhone: String, businessPhone: String, assignmentStatus: String) -> Unit,
     onLogout: () -> Unit,
     onOpenNotifications: () -> Unit = {},
-    authViewModel: AuthViewModel = viewModel()
+    onOpenBlocked: () -> Unit = {},
+    blockedBusiness: Boolean = false,
+    onBlockedBusinessShown: () -> Unit = {},
+    authViewModel: AuthViewModel = viewModel(),
+    jobsViewModel: JobsViewModel = viewModel()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // Back from «حظر هذه المنشأة»: reload the list and the map so its opportunities disappear.
+    LaunchedEffect(blockedBusiness) {
+        if (blockedBusiness) {
+            jobsViewModel.refresh()
+            onBlockedBusinessShown()
+            scope.launch { snackbarHostState.showSnackbar("تم حظر المنشأة") }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f)) {
@@ -51,9 +74,11 @@ fun WorkerMainScreen(
                     onLogout = {
                         authViewModel.logout()
                         onLogout()
-                    }
+                    },
+                    onOpenBlocked = onOpenBlocked
                 )
             }
+            SnackbarHost(snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
         }
 
         NavigationBar {

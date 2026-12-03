@@ -87,4 +87,14 @@ interface AdminApi {
         @Path("pk") pk: String,
         @Body request: AdminPhoneResolveRequest
     ): Response<WageObligationResponse>
+
+    /** «البلاغات»: open first, then newest; status "OPEN" for only the open ones, null for all. */
+    @GET("admin/reports/")
+    suspend fun listReports(@Query("status") status: String? = null): Response<List<AdminReportResponse>>
+
+    @POST("admin/reports/{id}/resolve/")
+    suspend fun resolveReport(
+        @Path("id") id: String,
+        @Body request: ReportResolveRequest
+    ): Response<AdminReportResponse>
 }

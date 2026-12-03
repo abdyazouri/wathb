@@ -25,13 +25,17 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,9 +43,11 @@ import com.yawmiyati.app.data.api.JobApplicationResponse
 import com.yawmiyati.app.ui.components.EmptyState
 import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
+import com.yawmiyati.app.ui.components.ReportDialog
 import com.yawmiyati.app.viewmodels.ApplicationActionState
 import com.yawmiyati.app.viewmodels.ApplicationsUiState
 import com.yawmiyati.app.viewmodels.JobApplicationsViewModel
+import com.yawmiyati.app.viewmodels.ModerationState
 import com.yawmiyati.app.ui.utils.StatusLabels
 import com.yawmiyati.app.ui.components.PullableState
 import com.yawmiyati.app.ui.components.Refreshable
@@ -56,7 +62,9 @@ fun JobApplicationsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val actionState by viewModel.actionState.collectAsState()
+    val reportState by viewModel.reportState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var reportAppId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(jobId) { viewModel.loadApplications(jobId) }
 
@@ -65,6 +73,26 @@ fun JobApplicationsScreen(
             snackbarHostState.showSnackbar((actionState as ApplicationActionState.Error).message)
             viewModel.resetActionState()
         }
+    }
+
+    LaunchedEffect(reportState) {
+        val s = reportState
+        if (s is ModerationState.Reported) {
+            reportAppId = null
+            snackbarHostState.showSnackbar(s.message)
+            viewModel.resetReportState()
+        }
+    }
+
+    reportAppId?.let { appId ->
+        ReportDialog(
+            title = "إبلاغ عن هذا العامل",
+            isLoading = reportState is ModerationState.Loading,
+            error = (reportState as? ModerationState.Error)?.message,
+            offerBlock = true,
+            onSend = { reason, note, block -> viewModel.reportApplicant(appId, reason, note, block) },
+            onDismiss = { reportAppId = null; viewModel.resetReportState() }
+        )
     }
 
     Scaffold(
@@ -108,6 +136,7 @@ fun JobApplicationsScreen(
                                 isActionLoading = actionState is ApplicationActionState.Loading,
                                 onOffer  = { viewModel.offerApplication(app.id) },
                                 onReject = { viewModel.rejectApplication(app.id) },
+                                onReport = { reportAppId = app.id },
                                 onManageAssignment = {
                                     val assignId = app.assignmentId
                                     if (assignId != null) onManageAssignment(assignId, app.workerPhone ?: "", app.assignmentStatus ?: "")
@@ -128,6 +157,7 @@ private fun ApplicationCard(
     isActionLoading: Boolean,
     onOffer: () -> Unit,
     onReject: () -> Unit,
+    onReport: () -> Unit,
     onManageAssignment: () -> Unit = {}
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -215,6 +245,17 @@ private fun ApplicationCard(
                 ) {
                     Text("إدارة المهمة والحضور")
                 }
+            }
+
+            TextButton(
+                onClick = onReport,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.End)
+            ) {
+                Text(
+                    "إبلاغ عن هذا العامل",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

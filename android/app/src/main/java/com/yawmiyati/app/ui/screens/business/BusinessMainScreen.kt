@@ -35,6 +35,7 @@ fun BusinessMainScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenPayment: (wageId: String) -> Unit = {},
     onLogout: () -> Unit,
+    onOpenBlocked: () -> Unit = {},
     authViewModel: AuthViewModel = viewModel(),
     notificationsViewModel: NotificationsViewModel = viewModel()
 ) {
@@ -58,7 +59,8 @@ fun BusinessMainScreen(
                     onLogout  = {
                         authViewModel.logout()
                         onLogout()
-                    }
+                    },
+                    onOpenBlocked = onOpenBlocked
                 )
             }
         }

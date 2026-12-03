@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.yawmiyati.app.data.api.JobApplicationResponse
 import com.yawmiyati.app.data.jobs.JobRepository
 import com.yawmiyati.app.data.jobs.JobResult
+import com.yawmiyati.app.data.moderation.ModerationRepository
+import com.yawmiyati.app.data.moderation.ModerationResult
+import com.yawmiyati.app.data.moderation.ReportRules
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -23,7 +26,8 @@ sealed class ApplicationActionState {
 }
 
 class JobApplicationsViewModel(
-    private val repository: JobRepository = JobRepository()
+    private val repository: JobRepository = JobRepository(),
+    private val moderation: ModerationRepository = ModerationRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<ApplicationsUiState>(ApplicationsUiState.Loading)
@@ -75,4 +79,24 @@ class JobApplicationsViewModel(
     fun resetActionState() {
         _actionState.value = ApplicationActionState.Idle
     }
+
+    private val _reportState = MutableStateFlow<ModerationState>(ModerationState.Idle)
+    val reportState: StateFlow<ModerationState> = _reportState
+
+    /** «إبلاغ عن هذا العامل»; with [block] his applications leave the list, so it reloads. */
+    fun reportApplicant(appId: String, reason: String, note: String, block: Boolean) {
+        if (_reportState.value is ModerationState.Loading) return
+        _reportState.value = ModerationState.Loading
+        viewModelScope.launch {
+            _reportState.value = when (val r = moderation.reportApplicant(appId, reason, note, block)) {
+                is ModerationResult.Success -> {
+                    if (r.data.blocked && currentJobId.isNotEmpty()) loadApplications(currentJobId)
+                    ModerationState.Reported(r.data.detail ?: ReportRules.RECEIVED, r.data.blocked)
+                }
+                is ModerationResult.Error -> ModerationState.Error(r.message)
+            }
+        }
+    }
+
+    fun resetReportState() { _reportState.value = ModerationState.Idle }
 }

@@ -2,6 +2,7 @@ package com.yawmiyati.app.data.admin
 
 import com.yawmiyati.app.data.api.AdminBusinessProfile
 import com.yawmiyati.app.data.api.AdminPhoneResolveRequest
+import com.yawmiyati.app.data.api.AdminReportResponse
 import com.yawmiyati.app.data.api.AdminVerifyRequest
 import com.yawmiyati.app.data.api.AdminWorkerActionRequest
 import com.yawmiyati.app.data.api.AdminWorkerProfile
@@ -11,6 +12,7 @@ import com.yawmiyati.app.data.api.AdminPublishRequest
 import com.yawmiyati.app.data.api.JobCreateRequest
 import com.yawmiyati.app.data.api.JobListingResponse
 import com.yawmiyati.app.data.api.PaginatedResponse
+import com.yawmiyati.app.data.api.ReportResolveRequest
 import com.yawmiyati.app.data.api.WageObligationResponse
 
 sealed class AdminResult<out T> {
@@ -183,6 +185,30 @@ class AdminRepository {
             val response = api.phoneResolveWage(obligationId, AdminPhoneResolveRequest(action, notes))
             if (response.isSuccessful) AdminResult.Success(response.body()!!)
             else AdminResult.Error(parseError(response.errorBody()?.string()), response.code() == 401)
+        } catch (e: Exception) {
+            AdminResult.Error(networkMessage(e))
+        }
+    }
+
+    suspend fun listReports(openOnly: Boolean): AdminResult<List<AdminReportResponse>> {
+        return try {
+            val response = api.listReports(status = if (openOnly) "OPEN" else null)
+            if (response.isSuccessful) AdminResult.Success(response.body() ?: emptyList())
+            else AdminResult.Error(parseError(response.errorBody()?.string()), response.code() == 401)
+        } catch (e: Exception) {
+            AdminResult.Error(networkMessage(e))
+        }
+    }
+
+    suspend fun resolveReport(id: String, action: String, note: String): AdminResult<AdminReportResponse> {
+        return try {
+            val response = api.resolveReport(id, ReportResolveRequest(action, note))
+            if (response.isSuccessful) AdminResult.Success(response.body()!!)
+            else {
+                val code = response.code()
+                val msg = if (code == 403) "ليس لديك صلاحية إدارية" else parseError(response.errorBody()?.string())
+                AdminResult.Error(msg, code == 401)
+            }
         } catch (e: Exception) {
             AdminResult.Error(networkMessage(e))
         }

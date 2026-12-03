@@ -60,6 +60,7 @@ import com.yawmiyati.app.ui.utils.toLocalPhone
 fun BusinessProfileScreen(
     onBack: () -> Unit,
     onLogout: (() -> Unit)? = null,
+    onOpenBlocked: (() -> Unit)? = null,
     viewModel: BusinessProfileViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
@@ -271,6 +272,11 @@ fun BusinessProfileScreen(
                             Text("حذف حسابي")
                         }
                         Spacer(Modifier.height(4.dp))
+                        if (onOpenBlocked != null) {
+                            TextButton(onClick = onOpenBlocked, modifier = Modifier.fillMaxWidth()) {
+                                Text("المحظورون", color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                         com.yawmiyati.app.ui.components.PrivacyPolicyLink()
     
                         Spacer(Modifier.height(16.dp))

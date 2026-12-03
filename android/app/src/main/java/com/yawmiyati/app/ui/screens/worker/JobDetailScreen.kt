@@ -16,9 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.data.api.JobListingResponse
+import com.yawmiyati.app.ui.components.BlockBusinessDialog
+import com.yawmiyati.app.ui.components.ReportDialog
 import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.OsmMapView
@@ -60,6 +65,7 @@ import com.yawmiyati.app.ui.utils.toArabic
 import com.yawmiyati.app.viewmodels.ApplyUiState
 import com.yawmiyati.app.viewmodels.JobDetailUiState
 import com.yawmiyati.app.viewmodels.JobDetailViewModel
+import com.yawmiyati.app.viewmodels.ModerationState
 import com.yawmiyati.app.ui.components.PullableState
 import com.yawmiyati.app.ui.components.Refreshable
 
@@ -69,12 +75,17 @@ fun JobDetailScreen(
     jobId: String,
     onBack: () -> Unit,
     onSessionExpired: () -> Unit,
+    onBlocked: () -> Unit = onBack,
     viewModel: JobDetailViewModel = viewModel()
 ) {
     val jobState by viewModel.jobState.collectAsState()
     val applyState by viewModel.applyState.collectAsState()
+    val moderationState by viewModel.moderationState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var coverNote by rememberSaveable { mutableStateOf("") }
+    var showMenu by remember { mutableStateOf(false) }
+    var showReport by rememberSaveable { mutableStateOf(false) }
+    var showBlock by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(jobId) { viewModel.loadJob(jobId) }
 
@@ -85,6 +96,22 @@ fun JobDetailScreen(
             is ApplyUiState.Error -> {
                 snackbarHostState.showSnackbar(s.message)
                 viewModel.resetApplyState()
+            }
+            else -> {}
+        }
+    }
+
+    LaunchedEffect(moderationState) {
+        when (val s = moderationState) {
+            is ModerationState.Reported -> {
+                showReport = false
+                // Reset after the message: resetting first restarts this effect and cancels it.
+                snackbarHostState.showSnackbar(s.message)
+                viewModel.resetModerationState()
+            }
+            is ModerationState.Blocked -> {
+                showBlock = false
+                onBlocked()
             }
             else -> {}
         }
@@ -108,6 +135,23 @@ fun JobDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                    }
+                },
+                actions = {
+                    if (job != null) {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "خيارات أخرى")
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("إبلاغ عن هذه الفرصة") },
+                                onClick = { showMenu = false; showReport = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("حظر هذه المنشأة", color = MaterialTheme.colorScheme.error) },
+                                onClick = { showMenu = false; showBlock = true }
+                            )
+                        }
                     }
                 }
             )
@@ -178,6 +222,25 @@ fun JobDetailScreen(
                 }
             }
         }
+    }
+
+    val moderationError = (moderationState as? ModerationState.Error)?.message
+    if (showReport) {
+        ReportDialog(
+            title = "إبلاغ عن هذه الفرصة",
+            isLoading = moderationState is ModerationState.Loading,
+            error = moderationError,
+            onSend = { reason, note, _ -> viewModel.reportJob(jobId, reason, note) },
+            onDismiss = { showReport = false; viewModel.resetModerationState() }
+        )
+    }
+    if (showBlock) {
+        BlockBusinessDialog(
+            isLoading = moderationState is ModerationState.Loading || moderationState is ModerationState.Blocked,
+            error = moderationError,
+            onConfirm = { viewModel.blockBusiness(jobId) },
+            onDismiss = { showBlock = false; viewModel.resetModerationState() }
+        )
     }
 }
 

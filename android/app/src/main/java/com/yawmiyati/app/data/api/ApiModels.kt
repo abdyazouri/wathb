@@ -478,3 +478,71 @@ data class AdminVerifyDeclarationRequest(
 )
 
 data class CancelRequest(val reason: String)
+
+// ── Reports and blocks ────────────────────────────────────────────────────────
+
+/** A worker reports a job ([job]); a business reports an applicant ([application], [block]). Nulls are left out. */
+data class ReportRequest(
+    val job: String? = null,
+    val application: String? = null,
+    val reason: String,
+    val note: String = "",
+    val block: Boolean? = null,
+)
+
+data class ReportResponse(
+    val id: String,
+    val blocked: Boolean = false,
+    val detail: String? = null,
+)
+
+/** One row of «المحظورون»: the business or worker I blocked. */
+data class BlockResponse(
+    val id: String,
+    val name: String? = null,
+    val role: String,
+    @SerializedName("created_at") val createdAt: String,
+)
+
+data class BlockJobRequest(val job: String)
+
+data class ReportPerson(
+    @SerializedName("user_id") val userId: String? = null,
+    val role: String? = null,
+    val phone: String? = null,
+    val name: String? = null,
+    @SerializedName("business_profile_id") val businessProfileId: Int? = null,
+    @SerializedName("worker_profile_id") val workerProfileId: Int? = null,
+    @SerializedName("business_status") val businessStatus: String? = null,
+    @SerializedName("is_verified") val isVerified: Boolean = false,
+    @SerializedName("is_active") val isActive: Boolean = true,
+)
+
+data class ReportJob(
+    val id: String,
+    val title: String,
+    val status: String? = null,
+    @SerializedName("status_display") val statusDisplay: String? = null,
+)
+
+/** A row of the admin's «البلاغات». */
+data class AdminReportResponse(
+    val id: String,
+    val status: String,
+    @SerializedName("status_display") val statusDisplay: String? = null,
+    val reason: String,
+    @SerializedName("reason_display") val reasonDisplay: String? = null,
+    val note: String? = null,
+    @SerializedName("target_type") val targetType: String,
+    val blocked: Boolean = false,
+    @SerializedName("is_test") val isTest: Boolean = false,
+    @SerializedName("created_at") val createdAt: String,
+    val reporter: ReportPerson? = null,
+    val target: ReportPerson? = null,
+    val job: ReportJob? = null,
+    @SerializedName("resolution_action") val resolutionAction: String? = null,
+    @SerializedName("resolution_note") val resolutionNote: String? = null,
+    @SerializedName("resolved_at") val resolvedAt: String? = null,
+)
+
+data class ReportResolveRequest(val action: String, val note: String = "")

@@ -28,6 +28,7 @@ import com.yawmiyati.app.data.auth.PasswordChange
 import com.yawmiyati.app.data.auth.SessionEventBus
 import com.yawmiyati.app.data.push.PushRouting
 import com.yawmiyati.app.data.push.PushTarget
+import com.yawmiyati.app.ui.screens.BlockedListScreen
 import com.yawmiyati.app.ui.screens.NotificationsScreen
 import com.yawmiyati.app.ui.screens.admin.AdminMainScreen
 import com.yawmiyati.app.ui.screens.auth.ChangePasswordScreen
@@ -52,6 +53,9 @@ fun startRouteFor(isLoggedIn: Boolean, biometricLogin: Boolean, homeRoute: Strin
     biometricLogin -> Screen.Unlock.route
     else -> homeRoute
 }
+
+/** Set on the worker home entry after «حظر هذه المنشأة» so the list reloads. */
+private const val BLOCKED_BUSINESS_KEY = "blocked_business"
 
 /** Routes where nobody is signed in yet (or the saved session is still locked). */
 private val signedOutRoutes = setOf(Screen.Login.route, Screen.Unlock.route, Screen.Consent.route)
@@ -226,7 +230,8 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
 
         // ── Worker ──────────────────────────────────────────────────────────────
 
-        composable(Screen.WorkerHome.route) {
+        composable(Screen.WorkerHome.route) { entry ->
+            val blockedBusiness by entry.savedStateHandle.getStateFlow(BLOCKED_BUSINESS_KEY, false).collectAsState()
             WorkerMainScreen(
                 onJobClick = { jobId ->
                     navController.navigate(Screen.JobDetail.createRoute(jobId))
@@ -243,7 +248,10 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                 },
                 onOpenNotifications = {
                     navController.navigate(Screen.WorkerNotifications.route)
-                }
+                },
+                onOpenBlocked = { navController.navigate(Screen.Blocked.route) },
+                blockedBusiness = blockedBusiness,
+                onBlockedBusinessShown = { entry.savedStateHandle[BLOCKED_BUSINESS_KEY] = false }
             )
         }
 
@@ -277,6 +285,14 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
             JobDetailScreen(
                 jobId = jobId,
                 onBack = { navController.popBackStack() },
+                onBlocked = {
+                    // Back to the list (also when the details were opened from a notification).
+                    val home = runCatching { navController.getBackStackEntry(Screen.WorkerHome.route) }.getOrNull()
+                    home?.savedStateHandle?.set(BLOCKED_BUSINESS_KEY, true)
+                    if (home == null || !navController.popBackStack(Screen.WorkerHome.route, inclusive = false)) {
+                        navController.popBackStack()
+                    }
+                },
                 onSessionExpired = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
@@ -312,6 +328,7 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                     navController.navigate(Screen.BusinessNotifications.route)
                 },
                 onOpenPayment = { wageId -> navController.navigate(Screen.WagePayment.createRoute(wageId)) },
+                onOpenBlocked = { navController.navigate(Screen.Blocked.route) },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
@@ -339,8 +356,13 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
             }
             BusinessProfileScreen(
                 onBack    = { navController.popBackStack() },
-                onLogout  = { authVm.logout(); navigateToLogin() }
+                onLogout  = { authVm.logout(); navigateToLogin() },
+                onOpenBlocked = { navController.navigate(Screen.Blocked.route) }
             )
+        }
+
+        composable(Screen.Blocked.route) {
+            BlockedListScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Screen.JobCreate.route) {

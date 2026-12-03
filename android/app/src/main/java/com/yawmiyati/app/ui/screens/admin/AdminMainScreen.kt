@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Work
@@ -40,7 +41,7 @@ private sealed interface AdminRoute {
     data class Publish(val job: JobListingResponse) : AdminRoute
 }
 
-/** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات» (same as the iPhone app). */
+/** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات»، «البلاغات». */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminMainScreen(
@@ -101,6 +102,7 @@ fun AdminMainScreen(
                         1 -> AdminJobsScreen(onOpenJob = { push(AdminRoute.Job(it)) })
                         2 -> AdminWorkersScreen()
                         3 -> AdminDisputesScreen()
+                        4 -> AdminReportsScreen()
                     }
                 }
 
@@ -128,6 +130,12 @@ fun AdminMainScreen(
                         onClick  = { selectedTab = 3 },
                         icon     = { Icon(Icons.Filled.Gavel, contentDescription = "الاعتراضات") },
                         label    = { Text("الاعتراضات") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 4,
+                        onClick  = { selectedTab = 4 },
+                        icon     = { Icon(Icons.Filled.Flag, contentDescription = "البلاغات") },
+                        label    = { Text("البلاغات") }
                     )
                 }
             }
