@@ -127,6 +127,7 @@ def _anonymize(user):
         business.jawwal_pay_wallet = ""
         business.location_address = ""
         business.save(update_fields=["contact_name", "contact_phone", "jawwal_pay_wallet", "location_address"])
+        _clear_job_addresses(business)
 
     Notification.objects.filter(recipient=user).delete()
 
@@ -139,6 +140,22 @@ def _anonymize(user):
     user.is_superuser = False
     user.deleted_at = timezone.now()
     user.save()
+
+
+def _clear_job_addresses(business):
+    """The street address of every work opportunity the business posted goes too, also in the copies of
+    the terms kept on applications and tasks. Only the city stays (the apps place the map pin at the city,
+    no coordinates are stored)."""
+    from assignments.models import Assignment
+    from jobs.models import JobApplication, JobListing
+
+    JobListing.objects.filter(business=business).update(location_address="")
+    for model, field in ((JobApplication, "terms_at_apply"), (Assignment, "terms_snapshot")):
+        for record in model.objects.filter(job__business=business).only("pk", field):
+            terms = getattr(record, field) or {}
+            if terms.get("location_address"):
+                terms["location_address"] = ""
+                model.objects.filter(pk=record.pk).update(**{field: terms})
 
 
 def _blacklist_refresh_tokens(user):

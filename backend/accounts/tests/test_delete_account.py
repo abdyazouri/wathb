@@ -316,6 +316,21 @@ class DeleteBusinessAccountTests(DeleteAccountTestBase):
         past_job = JobListing.objects.get(pk=self.paid.assignment.job_id)
         self.assertEqual(JobListingSerializer(past_job).data["business_name"], "مخبز الأمل")
 
+    def test_job_addresses_cleared_city_kept(self):
+        jobs = JobListing.objects.filter(business=self.bp)
+        JobListing.objects.filter(business=self.bp).update(location_address="شارع الوحدة، بيت المالك")
+        JobApplication.objects.filter(job__business=self.bp).update(terms_at_apply={"location_address": "شارع الوحدة", "location_city": "غزة"})
+        self.delete()
+        self.assertGreaterEqual(jobs.count(), 2)  # the past job and the open one
+        for job in jobs:
+            self.assertEqual((job.location_address, job.location_city), ("", "غزة"))
+        for task in Assignment.objects.filter(job__business=self.bp):
+            self.assertEqual(task.terms_snapshot["location_address"], "")
+            self.assertEqual(task.terms_snapshot["location_city"], "غزة")
+        for app in JobApplication.objects.filter(job__business=self.bp):
+            self.assertEqual(app.terms_at_apply["location_address"], "")
+            self.assertEqual(app.terms_at_apply["location_city"], "غزة")
+
     def test_open_listings_cancelled_and_applicants_notified(self):
         self.delete()
         self.open_job.refresh_from_db()
