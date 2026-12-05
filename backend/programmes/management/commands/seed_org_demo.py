@@ -1,16 +1,19 @@
 """seed_org_demo — rebuild the isolated /org/ demo from scratch (settings.DEMO_MODE only, SQLite only).
 
-    DEMO_ORG_NAME=… DEMO_ORG_LOGIN=… DEMO_ORG_PASSWORD=… python manage.py seed_org_demo
+    DEMO_ORG_NAME=… DEMO_ORG_LOGIN=… DEMO_ORG_PASSWORD=… DEMO_FINANCE_LOGIN=… DEMO_FINANCE_PASSWORD=… \
+        python manage.py seed_org_demo
     (DEMO_PROGRAMME_NAME optional, default «برنامج دعم أجور اليومية»)
 
 Empties the demo database and creates the data of the example report handed to the association, number for
 number: one programme from Sat 7 Nov to Fri 4 Dec 2026, six fictional businesses, 24 pseudonymous workers on
 the list (all matched), 113 days (104 acknowledged by the worker, 3 admin phone, 2 disputes resolved for the
-worker, 2 awaiting the worker, 2 open disputes), weeks 1–3 paid by finance and week 4 open (520 ILS).
+worker, 2 awaiting the worker, 2 open disputes), weeks 1–3 paid by finance and week 4 open (520 ILS). Every
+work day is in November (week 4's on Sat 28 to Mon 30 Nov), so the November report matches the dashboard.
 
 Nothing depends on the date it runs or is opened: every day is in the past, nothing is left that an automatic
 action could change, and the payments carry their own dates. The organisation's name, login and password are
-read from the environment and never printed. Only the manager can sign in.
+read from the environment and never printed, as are the finance member's login and password: the manager and
+finance can sign in (finance records the week 4 payment live); the M&E member cannot.
 """
 import datetime
 import os
@@ -29,7 +32,7 @@ PASSWORD_MIN_LENGTH = 12
 START = datetime.date(2026, 11, 7)  # a Saturday
 END = datetime.date(2026, 12, 4)  # a Friday
 WEEKS = [START + datetime.timedelta(days=7 * w) for w in range(4)]
-WORK_DAYS = 6  # Saturday to Thursday
+WORK_DAYS = [6, 6, 6, 3]  # per week: Saturday to Thursday; week 4 only Saturday to Monday (still November)
 DAILY_WAGE = 4000  # agorot (40 ILS, per day)
 SUPPORT_PER_DAY = 2000  # agorot (20 ILS per worker-acknowledged day)
 BUDGET = 1800000  # agorot (18,000 ILS)
@@ -60,7 +63,7 @@ PLAN = {
 }
 # Days on a given date, on top of PLAN.
 FIXED = {
-    (0, 3): [(datetime.date(2026, 12, 2), AWAITING), (datetime.date(2026, 12, 3), AWAITING)],
+    (0, 3): [(datetime.date(2026, 11, 29), AWAITING), (datetime.date(2026, 11, 30), AWAITING)],
     (2, 3): [(datetime.date(2026, 11, 28), OPEN)],
     (3, 2): [(datetime.date(2026, 11, 24), OPEN)],
 }
@@ -80,8 +83,10 @@ def schedule():
     for (b, w), states in sorted(PLAN.items()):
         fixed = FIXED.get((b, w), [])
         taken = {(d - WEEKS[w]).days for d, _ in fixed}
-        free = [o for o in ((2 * b + w + k) % WORK_DAYS for k in range(WORK_DAYS)) if o not in taken]
-        offsets = (free * 2)[:sum(states.values())]  # a seventh or eighth day doubles up on an earlier date
+        week_days = WORK_DAYS[w]
+        rotation = [(2 * b + w + k) % week_days for k in range(week_days)]
+        order = [o for o in rotation if o not in taken] + [o for o in rotation if o in taken]
+        offsets = [order[i % week_days] for i in range(sum(states.values()))]  # extra days double up on a date
         flat = [s for s, n in states.items() for _ in range(n)]
         slots += [(WEEKS[w] + datetime.timedelta(days=o), b, s) for o, s in zip(sorted(offsets), flat)]
         slots += [(d, b, s) for d, s in fixed]
@@ -115,26 +120,33 @@ class Command(BaseCommand):
         name = os.environ.get("DEMO_ORG_NAME", "").strip()
         login = os.environ.get("DEMO_ORG_LOGIN", "").strip().lower()
         password = os.environ.get("DEMO_ORG_PASSWORD", "")
+        finance_login = os.environ.get("DEMO_FINANCE_LOGIN", "").strip().lower()
+        finance_password = os.environ.get("DEMO_FINANCE_PASSWORD", "")
         programme_name = os.environ.get("DEMO_PROGRAMME_NAME", "").strip() or DEFAULT_PROGRAMME_NAME
         missing = [v for v, value in (("DEMO_ORG_NAME", name), ("DEMO_ORG_LOGIN", login),
-                                      ("DEMO_ORG_PASSWORD", password)) if not value]
+                                      ("DEMO_ORG_PASSWORD", password), ("DEMO_FINANCE_LOGIN", finance_login),
+                                      ("DEMO_FINANCE_PASSWORD", finance_password)) if not value]
         if missing:
             raise CommandError(f"Set {', '.join(missing)} first.")
-        if "@" not in login:
-            raise CommandError("DEMO_ORG_LOGIN must be an email address.")
-        if len(password) < PASSWORD_MIN_LENGTH:
-            raise CommandError(f"DEMO_ORG_PASSWORD must have at least {PASSWORD_MIN_LENGTH} characters.")
+        for variable, value in (("DEMO_ORG_LOGIN", login), ("DEMO_FINANCE_LOGIN", finance_login)):
+            if "@" not in value:
+                raise CommandError(f"{variable} must be an email address.")
+        if login == finance_login:
+            raise CommandError("DEMO_ORG_LOGIN and DEMO_FINANCE_LOGIN must be different.")
+        for variable, value in (("DEMO_ORG_PASSWORD", password), ("DEMO_FINANCE_PASSWORD", finance_password)):
+            if len(value) < PASSWORD_MIN_LENGTH:
+                raise CommandError(f"{variable} must have at least {PASSWORD_MIN_LENGTH} characters.")
         if timezone.localdate() <= END:
             raise CommandError("The demo programme ends on 4 Dec 2026; run this after that date.")
         call_command("flush", interactive=False, verbosity=0)
         with transaction.atomic():
-            build(name, login, password, programme_name)
+            build(name, login, password, programme_name, finance_login, finance_password)
         self.stdout.write(self.style.SUCCESS(
             "Demo rebuilt: 1 programme, 6 businesses, 24 workers, 113 days, weeks 1-3 paid, week 4 open. "
-            "Sign in at /org/login/ with DEMO_ORG_LOGIN."))
+            "Sign in at /org/login/ with DEMO_ORG_LOGIN (manager) or DEMO_FINANCE_LOGIN (finance)."))
 
 
-def build(org_name, login, password, programme_name):
+def build(org_name, login, password, programme_name, finance_login, finance_password):
     """Creates the whole demo; returns the programme. Used by the command and its test."""
     from accounts.models import BusinessProfile, Role, User, WorkerProfile
     from accounts.utils import normalize_phone
@@ -156,7 +168,9 @@ def build(org_name, login, password, programme_name):
     services.create_member(institution=institution, name="موظف المتابعة والتقييم (مثال)",
                            email="demo-me@wathb.invalid", role=MemberRole.ME)  # unusable password
     finance, _ = services.create_member(institution=institution, name="موظف المالية (مثال)",
-                                        email="demo-finance@wathb.invalid", role=MemberRole.FINANCE)
+                                        email=finance_login, role=MemberRole.FINANCE)
+    finance.user.set_password(finance_password)
+    finance.user.save(update_fields=["password"])
 
     businesses = []
     for i, (name, _category) in enumerate(BUSINESSES):

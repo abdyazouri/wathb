@@ -16,6 +16,8 @@ from programmes.models import InstitutionMember, MemberRole
 
 LOGIN = "presenter@wathb.invalid"
 PASSWORD = "demo-password-for-tests"
+FINANCE_LOGIN = "finance@wathb.invalid"
+FINANCE_PASSWORD = "finance-password-for-tests"
 
 DEMO_SETTINGS = dict(
     DEMO_MODE=True,
@@ -30,7 +32,8 @@ DEMO_SETTINGS = dict(
 class SeedNumbersTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.programme = demo.build("جمعية للاختبار", LOGIN, PASSWORD, demo.DEFAULT_PROGRAMME_NAME)
+        cls.programme = demo.build("جمعية للاختبار", LOGIN, PASSWORD, demo.DEFAULT_PROGRAMME_NAME,
+                                   FINANCE_LOGIN, FINANCE_PASSWORD)
 
     def check_numbers(self, today=None):
         ledger = L.Ledger(self.programme, today)
@@ -70,6 +73,19 @@ class SeedNumbersTests(TestCase):
             t["att_awaiting"].format(n="٢"),  # the dashboard also lists the two days awaiting the worker
         ])
 
+    def test_november_report_matches_the_dashboard(self):
+        for today in (None, datetime.date(2027, 3, 1)):
+            with self.subTest(today=today):
+                ledger = L.Ledger(self.programme, today)
+                november = views._report(self.programme, ledger, datetime.date(2026, 11, 1))
+                self.assertEqual((november["recorded"], november["verified"], november["other"], november["pending"]),
+                                 (113, 104, 5, 4))
+                self.assertEqual((november["wages"], november["support_due"], november["support_paid"]),
+                                 (436000, 208000, 156000))
+                self.assertEqual((november["workers"], november["businesses"]), (24, 6))
+                december = views._report(self.programme, ledger, datetime.date(2026, 12, 1))
+                self.assertEqual((december["recorded"], december["support_due"]), (0, 0))
+
     def test_payments_and_weeks(self):
         ledger = L.Ledger(self.programme)
         statuses = {w: Counter(line.status for line in ledger.week_lines(w)) for w in ledger.weeks}
@@ -89,17 +105,22 @@ class SeedNumbersTests(TestCase):
         days = L.days(self.programme)
         self.assertEqual(len(days), len({(d.worker_id, d.work_date) for d in days}), "nobody works twice on a date")
         self.assertTrue(all(d.work_date.weekday() != 4 for d in days), "no work on Fridays")
+        self.assertTrue(all(d.work_date.month == 11 for d in days), "every work day is in November")
+        week4 = {d.work_date for d in days if d.week == datetime.date(2026, 11, 28)}
+        self.assertEqual(week4, {datetime.date(2026, 11, 28), datetime.date(2026, 11, 29), datetime.date(2026, 11, 30)})
         fixed = sorted((d.work_date, d.pending_reason) for d in days if d.kind == L.PENDING)
         self.assertEqual(fixed, [(datetime.date(2026, 11, 24), L.OPEN_DISPUTE), (datetime.date(2026, 11, 28), L.OPEN_DISPUTE),
-                                 (datetime.date(2026, 12, 2), L.AWAITING_ACK), (datetime.date(2026, 12, 3), L.AWAITING_ACK)])
+                                 (datetime.date(2026, 11, 29), L.AWAITING_ACK), (datetime.date(2026, 11, 30), L.AWAITING_ACK)])
 
-    def test_only_the_manager_can_sign_in(self):
+    def test_manager_and_finance_can_sign_in(self):
         members = {m.role: m for m in InstitutionMember.objects.select_related("user")}
         self.assertEqual(members[MemberRole.MANAGER].user.email, LOGIN)
         self.assertEqual(members[MemberRole.MANAGER].display_name, "مدير البرنامج (حساب العرض)")
         self.assertTrue(members[MemberRole.MANAGER].user.check_password(PASSWORD))
         self.assertFalse(members[MemberRole.ME].user.has_usable_password())
-        self.assertFalse(members[MemberRole.FINANCE].user.has_usable_password())
+        self.assertEqual(members[MemberRole.FINANCE].user.email, FINANCE_LOGIN)
+        self.assertEqual(members[MemberRole.FINANCE].display_name, "موظف المالية (مثال)")
+        self.assertTrue(members[MemberRole.FINANCE].user.check_password(FINANCE_PASSWORD))
         self.assertEqual(self.programme.donor, "")
 
     def test_dashboard_page(self):
@@ -111,6 +132,16 @@ class SeedNumbersTests(TestCase):
         self.assertEqual(values[3], "٤٬٣٦٠ ₪")
         self.assertEqual(values[6], "٢٬٠٨٠ ₪")
         self.assertEqual([c["value"] for c in response.context["chart"]], ["٢٧", "٢٣", "٢٨", "٢٦"])
+
+    def test_finance_records_the_week_4_payment(self):
+        self.client.post("/org/login/", {"email": FINANCE_LOGIN, "password": FINANCE_PASSWORD})
+        self.assertRedirects(self.client.get("/org/"), "/org/statements/", fetch_redirect_response=False)
+        line = L.Ledger(self.programme).week_lines(datetime.date(2026, 11, 28))[0]
+        response = self.client.post("/org/statements/", {"week": "2026-11-28", "business": line.business_id,
+                                                         "reference": "TRF-LIVE-01"})
+        self.assertEqual(response.status_code, 200)
+        paid = L.Ledger(self.programme).line(datetime.date(2026, 11, 28), line.business_id)
+        self.assertEqual((paid.payment.amount, paid.payment.reference), (line.amount_due, "TRF-LIVE-01"))
 
 
 class DemoModeTests(TestCase):
