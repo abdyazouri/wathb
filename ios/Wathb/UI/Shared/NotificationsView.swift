@@ -5,6 +5,7 @@ struct NotificationsView: View {
     @State private var error: String?
     @State private var openJob: String?
     @State private var openApplicants: Job?
+    @State private var openSupportPayments = false
 
     var body: some View {
         ScrollView {
@@ -41,6 +42,7 @@ struct NotificationsView: View {
         }
         .navigationDestination(item: $openJob) { JobDetailView(jobId: $0) }
         .navigationDestination(item: $openApplicants) { ApplicantsView(job: $0) }
+        .navigationDestination(isPresented: $openSupportPayments) { SupportPaymentsView() }
     }
 
     private func row(_ n: AppNotification) -> some View {
@@ -67,6 +69,11 @@ struct NotificationsView: View {
     private func open(_ n: AppNotification) {
         if !n.isRead {
             Task { _ = try? await API.markRead(n.id); await load() }
+        }
+        // A support payment an institution recorded: the business opens «دفعات الدعم».
+        if n.relatedModel == "SupportPayment" {
+            if TokenStore.role == "BUSINESS" { openSupportPayments = true }
+            return
         }
         guard n.relatedModel == "JobListing", let id = n.relatedId, !id.isEmpty else { return }
         if TokenStore.role == "BUSINESS" {

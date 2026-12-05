@@ -368,3 +368,20 @@ extension API {
 
     static func announcements() async throws -> [AnnouncementRecord] { try await c.get("admin/announcements/") }
 }
+
+// MARK: - Support payments (programmes)
+
+extension API {
+    /// «دفعات الدعم»: the payments institutions recorded for this business.
+    static func supportPayments() async throws -> [SupportPayment] { try await c.get("programmes/support-payments/") }
+
+    /// «تأكيد الاستلام» (409 once answered).
+    static func confirmSupportPayment(_ id: String) async throws -> SupportPayment {
+        try await c.post("programmes/support-payments/\(id)/confirm/")
+    }
+
+    /// «لم أستلمها» (409 once answered).
+    static func supportPaymentNotReceived(_ id: String) async throws -> SupportPayment {
+        try await c.post("programmes/support-payments/\(id)/not-received/")
+    }
+}

@@ -401,6 +401,28 @@ struct AdminReport: Decodable, Identifiable, Hashable {
 
 struct ReportResolveRequest: Encodable { let action: String; let note: String }
 
+// MARK: - Support payments (programmes)
+
+/// One row of «دفعات الدعم»: a weekly payment an institution recorded for this business.
+struct SupportPayment: Decodable, Identifiable, Hashable {
+    let id: String
+    let institution: String
+    let programme: String?
+    let weekNumber: Int
+    let weekStart: String
+    let weekEnd: String
+    let verifiedDays: Int?
+    /// agorot
+    let amount: Int
+    let amountDisplay: String
+    let reference: String?
+    /// PENDING / CONFIRMED / NOT_RECEIVED
+    let status: String
+    let statusDisplay: String
+    let recordedAt: String?
+    let respondedAt: String?
+}
+
 // MARK: - Notifications
 
 struct AppNotification: Decodable, Identifiable, Hashable {

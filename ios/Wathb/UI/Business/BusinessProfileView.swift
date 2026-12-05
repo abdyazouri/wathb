@@ -40,6 +40,12 @@ struct BusinessProfileView: View {
                     LoadingView().frame(height: 300)
                 }
 
+                NavigationLink { SupportPaymentsView() } label: {
+                    Label("دفعات الدعم", systemImage: "banknote")
+                }
+                .buttonStyle(OutlineButtonStyle())
+                .padding(.top, 8)
+
                 AccountSection(deleting: $deleting, toast: $toast)
             }
             .padding(16)
