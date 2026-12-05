@@ -29,6 +29,7 @@ class NotificationType(models.TextChoices):
     COMPLETION_AUTO_CONFIRMED = "COMPLETION_AUTO_CONFIRMED", "تأكيد تلقائي لإتمام العمل"
     JOB_CREATED_BY_ADMIN = "JOB_CREATED_BY_ADMIN", "وظيفة أضافها المشرف نيابة عنك"
     JOB_PUBLISHED_BY_ADMIN = "JOB_PUBLISHED_BY_ADMIN", "وظيفة نشرها المشرف نيابة عنك"
+    ADMIN_ANNOUNCEMENT = "ADMIN_ANNOUNCEMENT", "إشعار من الإدارة"
 
 
 class Notification(models.Model):

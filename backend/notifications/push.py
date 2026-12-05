@@ -6,7 +6,8 @@ timeouts, so it never slows down or breaks the request that created the notifica
 are only logged. Without credentials (GOOGLE_APPLICATION_CREDENTIALS) nothing is sent.
 
 Lock-screen privacy: our titles always put names, amounts and job titles after the first colon
-(«وصلك أجرك: 250 ₪»), so the push title is the part before it, and the body is a fixed line.
+(«وصلك أجرك: 250 ₪»), so the push title is the part before it, and the body is a fixed line. The one
+exception is an announcement from the admin (notifications.announcements), pushed as the admin wrote it.
 Token values and credential contents are never logged.
 """
 import logging
@@ -43,9 +44,14 @@ def lock_screen_title(title):
 
 
 def build_message(notification):
+    if notification.notification_type == "ADMIN_ANNOUNCEMENT":
+        # «إرسال إشعار» from the admin: the admin's own title and text, shown as written.
+        title, body = notification.title.strip() or "وَثْب", notification.body
+    else:
+        title, body = lock_screen_title(notification.title), BODIES.get(notification.related_model, DEFAULT_BODY)
     return {
-        "title": lock_screen_title(notification.title),
-        "body": BODIES.get(notification.related_model, DEFAULT_BODY),
+        "title": title,
+        "body": body,
         # Data values must be strings; the app opens the related screen from them.
         "data": {
             "notification_id": str(notification.pk),

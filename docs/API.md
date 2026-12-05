@@ -218,7 +218,14 @@ PATCH /api/v1/admin/accounts/{id}/suspend/
 GET  /api/v1/admin/audit-log/
 GET  /api/v1/admin/reports/pilot-summary/
 GET  /api/v1/admin/reports/pilot-summary/export/   (CSV)
+GET  /api/v1/admin/announcements/      (the latest 20 sent, newest first)
+POST /api/v1/admin/announcements/      ({"title" ≤80, "body" ≤500, "audience": TESTERS | WORKERS | BUSINESSES | ALL | PHONES,
+                                         "phones": [...] for PHONES, "preview": true → {"recipients", "unknown_phones"} without sending})
 ```
+
+«إرسال إشعار» (iOS admin «أدوات الإدارة»): each active worker or business in the audience gets an in-app
+notification of type `ADMIN_ANNOUNCEMENT`, pushed with the admin's title and text as written (other
+pushes keep the lock-screen-safe fixed line). TESTERS = the is_test accounts. Kept in the audit log.
 
 ### System
 
