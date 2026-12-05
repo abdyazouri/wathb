@@ -1,0 +1,15 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.login_title }}{% endblock %}
+{% block body %}
+<div class="box"><div class="card">
+  <h1>{{ t.login_title }}</h1>
+  {% if notice %}<div class="ok" role="status">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+  <form method="post">{% csrf_token %}
+    <label for="email">{{ t.email }}<input id="email" type="email" name="email" autocomplete="username" required dir="ltr"></label>
+    <label for="password">{{ t.password }}<input id="password" type="password" name="password" autocomplete="current-password" required dir="ltr"></label>
+    <button class="btn" type="submit">{{ t.sign_in }}</button>
+  </form>
+  <div class="langs"><a href="?lang=ar" lang="ar">العربية</a> · <a href="?lang=en" lang="en">English</a></div>
+</div></div>
+{% endblock %}

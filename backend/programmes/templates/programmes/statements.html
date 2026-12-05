@@ -1,0 +1,44 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.statements }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.statements }}</h1>
+<p class="meta">{{ week_period }}</p>
+{% if saved %}<div class="ok" role="status">{{ saved }}</div>{% endif %}
+{% if payment_error %}<div class="err" role="alert">{{ payment_error }}</div>{% endif %}
+<div class="chips" role="group" aria-label="{{ t.week }}">
+  {% for w in weeks %}<a class="chip" href="?week={{ w.value }}" aria-current="{% if w.current %}true{% else %}false{% endif %}">{{ w.label }}<small>{{ w.sub }}</small></a>{% endfor %}
+</div>
+<p class="card" style="font-weight:600">{{ totals }}</p>
+<div class="frame card" style="padding:0">
+<table>
+  <thead><tr><th scope="col">{{ t.business }}</th><th scope="col">{{ t.verified_days }}</th><th scope="col">{{ t.other_days }}</th><th scope="col">{{ t.pending_days }}</th><th scope="col">{{ t.amount_due }}</th><th scope="col">{{ t.status }}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td>{{ r.business }}</td><td>{{ r.verified }}{% if r.adjustment %}<br><small class="note">+ {{ r.adjustment }}</small>{% endif %}</td><td>{{ r.other }}</td><td>{{ r.pending }}</td><td>{{ r.due }}</td>
+      <td>
+        <span class="badge {% if r.status_key == 'CONFIRMED' %}ack{% elif r.status_key == 'NOT_RECEIVED' %}dispute{% elif r.status_key == 'PENDING' %}other{% else %}wait{% endif %}">{{ r.status }}</span>
+        {% if r.reference %}<br><small class="note">{{ t.reference }}: <span dir="ltr">{{ r.reference }}</span></small>{% endif %}
+        {% if r.can_pay %}
+        <details class="pay">
+          <summary class="btn">{{ t.record_payment }}</summary>
+          <form method="post">{% csrf_token %}
+            <strong>{{ r.title }}</strong>
+            <span class="note">{{ r.amount_line }}</span>
+            <input type="hidden" name="week" value="{{ week }}"><input type="hidden" name="business" value="{{ r.business_id }}">
+            <label for="ref-{{ r.business_id }}">{{ t.transaction_ref }}<input id="ref-{{ r.business_id }}" name="reference" required maxlength="200" dir="ltr"></label>
+            <div class="row"><button class="btn" type="submit">{{ t.save }}</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">{{ t.cancel }}</button></div>
+          </form>
+        </details>
+        {% endif %}
+      </td>
+    </tr>
+  {% empty %}<tr><td colspan="6">{{ t.empty }}</td></tr>{% endfor %}
+  {% if rows %}<tr class="total"><td>{{ t.total }}</td><td>{{ total.verified }}</td><td>{{ total.other }}</td><td>{{ total.pending }}</td><td>{{ total.due }}</td><td></td></tr>{% endif %}
+  {% if adjustments %}<tr><td>{{ t.adjustments }}</td><td colspan="3"></td><td>{{ adjustments }}</td><td></td></tr>{% endif %}
+  </tbody>
+</table>
+</div>
+{% if unplaced %}<div class="warnbox">{{ unplaced }}</div>{% endif %}
+<p class="note">{{ t.statements_note }}</p>
+{% endblock %}

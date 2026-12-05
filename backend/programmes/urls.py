@@ -1,0 +1,22 @@
+from django.urls import path
+
+from programmes import views
+
+app_name = "programmes"
+
+urlpatterns = [
+    path("", views.home, name="dashboard"),
+    path("businesses/", views.businesses, name="businesses"),
+    path("workers/", views.workers, name="workers"),
+    path("days/", views.days, name="days"),
+    path("statements/", views.statements, name="statements"),
+    path("reports/", views.reports, name="reports"),
+    path("reports/summary.csv", views.report_summary_csv, name="report-summary-csv"),
+    path("reports/days.csv", views.report_days_csv, name="report-days-csv"),
+    path("reports/print/", views.report_print, name="report-print"),
+    path("settings/", views.settings_page, name="settings"),
+    path("login/", views.login_view, name="login"),
+    path("logout/", views.logout_view, name="logout"),
+    path("set-password/<str:uidb64>/<str:token>/", views.set_password_view, name="set-password"),
+    path("assets/<str:name>", views.asset, name="asset"),
+]

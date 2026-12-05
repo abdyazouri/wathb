@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
+  <title>Wathb mark for dark backgrounds</title>
+  <line x1="34" y1="134" x2="78" y2="134" stroke="#FEF3D7" stroke-width="14" stroke-linecap="round"/>
+    <line x1="122" y1="134" x2="166" y2="134" stroke="#FEF3D7" stroke-width="14" stroke-linecap="round"/>
+    <circle cx="133.81" cy="119.54" r="3.2" fill="#FEF3D7" fill-opacity="0.7"/>
+    <circle cx="128.58" cy="107.67" r="3.2" fill="#FEF3D7" fill-opacity="0.7"/>
+    <circle cx="122.39" cy="96.21" r="3.2" fill="#FEF3D7" fill-opacity="0.7"/>
+    <circle cx="114.65" cy="85.80" r="3.2" fill="#FEF3D7" fill-opacity="0.7"/>
+    <circle cx="82.22" cy="89.49" r="3.2" fill="#FEF3D7" fill-opacity="0.7"/>
+    <circle cx="75.18" cy="100.38" r="3.2" fill="#FEF3D7" fill-opacity="0.7"/>
+    <circle cx="69.40" cy="112.02" r="3.2" fill="#FEF3D7" fill-opacity="0.7"/>
+    <circle cx="100" cy="76" r="17" fill="#F4B432"/>
+</svg>

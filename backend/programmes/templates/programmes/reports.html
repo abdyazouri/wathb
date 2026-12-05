@@ -1,0 +1,29 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.reports }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.reports }}</h1>
+{% if final_rows %}
+<section class="card" aria-labelledby="final-h">
+  <h2 id="final-h">{{ t.final_report }}</h2>
+  {% include "programmes/_report_table.html" with rows=final_rows %}
+  <p style="margin-top:12px"><a class="btn ghost" href="{% url 'programmes:report-print' %}?final=1">{{ t.print }}</a>
+  <a class="btn ghost" href="{% url 'programmes:report-summary-csv' %}">{{ t.download_summary }}</a></p>
+</section>
+{% endif %}
+<section class="card" aria-labelledby="month-h">
+  <h2 id="month-h">{{ t.monthly_report }}</h2>
+  <div class="chips" role="group" aria-label="{{ t.month }}">
+    {% for m in months %}<a class="chip" href="?month={{ m.value }}" aria-current="{% if m.current %}true{% else %}false{% endif %}">{{ m.label }}</a>{% endfor %}
+  </div>
+  {% if month_rows %}{% include "programmes/_report_table.html" with rows=month_rows %}{% else %}<p class="note">{{ t.empty }}</p>{% endif %}
+  <p style="margin-top:12px; display:flex; flex-wrap:wrap; gap:8px">
+    <a class="btn" href="{% url 'programmes:report-summary-csv' %}?month={{ month }}">{{ t.download_summary }}</a>
+    <a class="btn" href="{% url 'programmes:report-days-csv' %}">{{ t.download_days }}</a>
+    <a class="btn ghost" href="{% url 'programmes:report-print' %}?month={{ month }}">{{ t.print }}</a>
+  </p>
+</section>
+<div class="two">
+  <section class="card"><h2>{{ t.never_title }}</h2><p class="note">{{ t.never }}</p></section>
+  <section class="card"><h2>{{ t.proof_methods_title }}</h2><p class="note">{{ t.proof_methods }}</p></section>
+</div>
+{% endblock %}

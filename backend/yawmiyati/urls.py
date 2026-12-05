@@ -7,6 +7,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 urlpatterns = [
     path("api/v1/", include("yawmiyati.api_urls")),
     path("observer/", include("observers.urls")),
+    path("org/", include("programmes.urls")),
 ]
 
 # The Django admin is for local development only. In production every admin task goes through the

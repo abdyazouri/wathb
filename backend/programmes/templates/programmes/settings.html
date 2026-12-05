@@ -1,0 +1,23 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.settings }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.settings }}</h1>
+<section class="card" aria-labelledby="data-h">
+  <h2 id="data-h">{{ t.settings_data }}</h2>
+  <p class="note">{{ t.settings_data_note }}</p>
+  <dl class="fields">{% for label, value in fields %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+</section>
+<section class="card" aria-labelledby="users-h">
+  <h2 id="users-h">{{ t.users_title }}</h2>
+  <div class="frame"><table>
+    <thead><tr><th scope="col">{{ t.role }}</th><th scope="col">{{ t.email }}</th><th scope="col">{{ t.u_sees }}</th><th scope="col">{{ t.u_does }}</th></tr></thead>
+    <tbody>{% for u in users %}<tr><td>{{ u.role }}<br><small class="note">{{ u.name }}</small></td><td dir="ltr">{{ u.email }}</td><td>{{ u.sees }}</td><td>{{ u.does }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<div class="two">
+  <section class="card"><h2>{{ t.agreements }}</h2>
+    <dl class="fields">{% for label, signed in agreements %}<dt>{{ label }}</dt><dd><span class="badge {% if signed %}ack{% else %}wait{% endif %}">{% if signed %}{{ t.signed }}{% else %}{{ t.not_signed }}{% endif %}</span></dd>{% endfor %}</dl>
+  </section>
+  <section class="card"><h2>{{ t.cannot_title }}</h2><ul class="note">{% for line in t.cannot %}<li>{{ line }}</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}
