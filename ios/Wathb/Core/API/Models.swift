@@ -441,3 +441,33 @@ enum JSONValue: Decodable, Hashable {
 
 /// The body of a request that sends none.
 struct NoBody: Encodable {}
+
+// MARK: - «إرسال إشعار» (admin)
+
+struct AnnouncementRequest: Encodable {
+    let title: String
+    let body: String
+    /// TESTERS / WORKERS / BUSINESSES / ALL / PHONES
+    let audience: String
+    let phones: [String]
+    let preview: Bool
+}
+
+struct AnnouncementPreview: Decodable {
+    let recipients: Int
+    let unknownPhones: [String]
+}
+
+struct AnnouncementSent: Decodable {
+    let sent: Int
+    let unknownPhones: [String]
+}
+
+struct AnnouncementRecord: Decodable, Identifiable {
+    let id: String
+    let sentAt: String
+    let title: String
+    let body: String
+    let audience: String
+    let recipients: Int
+}

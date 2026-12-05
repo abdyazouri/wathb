@@ -356,4 +356,15 @@ extension API {
     static func resolveReport(_ id: String, action: String, note: String) async throws -> AdminReport {
         try await c.post("admin/reports/\(id)/resolve/", ReportResolveRequest(action: action, note: note.trimmed))
     }
+
+    /// «إرسال إشعار»: with `preview` only counts the recipients; otherwise sends.
+    static func previewAnnouncement(_ r: AnnouncementRequest) async throws -> AnnouncementPreview {
+        try await c.post("admin/announcements/", r)
+    }
+
+    static func sendAnnouncement(_ r: AnnouncementRequest) async throws -> AnnouncementSent {
+        try await c.post("admin/announcements/", r)
+    }
+
+    static func announcements() async throws -> [AnnouncementRecord] { try await c.get("admin/announcements/") }
 }
