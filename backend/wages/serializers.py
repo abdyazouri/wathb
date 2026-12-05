@@ -16,7 +16,7 @@ class WageObligationSerializer(serializers.ModelSerializer):
         model = WageObligation
         fields = [
             "id", "assignment", "worker_phone", "worker_name", "job_title", "business_name", "business_phone",
-            "amount", "currency", "amount_display", "due_date", "status", "created_at",
+            "amount", "currency", "amount_display", "due_date", "status", "proof_level", "created_at",
             "declarations",
         ]
         read_only_fields = fields

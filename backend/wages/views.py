@@ -19,7 +19,7 @@ from accounts.models import Role
 from accounts.permissions import IsWorker, IsBusiness, IsAdminRole
 from wages.models import (
     OPEN_ATTEMPT_STATUSES, PaymentAttempt, PaymentMethod,
-    WageObligation, WageObligationStatus,
+    ProofLevel, WageObligation, WageObligationStatus,
     PaymentDeclaration, PaymentDeclarationStatus,
     PaymentEvidence,
 )
@@ -162,8 +162,7 @@ class AcknowledgePaymentView(APIView):
             declaration.status = PaymentDeclarationStatus.ACKNOWLEDGED
             declaration.save(update_fields=["status"])
 
-        obligation.status = WageObligationStatus.VERIFIED_PAID
-        obligation.save(update_fields=["status"])
+        obligation.mark_verified_paid(ProofLevel.WORKER_ACK)
 
         _log_audit(
             request.user, "payment_acknowledged", "WageObligation", str(obligation.pk),
@@ -337,8 +336,11 @@ class AdminVerifyPaymentView(APIView):
         declaration.review_notes = review_notes
         declaration.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_notes"])
 
-        obligation.status = WageObligationStatus.VERIFIED_PAID if verified else WageObligationStatus.DUE
-        obligation.save(update_fields=["status"])
+        if verified:
+            obligation.mark_verified_paid(ProofLevel.DISPUTE_RESOLVED)
+        else:
+            obligation.status = WageObligationStatus.DUE
+            obligation.save(update_fields=["status"])
 
         _resolve_wage_disputes(obligation, request.user, review_notes)
         _log_audit(
@@ -509,8 +511,7 @@ class AdminPhoneResolveView(APIView):
             declaration.reviewed_at = timezone.now()
             declaration.review_notes = f"[تأكيد هاتفي عبر المشرف] {notes}"
             declaration.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_notes"])
-            obligation.status = WageObligationStatus.VERIFIED_PAID
-            obligation.save(update_fields=["status"])
+            obligation.mark_verified_paid(ProofLevel.ADMIN_PHONE)
             _log_audit(
                 request.user, "admin_phone_confirmed", "WageObligation",
                 str(obligation.pk), {"notes": notes}
@@ -571,8 +572,7 @@ def _auto_acknowledge(obligation_id, declaration_id):
         return
     declaration.status = PaymentDeclarationStatus.ACKNOWLEDGED
     declaration.save(update_fields=["status"])
-    obligation.status = WageObligationStatus.VERIFIED_PAID
-    obligation.save(update_fields=["status"])
+    obligation.mark_verified_paid(ProofLevel.PROVIDER_CONFIRMED)
     _log_audit(None, "payment_auto_acknowledged", "WageObligation", str(obligation.pk),
                {"declaration_id": str(declaration.pk)})
 

@@ -390,21 +390,23 @@ class JobApplicationListView(generics.ListAPIView):
             job = JobListing.objects.get(pk=self.kwargs["pk"], business__user=self.request.user)
         except JobListing.DoesNotExist:
             return JobApplication.objects.none()
-        month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        # «الأقل أيامًا هذا الشهر» first: paid days the worker confirmed (VERIFIED_PAID), by work date in
+        # this Gaza month. Not the optional attendance button, which many never press.
+        month_start = timezone.localdate().replace(day=1)
         return (
             exclude_blocked_applicants(JobApplication.objects.filter(job=job), self.request.user)
             .select_related("worker", "worker__worker_profile")
             .annotate(
-                attended_this_month=Count(
-                    "worker__assignments__attendance_records",
+                paid_days_this_month=Count(
+                    "worker__assignments",
                     filter=Q(
-                        worker__assignments__attendance_records__status="CONFIRMED",
-                        worker__assignments__attendance_records__work_date__gte=month_start.date(),
+                        worker__assignments__wage_obligation__status="VERIFIED_PAID",
+                        worker__assignments__job__work_date__gte=month_start,
                     ),
                     distinct=True,
                 )
             )
-            .order_by("attended_this_month", "applied_at")
+            .order_by("paid_days_this_month", "applied_at")
         )
 
 

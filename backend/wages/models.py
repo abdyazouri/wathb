@@ -25,6 +25,16 @@ class PaymentDeclarationStatus(models.TextChoices):
     REJECTED = "REJECTED", "رفضه المشرف"
 
 
+class ProofLevel(models.TextChoices):
+    """How a VERIFIED_PAID wage was proven paid. Set by the server when the wage reaches VERIFIED_PAID,
+    empty before. Only WORKER_ACK makes a «verified day» for an institution programme."""
+    WORKER_ACK = "WORKER_ACK", "أقرّ العامل بنفسه"
+    ADMIN_PHONE = "ADMIN_PHONE", "تأكيد المشرف باتصال هاتفي"
+    DISPUTE_RESOLVED = "DISPUTE_RESOLVED", "حُسم اعتراض"
+    PROVIDER_CONFIRMED = "PROVIDER_CONFIRMED", "تحويل أكّده المزوّد ولم يعترض العامل خلال ٢٤ ساعة"
+    UNKNOWN = "UNKNOWN", "غير معروف (أجر قديم)"
+
+
 class WageObligation(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     assignment = models.OneToOneField(
@@ -40,11 +50,18 @@ class WageObligation(models.Model):
         choices=WageObligationStatus.choices,
         default=WageObligationStatus.PENDING,
     )
+    proof_level = models.CharField(max_length=20, choices=ProofLevel.choices, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-created_at"]
+
+    def mark_verified_paid(self, proof_level):
+        """The only way a wage becomes VERIFIED_PAID: the status and how it was proven, saved together."""
+        self.status = WageObligationStatus.VERIFIED_PAID
+        self.proof_level = proof_level
+        self.save(update_fields=["status", "proof_level", "updated_at"])
 
     def __str__(self):
         return f"Wage {self.amount} {self.currency} — {self.assignment} ({self.status})"
