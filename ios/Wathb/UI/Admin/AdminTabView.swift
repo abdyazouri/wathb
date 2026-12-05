@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات»، «أدوات الإدارة» (إرسال إشعار، البلاغات، حسابي).
-/// Five tabs, so none is hidden under «المزيد».
+/// Admin home: «المنشآت»، «فرص العمل»، «العمال»، «أدوات الإدارة» (الاعتراضات، إرسال إشعار، البلاغات، حسابي).
 struct AdminTabView: View {
     var body: some View {
         TabView {
@@ -11,8 +10,6 @@ struct AdminTabView: View {
                 .tabItem { Label("فرص العمل", systemImage: "briefcase.fill") }
             NavigationStack { AdminWorkersView() }
                 .tabItem { Label("العمال", systemImage: "person.2.fill") }
-            NavigationStack { AdminDisputesView() }
-                .tabItem { Label("الاعتراضات", systemImage: "hammer.fill") }
             NavigationStack { AdminToolsView() }
                 .tabItem { Label("أدوات الإدارة", systemImage: "wrench.and.screwdriver.fill") }
         }

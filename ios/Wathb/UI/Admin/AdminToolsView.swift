@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// «أدوات الإدارة»: «إرسال إشعار»، «البلاغات» and «حسابي», so the admin app keeps five tabs (no «المزيد»).
+/// «أدوات الإدارة»: «الاعتراضات»، «إرسال إشعار»، «البلاغات» and «حسابي» (the admin app has four tabs).
 struct AdminToolsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                tool("الاعتراضات", "نزاعات الأجور، والأجور المتأخرة", "hammer.fill") { AdminDisputesView() }
                 tool("إرسال إشعار", "إشعار على جوالات المختبرين أو العمال أو المنشآت", "bell.badge.fill") {
                     AdminAnnouncementView()
                 }
