@@ -10,6 +10,12 @@ class Role(models.TextChoices):
     ADMIN = "ADMIN", "مشرف"
     # Read-only web dashboard (observers app); never signs in to the mobile apps.
     OBSERVER = "OBSERVER", "مراقب"
+    # «حساب المؤسسة» on the web (programmes app, /org/); never signs in to the mobile apps.
+    INSTITUTION = "INSTITUTION", "مؤسسة"
+
+
+# Web-only accounts: the mobile apps and the API refuse them.
+WEB_ONLY_ROLES = (Role.OBSERVER, Role.INSTITUTION)
 
 
 class UserManager(BaseUserManager):

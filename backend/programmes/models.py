@@ -1,0 +1,267 @@
+"""Institution programmes: an association or organisation pays part of the daily wage («حصة الدعم») of work
+opportunities at small businesses, and follows the programme on the web («حساب المؤسسة», /org/).
+
+Wathb never receives, transfers or holds money. The institution pays from its own channel and Wathb only
+records the reference it gives. Every amount is an integer in agorot (ILS only), computed by the server.
+
+Members sign in like observers (observers app): email and password, a one-time set-password link, no
+mobile apps. Workers appear under a pseudonym fixed within the programme («عامل ١٢»).
+"""
+import random
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, models, transaction
+from django.utils import timezone
+
+from observers.models import ObserverLanguage, ObserverLevel
+
+
+class InstitutionKind(models.TextChoices):
+    ASSOCIATION = "ASSOCIATION", "جمعية"
+    NGO = "NGO", "منظمة غير حكومية"
+    INTERNATIONAL = "INTERNATIONAL", "منظمة دولية"
+    OTHER = "OTHER", "أخرى"
+
+
+class Institution(models.Model):
+    name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=20, choices=InstitutionKind.choices, default=InstitutionKind.ASSOCIATION)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
+class MemberRole(models.TextChoices):
+    MANAGER = "MANAGER", "مدير البرنامج"
+    ME = "ME", "المتابعة والتقييم"
+    FINANCE = "FINANCE", "المالية"
+
+
+class InstitutionMember(models.Model):
+    """A web user of an institution, on the observer pattern: User role INSTITUTION, a placeholder phone
+    (never a number, so the apps cannot sign in), email + password set through a one-time link."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="institution_member")
+    institution = models.ForeignKey(Institution, on_delete=models.PROTECT, related_name="members")
+    role = models.CharField(max_length=10, choices=MemberRole.choices)
+    display_name = models.CharField(max_length=200)
+    language = models.CharField(max_length=2, choices=ObserverLanguage.choices, default=ObserverLanguage.ARABIC)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.display_name} ({self.institution}, {self.role})"
+
+    @property
+    def is_usable(self):
+        return bool(self.user.is_active)
+
+
+class Programme(models.Model):
+    institution = models.ForeignKey(Institution, on_delete=models.PROTECT, related_name="programmes")
+    name = models.CharField(max_length=200)
+    donor = models.CharField(max_length=200, blank=True, help_text="The institution's donor, as text.")
+    region = models.CharField(max_length=200, blank=True)
+    start_date = models.DateField(help_text="First day (Gaza time).")
+    end_date = models.DateField(help_text="Last day (Gaza time).")
+    reference_daily_wage = models.PositiveBigIntegerField(help_text="Agorot. For display only.")
+    support_per_day = models.PositiveBigIntegerField(help_text="The institution's share of one day, in agorot.")
+    support_cap_per_day = models.PositiveBigIntegerField(help_text="Most the institution pays for one day, in agorot.")
+    support_budget = models.PositiveBigIntegerField(help_text="Agorot.")
+    weekly_days_cap_per_business = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Optional: most supported days per business in one week.")
+    share_payment_method = models.CharField(
+        max_length=300, help_text="e.g. «تعويض أسبوعي للمنشأة من قناة المؤسسة».")
+    worker_visibility = models.CharField(max_length=20, choices=ObserverLevel.choices,
+                                         default=ObserverLevel.PSEUDONYMISED)
+    mou_signed = models.BooleanField(default=False, help_text="مذكرة التفاهم موقّعة")
+    data_sharing_signed = models.BooleanField(default=False, help_text="اتفاقية مشاركة البيانات موقّعة")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-start_date", "name"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(end_date__gte=models.F("start_date")),
+                                   name="programme_end_after_start"),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.institution})"
+
+    @property
+    def support_rate(self):
+        """What the institution owes for one verified day: min(share, cap), agorot."""
+        return min(self.support_per_day, self.support_cap_per_day)
+
+    def covers(self, day):
+        return self.start_date <= day <= self.end_date
+
+    @property
+    def has_ended(self):
+        return timezone.localdate() > self.end_date
+
+
+class ProgrammeBusiness(models.Model):
+    """A verified business in a programme from joined_on (to left_on, if it left). A business is in at most
+    one programme at a time; services.add_business checks it and clean() repeats the check."""
+
+    programme = models.ForeignKey(Programme, on_delete=models.PROTECT, related_name="memberships")
+    business = models.ForeignKey("accounts.BusinessProfile", on_delete=models.PROTECT, related_name="programme_memberships")
+    joined_on = models.DateField()
+    left_on = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["programme", "business"], name="business_once_per_programme")]
+
+    def __str__(self):
+        return f"{self.business} in {self.programme}"
+
+    @property
+    def last_day(self):
+        return min(self.left_on, self.programme.end_date) if self.left_on else self.programme.end_date
+
+    @property
+    def first_day(self):
+        return max(self.joined_on, self.programme.start_date)
+
+    def covers(self, day):
+        return self.first_day <= day <= self.last_day
+
+    def clean(self):
+        from programmes.services import overlapping_membership
+        if self.business.verification_status != "APPROVED":
+            raise ValidationError("Only verified businesses can join a programme.")
+        if overlapping_membership(self.business, self.joined_on, self.left_on or self.programme.end_date,
+                                  self.programme.end_date, exclude_pk=self.pk):
+            raise ValidationError("This business is already in another programme in that period.")
+
+
+class EligibleWorker(models.Model):
+    """A worker on the institution's list. Registered: linked to the user. Not registered yet: only an
+    HMAC-SHA256 fingerprint of the phone (key ELIGIBILITY_HASH_KEY) is kept, never the number, and the
+    worker is linked automatically when they register (programmes.signals)."""
+
+    programme = models.ForeignKey(Programme, on_delete=models.PROTECT, related_name="eligible_workers")
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+                               related_name="programme_eligibility")
+    reference = models.CharField(max_length=100, blank=True, help_text="The institution's own reference.")
+    phone_hash = models.CharField(max_length=64)
+    pseudonym = models.PositiveIntegerField(help_text="«عامل ١٢»: random, fixed within the programme.")
+    matched_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["programme", "phone_hash"], name="eligible_once_per_programme"),
+            models.UniqueConstraint(fields=["programme", "pseudonym"], name="pseudonym_unique_in_programme"),
+            models.UniqueConstraint(fields=["programme", "worker"], condition=models.Q(worker__isnull=False),
+                                    name="worker_once_per_programme"),
+        ]
+
+    def __str__(self):
+        return f"Worker {self.pseudonym} in {self.programme}"
+
+    @classmethod
+    def next_pseudonym(cls, programme):
+        """A random number not yet used in the programme; the numbers never reveal list order."""
+        taken = set(cls.objects.filter(programme=programme).values_list("pseudonym", flat=True))
+        ceiling = max(99, len(taken) * 4)
+        while True:
+            n = random.randint(1, ceiling)
+            if n not in taken:
+                return n
+
+
+class WeeklyStatement(models.Model):
+    """One programme week (Saturday to Friday, Gaza time). Lines are computed live and stored (frozen)
+    when finance records a payment for them."""
+
+    programme = models.ForeignKey(Programme, on_delete=models.PROTECT, related_name="statements")
+    week_start = models.DateField(help_text="A Saturday.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["programme", "week_start"], name="one_statement_per_week")]
+        ordering = ["week_start"]
+
+    def __str__(self):
+        return f"{self.programme} week of {self.week_start}"
+
+
+class StatementLine(models.Model):
+    """One business in one statement, frozen at the moment a payment is recorded: the days and the
+    amount no longer change. Days verified later go into an adjustment on a later open line."""
+
+    statement = models.ForeignKey(WeeklyStatement, on_delete=models.PROTECT, related_name="lines")
+    business = models.ForeignKey("accounts.BusinessProfile", on_delete=models.PROTECT, related_name="statement_lines")
+    verified_days = models.PositiveIntegerField(help_text="Counted verified days (after the weekly cap).")
+    other_proof_days = models.PositiveIntegerField(default=0)
+    pending_days = models.PositiveIntegerField(default=0)
+    adjustment_days = models.PositiveIntegerField(default=0)
+    rate = models.PositiveBigIntegerField(help_text="Agorot per verified day at the time of freezing.")
+    amount_due = models.PositiveBigIntegerField(help_text="Agorot, including adjustments.")
+    frozen_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["statement", "business"], name="one_line_per_business")]
+
+    def __str__(self):
+        return f"{self.business} — {self.statement}"
+
+
+class StatementAdjustment(models.Model):
+    """Days of a frozen week verified after its payment, settled on a later line (frozen with it)."""
+
+    source_line = models.ForeignKey(StatementLine, on_delete=models.PROTECT, related_name="adjustments_out")
+    target_line = models.ForeignKey(StatementLine, on_delete=models.PROTECT, related_name="adjustments_in")
+    days = models.PositiveIntegerField()
+    amount = models.PositiveBigIntegerField(help_text="Agorot.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class BusinessConfirmation(models.TextChoices):
+    PENDING = "PENDING", "بانتظار تأكيد المنشأة"
+    CONFIRMED = "CONFIRMED", "أكدت المنشأة الاستلام"
+    NOT_RECEIVED = "NOT_RECEIVED", "المنشأة لم تستلم"
+
+
+class SupportPayment(models.Model):
+    """What finance recorded for a line: the amount (the line's amount due) and the reference in the
+    institution's own channel. Wathb moves no money. The business confirms or says it did not receive it;
+    «لم أستلمها» opens an item for the admin."""
+
+    line = models.OneToOneField(StatementLine, on_delete=models.PROTECT, related_name="payment")
+    amount = models.PositiveBigIntegerField(help_text="Agorot.")
+    reference = models.CharField(max_length=200, help_text="Transaction reference in the institution's channel.")
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    business_status = models.CharField(max_length=20, choices=BusinessConfirmation.choices,
+                                       default=BusinessConfirmation.PENDING)
+    business_responded_at = models.DateTimeField(null=True, blank=True)
+    business_responded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True,
+                                              blank=True, related_name="+")
+    admin_resolved_at = models.DateTimeField(null=True, blank=True)
+    admin_resolution_notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-recorded_at"]
+
+    def __str__(self):
+        return f"Support payment {self.amount} for {self.line}"
+
+
+def assign_pseudonym_and_save(eligible):
+    """Saves a new EligibleWorker, retrying on the rare pseudonym collision."""
+    for _ in range(20):
+        eligible.pseudonym = EligibleWorker.next_pseudonym(eligible.programme)
+        try:
+            with transaction.atomic():
+                eligible.save()
+            return eligible
+        except IntegrityError:
+            if EligibleWorker.objects.filter(programme=eligible.programme, phone_hash=eligible.phone_hash).exists():
+                raise
+    raise RuntimeError("Could not assign a pseudonym.")

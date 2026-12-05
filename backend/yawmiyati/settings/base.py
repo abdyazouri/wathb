@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "audit",
     "reporting",
     "observers",
+    "programmes",
     "moderation",
 ]
 
@@ -46,6 +47,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "observers.middleware.ObserverAccessMiddleware",
+    "programmes.middleware.InstitutionAccessMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -87,6 +89,7 @@ AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = [
     "accounts.backends.PhoneAuthBackend",
     "observers.backends.ObserverEmailBackend",
+    "programmes.backends.InstitutionEmailBackend",
 ]
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -198,3 +201,7 @@ SUPPORT_WHATSAPP = config("SUPPORT_WHATSAPP", default="+970000000000")
 OBSERVER_BASE_URL = config("OBSERVER_BASE_URL", default="https://wathb-api2.onrender.com")
 OBSERVER_LINK_TIMEOUT_SECONDS = 48 * 3600   # one-time set-password link
 OBSERVER_SESSION_SECONDS = 4 * 3600         # observers sign in again after 4 hours
+
+# «حساب المؤسسة» (programmes app, /org/). Members sign in like observers (same link lifetime and
+# session length). Phones on an institution's list are kept only as HMAC-SHA256 with this key.
+ELIGIBILITY_HASH_KEY = config("ELIGIBILITY_HASH_KEY", default="")

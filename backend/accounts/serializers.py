@@ -5,7 +5,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from accounts.consent import CONSENT_VERSION, consent_required
-from accounts.models import User, WorkerProfile, BusinessProfile, Role
+from accounts.models import User, WorkerProfile, BusinessProfile, Role, WEB_ONLY_ROLES
 
 
 def _normalize(phone: str) -> str:
@@ -27,8 +27,8 @@ class PhoneTokenObtainPairSerializer(TokenObtainPairSerializer):
             except serializers.ValidationError:
                 pass  # let authenticate() fail naturally → 401
         data = super().validate(attrs)
-        # Observers use the web dashboard only, never the mobile apps.
-        if self.user.role == Role.OBSERVER:
+        # Observers and institution members use the web only, never the mobile apps.
+        if self.user.role in WEB_ONLY_ROLES:
             raise AuthenticationFailed("بيانات الدخول غير صحيحة.")
         return data
 
