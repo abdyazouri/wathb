@@ -90,6 +90,8 @@
   .box .card { padding: 24px; } .box h1 { color: var(--primary); margin-bottom: 12px; }
   .box label { margin-bottom: 12px; } .box input { width: 100%; } .box .btn { width: 100%; }
   .langs { text-align: center; margin-top: 14px; } .langs a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 8px; }
+  .demo-banner { background: var(--gold); color: var(--fg); text-align: center; font-weight: 700; font-size: 14px;
+                 padding: 8px 16px; font-family: "IBM Plex Sans Arabic", system-ui, sans-serif; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (max-width: 900px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
@@ -100,6 +102,7 @@
 {% block head %}{% endblock %}
 </head>
 <body>
+{% if demo_mode %}<div class="demo-banner" role="note" lang="ar" dir="rtl">{{ demo_banner }}</div>{% endif %}
 {% block body %}
 <header class="topbar"><div class="in">
   <a class="brand" href="{% url 'programmes:dashboard' %}">

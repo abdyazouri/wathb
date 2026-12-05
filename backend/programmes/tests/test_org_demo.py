@@ -1,0 +1,145 @@
+"""The isolated /org/ demo: seed_org_demo's numbers (through the dashboard's own code) and DEMO_MODE's limits."""
+import datetime
+from collections import Counter
+
+from django.conf import settings
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
+
+from disputes.models import Dispute, DisputeStatus
+from programmes import ledger as L
+from programmes import views
+from programmes.i18n import text
+from programmes.management.commands import seed_org_demo as demo
+from programmes.models import InstitutionMember, MemberRole
+
+LOGIN = "presenter@wathb.invalid"
+PASSWORD = "demo-password-for-tests"
+
+DEMO_SETTINGS = dict(
+    DEMO_MODE=True,
+    ROOT_URLCONF="yawmiyati.demo_urls",
+    MIDDLEWARE=[settings.MIDDLEWARE[0], "programmes.demo.DemoModeMiddleware", *settings.MIDDLEWARE[1:]],
+    TEMPLATES=[{**settings.TEMPLATES[0], "OPTIONS": {**settings.TEMPLATES[0]["OPTIONS"], "context_processors": [
+        *settings.TEMPLATES[0]["OPTIONS"]["context_processors"], "programmes.demo.demo_mode"]}}],
+)
+
+
+@override_settings(ELIGIBILITY_HASH_KEY="test-demo-key")
+class SeedNumbersTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.programme = demo.build("جمعية للاختبار", LOGIN, PASSWORD, demo.DEFAULT_PROGRAMME_NAME)
+
+    def check_numbers(self, today=None):
+        ledger = L.Ledger(self.programme, today)
+        c = L.count(ledger.days)
+        self.assertEqual((c.total, c.verified, c.other_proof, c.pending), (113, 104, 5, 4))
+        self.assertEqual(dict(c.other_by_proof), {"ADMIN_PHONE": 3, "DISPUTE_RESOLVED": 2})
+        self.assertEqual((c.awaiting_ack, c.open_dispute), (2, 2))
+        self.assertEqual(L.eligible_stats(self.programme, ledger.days),
+                         {"listed": 24, "registered": 24, "worked": 24, "min_days": 4, "max_days": 5})
+        self.assertEqual(len({d.business_id for d in ledger.days}), 6)
+        self.assertEqual(c.wages_paid, 109 * 4000)
+        self.assertEqual((ledger.total_due, ledger.total_paid, ledger.budget_used), (208000, 156000, 208000))
+        # 2,080 of 18,000 is 11.6%: the dashboard rounds down and shows 11٪ (the example report says 12%).
+        self.assertEqual(ledger.budget_percent, 11)
+        per_week = Counter(d.week for d in ledger.days if d.kind == L.VERIFIED)
+        self.assertEqual([per_week[w] for w in ledger.weeks], [27, 23, 28, 26])
+        self.assertEqual([sum(line.amount_due for line in ledger.week_lines(w)) for w in ledger.weeks],
+                         [54000, 46000, 56000, 52000])
+        return ledger, c
+
+    def test_dashboard_numbers(self):
+        self.check_numbers()
+
+    def test_numbers_do_not_drift_with_the_date(self):
+        for later in (datetime.date(2026, 12, 6), datetime.date(2027, 1, 15), datetime.date(2028, 6, 1)):
+            with self.subTest(later=later):
+                self.check_numbers(later)
+
+    def test_attention_items(self):
+        ledger, c = self.check_numbers(datetime.date(2026, 12, 6))
+        t = text("ar")
+        items = [label for label, _ in views._attention(t, views.Fmt("ar"), ledger, c)]
+        self.assertEqual(items, [
+            t["att_disputes"].format(n="٢"),  # two open disputes
+            t["att_unpaid"].format(n="٦"),  # the W4 statement: six lines (businesses) awaiting payment
+            t["att_unconfirmed"].format(n="٢"),  # W3: B2 and B5
+            t["att_awaiting"].format(n="٢"),  # the dashboard also lists the two days awaiting the worker
+        ])
+
+    def test_payments_and_weeks(self):
+        ledger = L.Ledger(self.programme)
+        statuses = {w: Counter(line.status for line in ledger.week_lines(w)) for w in ledger.weeks}
+        self.assertEqual(statuses[ledger.weeks[0]], Counter({"CONFIRMED": 6}))
+        self.assertEqual(statuses[ledger.weeks[1]], Counter({"CONFIRMED": 6}))
+        self.assertEqual(statuses[ledger.weeks[2]], Counter({"CONFIRMED": 4, "PENDING": 2}))
+        self.assertEqual(statuses[ledger.weeks[3]], Counter({L.AWAITING_PAYMENT: 6}))
+        unconfirmed = sorted(line.business_name for line in ledger.week_lines(ledger.weeks[2]) if line.status == "PENDING")
+        self.assertEqual(unconfirmed, sorted(["بقالة الصفا", "مغسلة الندى"]))
+        paid_on = {line.payment.recorded_at.date() for line in ledger.lines.values() if line.payment}
+        self.assertEqual(paid_on, {datetime.date(2026, 11, 15), datetime.date(2026, 11, 22), datetime.date(2026, 11, 29)})
+        self.assertEqual(L.current_week(self.programme), ledger.weeks[3])
+
+    def test_disputes_and_dates(self):
+        disputes = Counter(Dispute.objects.filter(assignment__job__programme=self.programme).values_list("status", flat=True))
+        self.assertEqual(disputes, Counter({DisputeStatus.RESOLVED: 2, DisputeStatus.OPEN: 2}))
+        days = L.days(self.programme)
+        self.assertEqual(len(days), len({(d.worker_id, d.work_date) for d in days}), "nobody works twice on a date")
+        self.assertTrue(all(d.work_date.weekday() != 4 for d in days), "no work on Fridays")
+        fixed = sorted((d.work_date, d.pending_reason) for d in days if d.kind == L.PENDING)
+        self.assertEqual(fixed, [(datetime.date(2026, 11, 24), L.OPEN_DISPUTE), (datetime.date(2026, 11, 28), L.OPEN_DISPUTE),
+                                 (datetime.date(2026, 12, 2), L.AWAITING_ACK), (datetime.date(2026, 12, 3), L.AWAITING_ACK)])
+
+    def test_only_the_manager_can_sign_in(self):
+        members = {m.role: m for m in InstitutionMember.objects.select_related("user")}
+        self.assertEqual(members[MemberRole.MANAGER].user.email, LOGIN)
+        self.assertEqual(members[MemberRole.MANAGER].display_name, "مدير البرنامج (حساب العرض)")
+        self.assertTrue(members[MemberRole.MANAGER].user.check_password(PASSWORD))
+        self.assertFalse(members[MemberRole.ME].user.has_usable_password())
+        self.assertFalse(members[MemberRole.FINANCE].user.has_usable_password())
+        self.assertEqual(self.programme.donor, "")
+
+    def test_dashboard_page(self):
+        self.client.post("/org/login/", {"email": LOGIN, "password": PASSWORD})
+        response = self.client.get("/org/")
+        self.assertEqual(response.status_code, 200)
+        values = [card["value"] for card in response.context["cards"]]
+        self.assertEqual(values[:3], ["١٠٤", "٥", "٤"])
+        self.assertEqual(values[3], "٤٬٣٦٠ ₪")
+        self.assertEqual(values[6], "٢٬٠٨٠ ₪")
+        self.assertEqual([c["value"] for c in response.context["chart"]], ["٢٧", "٢٣", "٢٨", "٢٦"])
+
+
+class DemoModeTests(TestCase):
+    def test_seed_refused_outside_demo_mode(self):
+        with self.assertRaises(CommandError):
+            call_command("seed_org_demo")
+
+    @override_settings(**DEMO_SETTINGS)
+    def test_seed_refused_on_postgresql(self):
+        with self.assertRaises(CommandError):
+            call_command("seed_org_demo")
+
+    @override_settings(**DEMO_SETTINGS)
+    def test_only_org_pages_are_served(self):
+        for path in ("/api/v1/jobs/", "/api/v1/auth/login/", "/django-admin/", "/observer/login/", "/static/x.css"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+        self.assertRedirects(self.client.get("/"), "/org/login/", fetch_redirect_response=False)
+        robots = self.client.get("/robots.txt")
+        self.assertEqual(robots.content, b"User-agent: *\nDisallow: /\n")
+        self.assertEqual(self.client.get("/org/assets/fonts.css").status_code, 200)
+
+    @override_settings(**DEMO_SETTINGS)
+    def test_banner_on_sign_in(self):
+        response = self.client.get("/org/login/")
+        self.assertContains(response, "حساب عرض ببيانات تجريبية، وليس حسابًا حقيقيًا")
+        self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+
+    def test_no_banner_outside_demo_mode(self):
+        self.assertNotContains(self.client.get("/org/login/"), "حساب عرض ببيانات تجريبية")
