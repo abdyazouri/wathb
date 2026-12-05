@@ -546,3 +546,27 @@ data class AdminReportResponse(
 )
 
 data class ReportResolveRequest(val action: String, val note: String = "")
+
+// ── Institution programmes ────────────────────────────────────────────────────
+
+/** One row of «دفعات الدعم»: a weekly payment an institution says it sent to this business. */
+data class SupportPaymentResponse(
+    val id: String,
+    val institution: String,
+    val programme: String? = null,
+    @SerializedName("week_number") val weekNumber: Int,
+    @SerializedName("week_start") val weekStart: String,
+    @SerializedName("week_end") val weekEnd: String,
+    @SerializedName("verified_days") val verifiedDays: Int = 0,
+    /** Agorot. */
+    val amount: Long = 0,
+    @SerializedName("amount_display") val amountDisplay: String? = null,
+    val reference: String? = null,
+    /** PENDING, CONFIRMED or NOT_RECEIVED. */
+    val status: String,
+    @SerializedName("status_display") val statusDisplay: String? = null,
+    @SerializedName("recorded_at") val recordedAt: String? = null,
+    @SerializedName("responded_at") val respondedAt: String? = null,
+) {
+    val isPending: Boolean get() = status == "PENDING"
+}
