@@ -11,6 +11,7 @@ from wages.views import AdminStaleWageListView, AdminUnpaidWageListView
 from jobs.views import AdminBusinessJobsView, AdminJobPublishView
 from moderation.views import AdminReportListView, AdminReportResolveView
 from notifications.announcements import AdminAnnouncementView
+from programmes.api import AdminSupportPaymentIssuesView, AdminSupportPaymentResolveView
 
 urlpatterns = [
     path("businesses/", AdminBusinessListView.as_view(), name="admin-business-list"),
@@ -31,4 +32,7 @@ urlpatterns = [
     path("reports/", AdminReportListView.as_view(), name="admin-report-list"),
     path("reports/<uuid:pk>/resolve/", AdminReportResolveView.as_view(), name="admin-report-resolve"),
     path("announcements/", AdminAnnouncementView.as_view(), name="admin-announcements"),
+    path("support-payments/", AdminSupportPaymentIssuesView.as_view(), name="admin-support-payments"),
+    path("support-payments/<int:pk>/resolve/", AdminSupportPaymentResolveView.as_view(),
+         name="admin-support-payment-resolve"),
 ] + dispute_admin_urls + funding_admin_urls

@@ -30,6 +30,7 @@ class NotificationType(models.TextChoices):
     JOB_CREATED_BY_ADMIN = "JOB_CREATED_BY_ADMIN", "وظيفة أضافها المشرف نيابة عنك"
     JOB_PUBLISHED_BY_ADMIN = "JOB_PUBLISHED_BY_ADMIN", "وظيفة نشرها المشرف نيابة عنك"
     ADMIN_ANNOUNCEMENT = "ADMIN_ANNOUNCEMENT", "إشعار من الإدارة"
+    SUPPORT_PAYMENT_RECORDED = "SUPPORT_PAYMENT_RECORDED", "دفعة دعم من مؤسسة"
 
 
 class Notification(models.Model):
