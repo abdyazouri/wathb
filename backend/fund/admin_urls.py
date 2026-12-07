@@ -15,4 +15,11 @@ urlpatterns = [
     path("outbox/", v.OutboxView.as_view(), name="fund-outbox"),
     path("settings/", v.FundSettingsView.as_view(), name="fund-settings"),
     path("demo/simulate-donation/", v.DemoSimulateDonationView.as_view(), name="fund-demo-simulate-donation"),
+    path("check/preview/", v.CheckPreviewView.as_view(), name="fund-check-preview"),
+    path("check/history/", v.CheckHistoryView.as_view(), name="fund-check-history"),
+    path("check/run/", v.CheckRunView.as_view(), name="fund-check-run"),
+    path("programmes/<int:pk>/", v.FundProgrammeView.as_view(), name="fund-programme"),
+    path("weeks/<int:pk>/", v.FundWeekView.as_view(), name="fund-week"),
+    path("weeks/<int:pk>/settle-now/", v.SettleNowView.as_view(), name="fund-week-settle-now"),
+    path("statement-lines/<str:line>/payment/", v.FundPaymentView.as_view(), name="fund-line-payment"),
 ]

@@ -1,5 +1,7 @@
 """Demo data of the Wathb Fund (seed_org_demo, demo service only): «صندوق وَثْب», one LIVE campaign, 20 donations in
-USD, GBP, EUR and AUD (most for «بناء وترميم», some without a category) and one transfer batch covering the first 16.
+USD, GBP, EUR and AUD (most for «بناء وترميم», some without a category), one transfer batch covering the first 16, and
+two construction FUND programmes with their own test businesses: the first's quorum (960 ₪) fits the construction
+pool (about 3,770 ₪), the second's (4,320 ₪) does not, so the first weekly check activates one and the other waits.
 Donors are fictional (example.com); amounts are fixed, so the demo shows the same numbers on every build."""
 import datetime
 
@@ -20,6 +22,12 @@ DONATIONS = [  # (first name, amount in minor units, currency, category)
 ]
 TRANSFERRED = 16
 ILS_PER_USD = 3.65
+FUND_PROGRAMMES = [  # (name, support per day in agorot, [(business, capacity)])
+    ("صندوق وَثْب: ترميم البيوت", 2000, [("ورشة النخيل للبناء", 3), ("مقاولات الزيتونة", 5)]),
+    ("صندوق وَثْب: إعمار الورش", 4000, [("ورشة الصخر", 8), ("بناء المستقبل", 10)]),
+]
+FUND_BUSINESS_PHONE = "05900400{:02d}"
+FIRST_FUND_BUSINESS = 11  # after the six programme and four construction businesses of seed_org_demo
 
 
 def seed_fund():
@@ -42,4 +50,32 @@ def seed_fund():
     covered = donations[:TRANSFERRED]
     ils = round(sum(d.converted_amount for d in covered) * ILS_PER_USD)  # agorot (USD cents × rate)
     services.record_transfer(datetime.date(2026, 12, 3), ils, "BOP-DEMO-0001", covered)
+    seed_fund_programmes(fund)
     return campaign
+
+
+def seed_fund_programmes(fund):
+    from accounts.models import BusinessProfile, Role, User
+    from accounts.utils import normalize_phone
+    from programmes import services as programme_services
+    from programmes.models import FundingPath
+    start, end = datetime.date(2026, 11, 28), datetime.date(2027, 1, 29)  # Saturdays to Fridays; past weeks too
+    n = FIRST_FUND_BUSINESS
+    for name, support, businesses in FUND_PROGRAMMES:
+        programme = programme_services.create_programme(
+            institution=fund, name=name, funding_path=FundingPath.FUND, category="CONSTRUCTION", region="غزة",
+            start_date=start, end_date=end, reference_daily_wage=5000, support_per_day=support,
+            support_cap_per_day=support, support_budget=5_000_000, operating_days_per_week=6,
+            share_payment_method="يدفع صندوق وَثْب حصة الدعم لكل منشأة أسبوعيًا من حساب الحملات المخصص، "
+                                 "بعد كشف الأيام الموثّقة.")
+        for business_name, capacity in businesses:
+            phone = normalize_phone(FUND_BUSINESS_PHONE.format(n))
+            n += 1
+            user = User.objects.create_user(phone, None, role=Role.BUSINESS, is_verified=True)
+            user.set_unusable_password()
+            user.save(update_fields=["password"])
+            profile = BusinessProfile.objects.create(
+                user=user, is_test=True, legal_name=business_name, trade_name=business_name, location_city="غزة",
+                location_address="غزة", contact_name=business_name, contact_phone=phone,
+                verification_status="APPROVED", category="CONSTRUCTION", capacity=capacity)
+            programme_services.add_business(programme, profile, start)

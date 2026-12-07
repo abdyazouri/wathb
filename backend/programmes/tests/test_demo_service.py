@@ -53,8 +53,8 @@ class SeedAppLoginTests(APITestCase):
         rows = {b.legal_name: (b.category, b.capacity) for b in BusinessProfile.objects.all()}
         self.assertEqual(rows["مخبز السنابل"], ("FOOD", 2))
         self.assertEqual(rows["مستودع البيدر"], ("LOADING", 3))
-        construction = sorted(c for n, (cat, c) in rows.items() if cat == "CONSTRUCTION" and n != "ورشة الأمل للنجارة")
-        self.assertEqual(construction, [3, 5, 8, 10])
+        free = BusinessProfile.objects.filter(category="CONSTRUCTION", programme_memberships__isnull=True)
+        self.assertEqual(sorted(free.values_list("capacity", flat=True)), [3, 5, 8, 10])  # in no programme
         s = summary(self.programme)
         self.assertEqual((s["days"]["total"], s["days"]["verified"], s["support_due"]["amount"],
                           s["support_paid"]["amount"]), (113, 104, 208000, 156000))
@@ -62,7 +62,7 @@ class SeedAppLoginTests(APITestCase):
         later = make_programme(start=TODAY + 5 * DAY, category="CONSTRUCTION")
         names = [r["name"] for r in self.client.get(f"/api/v1/admin/programmes/{later.pk}/suggested-businesses/",
                                                     **bearer(admin)).data]
-        self.assertEqual(len(names), 5)  # the four new ones and the programme's carpentry workshop
+        self.assertEqual(len(names), 5)  # the four new ones and the carpentry workshop (fund ones overlap)
 
 
     def test_the_fund_is_seeded(self):
@@ -76,6 +76,21 @@ class SeedAppLoginTests(APITestCase):
         self.assertGreater(fund_services.balance("CONSTRUCTION"), 0)
         self.assertGreater(fund_services.unassigned_total(), 0)
         self.assertEqual(OutboxEmail.objects.count(), 20)
+
+    def test_the_first_fund_check_activates_one_programme(self):
+        from fund import services as fund_services
+        from fund import weekly
+        from fund.models import CheckTrigger, ProgrammeWeek
+        from programmes.models import Programme
+        week = datetime.date(2026, 11, 28)
+        quorums = {p.name: weekly.quorum(p, week)[0] for p in Programme.objects.filter(funding_path="FUND")}
+        self.assertEqual(sorted(quorums.values()), [96_000, 432_000])
+        balance = fund_services.balance("CONSTRUCTION")
+        self.assertLess(96_000, balance)
+        self.assertGreater(432_000, balance)
+        check, _ = weekly.run_check(week, CheckTrigger.DEMO)
+        self.assertEqual([pw.reserved for pw in ProgrammeWeek.objects.all()], [96_000])
+        self.assertEqual(fund_services.balance("CONSTRUCTION"), balance - 96_000)
 
 
 @override_settings(ELIGIBILITY_HASH_KEY=HASH_KEY)

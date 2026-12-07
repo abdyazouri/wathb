@@ -15,10 +15,13 @@ from rest_framework.views import APIView
 from accounts.permissions import IsAdminRole
 from fund import chuffed, services
 from fund.models import (
-    FEE_ACCOUNT, Campaign, CampaignKind, CampaignStatus, CategorySource, Donation, DonationSource, EntryKind,
+    FEE_ACCOUNT, ProgrammeWeek, ShortfallAlert, WeeklyCheck, WeekStatus, Campaign, CampaignKind, CampaignStatus, CategorySource, Donation, DonationSource, EntryKind,
     OutboxEmail, PoolEntry, TransferBatch,
 )
+from django.utils import timezone
+
 from jobs.models import JobCategory
+from programmes import ledger as L
 from yawmiyati.money import format_money
 
 NOT_FOUND = {"detail": "غير موجود."}
@@ -36,6 +39,17 @@ ERRORS = {
 }
 # Demo only: rough rates to the campaign currency for simulated donations (Chuffed sends the real converted amount).
 DEMO_RATES_TO_USD = {"USD": 1.0, "GBP": 1.27, "EUR": 1.08, "AUD": 0.66, "CAD": 0.73, "ILS": 0.27}
+
+
+class FundAdminView(APIView):
+    """Admin only. Every call first runs what is due lazily: a weekly check whose time has passed, settlements,
+    and the category fallback (there is no cron on the free service)."""
+    permission_classes = [IsAdminRole]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        from fund import weekly
+        weekly.lazy()
 
 
 def _error(code, http=status.HTTP_400_BAD_REQUEST):
@@ -88,8 +102,10 @@ def transfer_json(t):
 
 def entry_json(e):
     return {"id": e.pk, "kind": e.kind, "kind_display": EntryKind(e.kind).label, "amount": ils(e.amount),
-            "donation_id": e.donation_id, "programme_id": e.programme_id, "note": e.note,
-            "created_at": e.created_at.isoformat()}
+            "donation_id": e.donation_id, "programme_id": e.programme_id,
+            "programme": e.programme.name if e.programme_id else None,
+            "week_start": e.programme_week.week_start.isoformat() if e.programme_week_id else None,
+            "note": e.note, "created_at": e.created_at.isoformat()}
 
 
 def _fund():
@@ -99,10 +115,9 @@ def _fund():
 
 # ── campaigns ───────────────────────────────────────────────────────────────────
 
-class CampaignListView(APIView):
+class CampaignListView(FundAdminView):
     """GET/POST campaigns/ — {"title_ar", "title_en", "kind", "currency", "display_target"?, "chuffed_url"?,
     "chuffed_campaign_id"?, "start_date"?, "end_date"?}."""
-    permission_classes = [IsAdminRole]
 
     def get(self, request):
         rows = Campaign.objects.annotate(n=Count("donations"), raised=Sum("donations__converted_amount"))
@@ -139,9 +154,8 @@ class CampaignListView(APIView):
         return Response(campaign_json(campaign), status=status.HTTP_201_CREATED)
 
 
-class CampaignStatusView(APIView):
+class CampaignStatusView(FundAdminView):
     """POST campaigns/<id>/status/ {"status": DRAFT | LIVE | CLOSED}."""
-    permission_classes = [IsAdminRole]
 
     def post(self, request, pk):
         campaign = Campaign.objects.filter(pk=pk).first()
@@ -158,9 +172,8 @@ class CampaignStatusView(APIView):
 
 # ── donations ───────────────────────────────────────────────────────────────────
 
-class DonationListView(APIView):
+class DonationListView(FundAdminView):
     """GET donations/?campaign=&category=&state=in_transit|received|unassigned"""
-    permission_classes = [IsAdminRole]
 
     def get(self, request):
         services.apply_fallbacks()
@@ -180,9 +193,8 @@ class DonationListView(APIView):
         return Response([donation_json(d) for d in rows[:500]])
 
 
-class DonationCategoryView(APIView):
+class DonationCategoryView(FundAdminView):
     """POST donations/<id>/category/ {"category"} — set by the admin (source ADMIN)."""
-    permission_classes = [IsAdminRole]
 
     def post(self, request, pk):
         donation = Donation.objects.select_related("donor", "campaign").filter(pk=pk).first()
@@ -195,9 +207,8 @@ class DonationCategoryView(APIView):
         return Response(donation_json(donation))
 
 
-class DonationNewReferenceView(APIView):
+class DonationNewReferenceView(FundAdminView):
     """POST donations/<id>/new-reference/ — a new code, emailed through the outbox; the old one stops working."""
-    permission_classes = [IsAdminRole]
 
     def post(self, request, pk):
         donation = Donation.objects.select_related("donor", "campaign").filter(pk=pk).first()
@@ -208,9 +219,8 @@ class DonationNewReferenceView(APIView):
         return Response({**donation_json(donation), "outbox_email_id": email.pk if email else None})
 
 
-class DonationImportView(APIView):
+class DonationImportView(FundAdminView):
     """POST donations/import/ (multipart: file, campaign) — Chuffed's «Donation Data» CSV; idempotent on ID."""
-    permission_classes = [IsAdminRole]
 
     def post(self, request):
         campaign = Campaign.objects.filter(pk=request.data.get("campaign")).first() \
@@ -229,10 +239,9 @@ class DonationImportView(APIView):
 
 # ── transfers ───────────────────────────────────────────────────────────────────
 
-class TransferListView(APIView):
+class TransferListView(FundAdminView):
     """GET/POST transfers/ — {"received_on", "ils_received" (agorot), "bank_reference", and "donation_ids": [...]
     or "all_in_transit": true (every donation received by Chuffed and not yet transferred)}."""
-    permission_classes = [IsAdminRole]
 
     def get(self, request):
         return Response([transfer_json(t) for t in TransferBatch.objects.prefetch_related("donations")])
@@ -265,15 +274,14 @@ class TransferListView(APIView):
 
 # ── pools, outbox, settings ─────────────────────────────────────────────────────
 
-class PoolsView(APIView):
+class PoolsView(FundAdminView):
     """GET pools/ — balance per category with its entries, the unassigned balance, the in-transit total, the fees."""
-    permission_classes = [IsAdminRole]
 
     def get(self, request):
         services.apply_fallbacks()
         result = []
         for code, label in JobCategory.choices:
-            entries = list(PoolEntry.objects.filter(account=code)[:200])
+            entries = list(PoolEntry.objects.filter(account=code).select_related("programme", "programme_week")[:200])
             bal = services.balance(code)
             if entries or bal:
                 result.append({"category": code, "label": label, "balance": ils(bal),
@@ -287,12 +295,15 @@ class PoolsView(APIView):
                            "by_currency": [foreign(v, k) for k, v in sorted(transit["by_currency"].items())]},
             "fees": ils(services.balance(FEE_ACCOUNT)),
             "fee_percent": services.fund_settings().fee_percent,
+            "shortfalls": [{"id": a.pk, "programme": a.programme_week.programme.name,
+                            "week_start": a.programme_week.week_start.isoformat(), "amount": ils(a.amount)}
+                           for a in ShortfallAlert.objects.filter(resolved_at__isnull=True)
+                           .select_related("programme_week__programme")],
         })
 
 
-class OutboxView(APIView):
+class OutboxView(FundAdminView):
     """GET outbox/ — every email the fund would send (nothing leaves the server yet)."""
-    permission_classes = [IsAdminRole]
 
     def get(self, request):
         rows = OutboxEmail.objects.all()[:200]
@@ -300,13 +311,14 @@ class OutboxView(APIView):
                           "donation_id": e.donation_id, "created_at": e.created_at.isoformat()} for e in rows])
 
 
-class FundSettingsView(APIView):
+class FundSettingsView(FundAdminView):
     """GET/PATCH settings/ {"fee_percent" (0–50), "fallback_days" (1–365)}."""
-    permission_classes = [IsAdminRole]
 
     def get(self, request):
         s = services.fund_settings()
-        return Response({"fee_percent": s.fee_percent, "fallback_days": s.fallback_days})
+        return Response({"fee_percent": s.fee_percent, "fallback_days": s.fallback_days,
+                         "check_weekday": s.check_weekday, "check_time": s.check_time.strftime("%H:%M"),
+                         "priority_after_checks": s.priority_after_checks})
 
     def patch(self, request):
         s = services.fund_settings()
@@ -320,15 +332,15 @@ class FundSettingsView(APIView):
         s.save()
         after = {"fee_percent": s.fee_percent, "fallback_days": s.fallback_days}
         services.audit(request.user, "fund_settings_changed", "FundSettings", s.pk, before=before, after=after)
-        return Response(after)
+        return Response({**after, "check_weekday": s.check_weekday, "check_time": s.check_time.strftime("%H:%M"),
+                         "priority_after_checks": s.priority_after_checks})
 
 
 # ── demo ────────────────────────────────────────────────────────────────────────
 
-class DemoSimulateDonationView(APIView):
+class DemoSimulateDonationView(FundAdminView):
     """POST demo/simulate-donation/ {"email", "first_name", "amount" (minor units), "currency", "category"?} —
     demo service only (DEMO_MODE): a signed payload posted through the real webhook handler."""
-    permission_classes = [IsAdminRole]
 
     def post(self, request):
         if not getattr(settings, "DEMO_MODE", False):
@@ -371,3 +383,170 @@ class DemoSimulateDonationView(APIView):
             return Response({"detail": f"رفض المعالج المحاكاة ({reason})."}, status=400)
         donation = Donation.objects.select_related("donor", "campaign").get(chuffed_donation_id=str(donation_id))
         return Response(donation_json(donation), status=status.HTTP_201_CREATED)
+
+
+# ── the weekly check (fund.weekly) ──────────────────────────────────────────────
+
+def check_json(c):
+    return {"id": c.pk, "target_week": c.target_week.isoformat(), "trigger": c.trigger,
+            "trigger_display": c.get_trigger_display(), "run_at": c.run_at.isoformat(),
+            "categories": [{**cat, "category_display": category_label(cat["category"]),
+                            "balance_before": ils(cat["balance_before"]), "reserved": ils(cat["reserved"]),
+                            "balance_after": ils(cat["balance_after"]),
+                            "waiting": [{**w, "quorum": ils(w["quorum"])} for w in cat["waiting"]]}
+                           for cat in c.log.get("categories", [])]}
+
+
+class CheckPreviewView(FundAdminView):
+    """GET check/preview/ — per category: the balance, the waiting programmes (quorum, checks waited, coverage =
+    balance ÷ quorum), the set that would be activated now, and the balance after."""
+
+    def get(self, request):
+        from fund import weekly
+        p = weekly.preview()
+        for cat in p["categories"]:
+            cat["category_display"] = category_label(cat["category"])
+            cat["balance"], cat["would_reserve"], cat["balance_after"] = (
+                ils(cat["balance"]), ils(cat["would_reserve"]), ils(cat["balance_after"]))
+            for w in cat["waiting"]:
+                w["quorum"] = ils(w["quorum"])
+        return Response({**p, "demo_mode": bool(getattr(settings, "DEMO_MODE", False))})
+
+
+class CheckHistoryView(FundAdminView):
+    """GET check/history/ — the checks, newest first, with their per-category log."""
+
+    def get(self, request):
+        return Response([check_json(c) for c in WeeklyCheck.objects.all()[:52]])
+
+
+class CheckRunView(FundAdminView):
+    """POST check/run/ — runs the check whose time has passed, if it has not run yet. Demo service only:
+    {"week_start": "YYYY-MM-DD"} (a Saturday, past weeks allowed) runs it for that week at once."""
+
+    def post(self, request):
+        from fund import weekly
+        from fund.models import CheckTrigger
+        week = request.data.get("week_start")
+        if week:
+            if not getattr(settings, "DEMO_MODE", False):
+                return Response({"detail": "اختيار الأسبوع متاح في الخدمة التجريبية فقط."}, status=403)
+            try:
+                target = datetime.date.fromisoformat(week)
+            except ValueError:
+                return Response({"detail": "الأسبوع بصيغة YYYY-MM-DD."}, status=400)
+            if target.weekday() != 5:
+                return Response({"detail": "الأسبوع يبدأ يوم سبت."}, status=400)
+            trigger = CheckTrigger.DEMO
+        else:
+            target = weekly.due_check()
+            if target is None:
+                return Response({"detail": "لم يحن موعد الفحص، أو جرى لهذا الأسبوع."}, status=409)
+            trigger = CheckTrigger.ADMIN
+        check, created = weekly.run_check(target, trigger, actor=request.user)
+        if not created:
+            return Response({"detail": "جرى الفحص لهذا الأسبوع من قبل.", "check": check_json(check)}, status=409)
+        return Response(check_json(check), status=status.HTTP_201_CREATED)
+
+
+def fund_line_json(programme, line):
+    return {"id": f"{line.programme_id}-{line.week:%Y%m%d}-{line.business_id}",
+            "statement_line_id": line.frozen.pk if line.frozen else None, "business_id": line.business_id,
+            "business": line.business_name, "verified_days": line.verified_days,
+            "adjustment_days": line.adjustment_days, "amount_due": ils(line.amount_due), "status": line.status,
+            "payment": {"amount": ils(line.payment.amount), "reference": line.payment.reference,
+                        "recorded_at": line.payment.recorded_at.isoformat(),
+                        "business_status": line.payment.business_status} if line.payment else None,
+            "can_pay": line.frozen is None and line.amount_due > 0}
+
+
+def week_json(pw, ledger):
+    from fund import weekly
+    lines = ledger.week_lines(pw.week_start)
+    due = sum(l.amount_due for l in lines)
+    paid = sum(l.payment.amount for l in lines if l.payment)
+    return {"id": pw.pk, "week_start": pw.week_start.isoformat(),
+            "week_end": (pw.week_start + datetime.timedelta(days=6)).isoformat(), "status": pw.status,
+            "status_display": pw.get_status_display(), "reserved": ils(pw.reserved),
+            "held": ils(weekly.held(pw)), "due": ils(pw.final_due if pw.final_due is not None else due),
+            "paid": ils(paid), "released": ils(pw.released or 0),
+            "settles_on": (pw.week_start + datetime.timedelta(days=6 + weekly.SETTLE_AFTER_DAYS)).isoformat()}
+
+
+class FundProgrammeView(FundAdminView):
+    """GET programmes/<id>/ — a FUND programme: its quorum for the next target week with the numbers behind it,
+    its state (تجميع / مفعّل للأسبوع … / تسوية) and its weeks (reserved, due, paid, released)."""
+
+    def get(self, request, pk):
+        from fund import weekly
+        from programmes.models import FundingPath, Programme
+        programme = Programme.objects.filter(pk=pk, funding_path=FundingPath.FUND).first()
+        if programme is None:
+            return Response(NOT_FOUND, status=404)
+        today = timezone.localdate()
+        target = weekly.next_saturday(today)
+        amount, details = weekly.quorum(programme, target)
+        weeks = list(ProgrammeWeek.objects.filter(programme=programme))
+        current = next((w for w in weeks if w.status == WeekStatus.ACTIVE), None)
+        if current and today <= current.week_start + datetime.timedelta(days=6):
+            state, label = "ACTIVE", f"مفعّل للأسبوع الذي يبدأ {current.week_start.isoformat()}"
+        elif current:
+            state, label = "SETTLING", "تسوية"
+        else:
+            state, label = "COLLECTING", "تجميع"
+        ledger = L.Ledger(programme)
+        return Response({
+            "programme_id": programme.pk, "state": state, "state_display": label,
+            "target_week": target.isoformat(), "quorum": ils(amount),
+            "quorum_details": {**details, "support_per_day": ils(details["support_per_day"])},
+            "checks_waited": weekly.checks_waited(programme), "category_balance": ils(services.balance(programme.category)),
+            "weeks": [week_json(w, ledger) for w in weeks]})
+
+
+class FundWeekView(FundAdminView):
+    """GET weeks/<id>/ — a programme week and its statement lines."""
+
+    def get(self, request, pk):
+        pw = ProgrammeWeek.objects.select_related("programme").filter(pk=pk).first()
+        if pw is None:
+            return Response(NOT_FOUND, status=404)
+        ledger = L.Ledger(pw.programme)
+        return Response({**week_json(pw, ledger), "programme_id": pw.programme_id, "programme": pw.programme.name,
+                         "lines": [fund_line_json(pw.programme, l) for l in ledger.week_lines(pw.week_start)]})
+
+
+class FundPaymentView(FundAdminView):
+    """POST statement-lines/<line>/payment/ {"reference"} — the Wathb admin, acting as the fund's finance, records
+    the payment of a FUND programme's line through the institutions' payment service; the business confirms it."""
+
+    def post(self, request, line):
+        import re as _re
+        from programmes.models import FundingPath, Programme
+        match = _re.match(r"^(\d+)-(\d{8})-(\d+)$", line)
+        programme = Programme.objects.filter(pk=match.group(1), funding_path=FundingPath.FUND).first() if match else None
+        if programme is None:
+            return Response(NOT_FOUND, status=404)
+        week = datetime.datetime.strptime(match.group(2), "%Y%m%d").date()
+        try:
+            L.record_payment(programme, week, int(match.group(3)), request.data.get("reference") or "", request.user)
+        except L.PaymentError as exc:
+            code = str(exc)
+            messages = {"reference_required": "رقم العملية مطلوب.", "already_paid": "سُجّلت دفعة لهذا السطر من قبل.",
+                        "nothing_due": "لا مستحق في هذا السطر.", "no_line": "السطر غير موجود."}
+            return Response({"error": code, "detail": messages.get(code, code)},
+                            status={"no_line": 404, "already_paid": 409}.get(code, 400))
+        return Response(fund_line_json(programme, L.Ledger(programme).line(week, int(match.group(3)))), status=201)
+
+
+class SettleNowView(FundAdminView):
+    """POST weeks/<id>/settle-now/ — demo service only: settle the week at once."""
+
+    def post(self, request, pk):
+        if not getattr(settings, "DEMO_MODE", False):
+            return Response({"detail": "متاح في الخدمة التجريبية فقط."}, status=403)
+        from fund import weekly
+        pw = ProgrammeWeek.objects.select_related("programme").filter(pk=pk).first()
+        if pw is None:
+            return Response(NOT_FOUND, status=404)
+        weekly.settle(pw, request.user)
+        return Response(week_json(pw, L.Ledger(pw.programme)))

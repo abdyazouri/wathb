@@ -4,7 +4,8 @@ Money path: a donation (Chuffed) is "in transit" until a TransferBatch records t
 account; the batch is split over its donations by converted amount (largest remainder, so the parts add up
 exactly). A received donation with a category enters that category's pool (CREDIT, net of Wathb's declared fee,
 which is booked as FEE); without one it waits as "unassigned" and, after the fallback days, goes to the category
-whose waiting fund programmes lack the most money (FALLBACK), and the donor is told.
+whose waiting fund programmes lack the most money (FALLBACK), and the donor is told. The weekly check (fund.weekly)
+reserves programme quorums from the pools and releases what a settled week did not spend.
 """
 import datetime
 import hashlib
@@ -130,12 +131,12 @@ def balance(account):
     return PoolEntry.objects.filter(account=account).aggregate(s=Sum("amount"))["s"] or 0
 
 
-def append_entry(account, kind, amount, donation=None, programme=None, note=""):
+def append_entry(account, kind, amount, donation=None, programme=None, note="", programme_week=None):
     """The only way to write the ledger. A category never goes below zero."""
     if account != FEE_ACCOUNT and balance(account) + amount < 0:
         raise FundError("pool_below_zero")
     return PoolEntry.objects.create(account=account, kind=kind, amount=amount, donation=donation,
-                                    programme=programme, note=note[:200])
+                                    programme=programme, programme_week=programme_week, note=note[:200])
 
 
 def credit(donation, actor=None, reason=""):

@@ -9,6 +9,8 @@ never a programme) until the weekly check (a later task) moves it into fund prog
 - PoolEntry is append-only. A category's balance is the sum of its entries (account = the category) and never
   goes below zero; Wathb's declared fee is booked on the account FEE.
 """
+import datetime
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -127,6 +129,10 @@ class FundSettings(models.Model):
 
     fee_percent = models.PositiveSmallIntegerField(default=0, help_text="Wathb's declared fee, whole percent.")
     fallback_days = models.PositiveSmallIntegerField(default=30)
+    check_weekday = models.PositiveSmallIntegerField(default=2, help_text="Python weekday (Monday 0): 2 = Wednesday.")
+    check_time = models.TimeField(default=datetime.time(18, 0), help_text="Asia/Gaza.")
+    priority_after_checks = models.PositiveSmallIntegerField(
+        default=3, help_text="A programme that waited this many checks is served first.")
     updated_at = models.DateTimeField(auto_now=True)
 
 
@@ -150,6 +156,8 @@ class PoolEntry(models.Model):
     donation = models.ForeignKey(Donation, on_delete=models.PROTECT, null=True, blank=True, related_name="entries")
     programme = models.ForeignKey("programmes.Programme", on_delete=models.PROTECT, null=True, blank=True,
                                   related_name="fund_entries")
+    programme_week = models.ForeignKey("fund.ProgrammeWeek", on_delete=models.PROTECT, null=True, blank=True,
+                                       related_name="entries")
     note = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -177,3 +185,66 @@ class OutboxEmail(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-pk"]
+
+
+# ── the weekly check (fund.weekly) ───────────────────────────────────────────────
+
+class WeekStatus(models.TextChoices):
+    ACTIVE = "ACTIVE", "مفعّل"
+    SETTLED = "SETTLED", "مُسوّى"
+
+
+class ProgrammeWeek(models.Model):
+    """A FUND programme activated for one week (Saturday to Friday): its quorum reserved from the category pool.
+    Settled seven days after the week ends: what was not due goes back (RELEASE)."""
+
+    programme = models.ForeignKey("programmes.Programme", on_delete=models.PROTECT, related_name="fund_weeks")
+    week_start = models.DateField()
+    status = models.CharField(max_length=10, choices=WeekStatus.choices, default=WeekStatus.ACTIVE)
+    reserved = models.PositiveBigIntegerField(help_text="Agorot: the quorum reserved at activation.")
+    final_due = models.PositiveBigIntegerField(null=True, blank=True)
+    released = models.PositiveBigIntegerField(null=True, blank=True)
+    weekly_check = models.ForeignKey("fund.WeeklyCheck", on_delete=models.PROTECT, null=True, blank=True,
+                                     related_name="activated")
+    activated_at = models.DateTimeField(auto_now_add=True)
+    settled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-week_start"]
+        constraints = [models.UniqueConstraint(fields=["programme", "week_start"], name="one_fund_week_per_programme")]
+
+
+class CheckTrigger(models.TextChoices):
+    SCHEDULE = "SCHEDULE", "مجدول"
+    LAZY = "LAZY", "تلقائي عند الطلب"
+    ADMIN = "ADMIN", "المشرف"
+    DEMO = "DEMO", "عرض"
+
+
+class WeeklyCheck(models.Model):
+    """One per target week. log: per category the balance before, the waiting programmes (quorum, checks waited),
+    the chosen set, the total reserved and the balance after."""
+
+    target_week = models.DateField(unique=True)
+    trigger = models.CharField(max_length=10, choices=CheckTrigger.choices)
+    run_at = models.DateTimeField(auto_now_add=True)
+    log = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-target_week"]
+
+
+class ProgrammeQueue(models.Model):
+    """How many checks a FUND programme has waited since its last activation."""
+
+    programme = models.OneToOneField("programmes.Programme", on_delete=models.CASCADE, related_name="fund_queue")
+    checks_waited = models.PositiveIntegerField(default=0)
+
+
+class ShortfallAlert(models.Model):
+    """A settled week owes more than the pool can reserve (a day verified after settlement)."""
+
+    programme_week = models.ForeignKey(ProgrammeWeek, on_delete=models.PROTECT, related_name="shortfalls")
+    amount = models.PositiveBigIntegerField(help_text="Agorot still missing.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)

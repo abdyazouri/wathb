@@ -32,6 +32,9 @@ def operating_dates(programme, week, today):
 
 def _week_to_fill(programme, today, week=None):
     from jobs.models import JobListing
+    from programmes.models import FundingPath
+    if programme.funding_path == FundingPath.FUND:
+        return _fund_week_to_fill(programme, today, week)
     weeks = [w for w in L.programme_weeks(programme) if operating_dates(programme, w, today)]
     if week is not None:
         if week not in weeks:
@@ -42,6 +45,24 @@ def _week_to_fill(programme, today, week=None):
         if not any(w <= d <= w + datetime.timedelta(days=6) for d in used):
             return w
     raise SimulationError("لا أسبوع فارغًا بدأ بعد في هذا البرنامج. أنشئ برنامجًا يبدأ في تاريخ مضى، أو اختر أسبوعًا.")
+
+
+def _fund_week_to_fill(programme, today, week=None):
+    """A FUND programme is supported only in the weeks the fund's check activated: the oldest ACTIVE week with no
+    days yet (and operating days up to today)."""
+    from fund.models import ProgrammeWeek, WeekStatus
+    from jobs.models import JobListing
+    active = list(ProgrammeWeek.objects.filter(programme=programme, status=WeekStatus.ACTIVE).order_by("week_start")
+                  .values_list("week_start", flat=True))
+    if week is not None:
+        if week not in active:
+            raise SimulationError("هذا الأسبوع غير مفعّل لهذا البرنامج.")
+        return week
+    used = set(JobListing.objects.filter(programme=programme).values_list("work_date", flat=True))
+    for w in active:
+        if operating_dates(programme, w, today) and not any(w <= d <= w + datetime.timedelta(days=6) for d in used):
+            return w
+    raise SimulationError("لا أسبوع مفعّل فارغ قد بدأ لهذا البرنامج. شغّل فحص الصندوق لأسبوع مضى أولًا.")
 
 
 def _workers(programme):

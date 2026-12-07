@@ -9,6 +9,8 @@ class AppConfigView(APIView):
     authentication_classes = []
 
     def get(self, request):
+        from fund import weekly
+        weekly.lazy()  # no cron on the free service: the fund's weekly check runs on the first call after its time
         data = {
             "min_supported_version_code": settings.APP_MIN_SUPPORTED_VERSION_CODE,
             "latest_version_code": settings.APP_LATEST_VERSION_CODE,

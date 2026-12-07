@@ -95,6 +95,10 @@ def days(programme, today=None):
         job__programme=programme, job__work_date__lte=today,
         status__in=[AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE, AssignmentStatus.COMPLETED],
     ).select_related("job__business", "wage_obligation").order_by("job__work_date", "offered_at"))
+    if programme.funding_path == "FUND":  # the fund supports only the weeks its check activated
+        from fund.models import ProgrammeWeek
+        active = set(ProgrammeWeek.objects.filter(programme=programme).values_list("week_start", flat=True))
+        tasks = [t for t in tasks if week_start(t.job.work_date) in active]
     disputed = _open_dispute_assignments([t.pk for t in tasks])
     result = []
     for task in tasks:
