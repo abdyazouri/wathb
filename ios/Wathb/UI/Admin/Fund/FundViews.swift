@@ -6,6 +6,8 @@ struct FundHubView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                AdminToolRow(title: "فحص الأربعاء", subtitle: "النصاب والأوعية، وأي البرامج تُفعَّل هذا الأسبوع",
+                             icon: "calendar.badge.checkmark") { FundCheckView() }
                 AdminToolRow(title: "الحملات", subtitle: "حملات Chuffed وحالتها", icon: "megaphone.fill") { CampaignsView() }
                 AdminToolRow(title: "التبرعات", subtitle: "في الطريق، وصلت، بلا فئة", icon: "heart.fill") { DonationsView() }
                 AdminToolRow(title: "التحويلات", subtitle: "ما وصل إلى حساب الصندوق بالشيكل",
@@ -502,6 +504,10 @@ struct PoolsView: View {
                              pools.inTransit.byCurrency.map(\.display).joined(separator: " · "))
                     }
                     tile("رسوم وَثْب المعلنة (\(pools.feePercent.arabic)٪)", pools.fees.display, nil)
+                    ForEach(pools.shortfalls) { a in
+                        Note(text: "عجز: «\(a.programme)» لأسبوع \(FundWeekLabels.saturday(a.weekStart)) ينقصه \(a.amount.display) (يوم وُثّق بعد التسوية والوعاء لا يكفي).",
+                             background: Brand.error.opacity(0.12), foreground: Brand.error)
+                    }
                     SectionHeading(title: "الأوعية حسب الفئة")
                     if pools.categories.isEmpty { Note(text: "لا رصيد في أي فئة بعد.", background: Brand.cream) }
                     ForEach(pools.categories) { pool in
@@ -555,6 +561,10 @@ struct PoolEntriesView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(e.kindDisplay).font(.wathb(15, .medium))
+                    if let programme = e.programme {
+                        Text(e.weekStart.map { "\(programme) · أسبوع \(FundWeekLabels.saturday($0))" } ?? programme)
+                            .font(.wathb(13)).foregroundStyle(Brand.muted)
+                    }
                     Text(ArabicFormat.date(e.createdAt)).font(.wathb(12)).foregroundStyle(Brand.muted)
                 }
                 Spacer()

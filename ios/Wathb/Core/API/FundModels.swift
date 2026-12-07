@@ -64,6 +64,8 @@ struct FundPoolEntry: Decodable, Identifiable, Hashable {
     let kindDisplay: String
     let amount: FundAmount
     let donationId: Int?
+    let programme: String?
+    let weekStart: String?
     let createdAt: String
 }
 
@@ -83,6 +85,14 @@ struct FundPools: Decodable {
     let inTransit: Transit
     let fees: FundAmount
     let feePercent: Int
+    let shortfalls: [FundShortfall]
+}
+
+struct FundShortfall: Decodable, Identifiable, Hashable {
+    let id: Int
+    let programme: String
+    let weekStart: String
+    let amount: FundAmount
 }
 
 struct FundOutboxEmail: Decodable, Identifiable, Hashable {
@@ -129,3 +139,133 @@ struct SimulateDonationRequest: Encodable {
     let currency: String
     let category: String
 }
+
+
+// MARK: - The weekly check («فحص الأربعاء»)
+
+struct CheckWaitingProgramme: Decodable, Identifiable, Hashable {
+    let programmeId: Int
+    let name: String
+    let institution: String?
+    let quorum: FundAmount
+    let checksWaited: Int
+    let coveragePercent: Int?
+    let wouldActivate: Bool?
+    var id: Int { programmeId }
+}
+
+struct CheckPreviewCategory: Decodable, Identifiable {
+    let category: String
+    let categoryDisplay: String
+    let balance: FundAmount
+    let note: String
+    let waiting: [CheckWaitingProgramme]
+    let wouldReserve: FundAmount
+    let balanceAfter: FundAmount
+    var id: String { category }
+}
+
+struct CheckPreview: Decodable {
+    let targetWeek: String
+    let canRunNow: Bool
+    let demoMode: Bool
+    let checkTime: String
+    let categories: [CheckPreviewCategory]
+}
+
+struct CheckLogCategory: Decodable, Identifiable {
+    let category: String
+    let categoryDisplay: String
+    let balanceBefore: FundAmount
+    let reserved: FundAmount
+    let balanceAfter: FundAmount
+    let chosen: [Int]
+    let waiting: [CheckWaitingProgramme]
+    let note: String
+    var id: String { category }
+}
+
+struct CheckRecord: Decodable, Identifiable {
+    let id: Int
+    let targetWeek: String
+    let triggerDisplay: String
+    let runAt: String
+    let categories: [CheckLogCategory]
+}
+
+struct QuorumBusiness: Decodable, Identifiable, Hashable {
+    let businessId: Int
+    let name: String
+    let capacity: Int
+    let days: Int
+    let workerDays: Int
+    var id: Int { businessId }
+}
+
+struct QuorumDetails: Decodable {
+    let supportPerDay: FundAmount
+    let operatingDays: Int
+    let workerDays: Int
+    let businesses: [QuorumBusiness]
+}
+
+struct FundWeek: Decodable, Identifiable, Hashable {
+    let id: Int
+    let weekStart: String
+    let weekEnd: String
+    let status: String
+    let statusDisplay: String
+    let reserved: FundAmount
+    let held: FundAmount
+    let due: FundAmount
+    let paid: FundAmount
+    let released: FundAmount
+    let settlesOn: String
+}
+
+struct FundProgrammeStatus: Decodable {
+    let state: String
+    let stateDisplay: String
+    let targetWeek: String
+    let quorum: FundAmount
+    let quorumDetails: QuorumDetails
+    let checksWaited: Int
+    let categoryBalance: FundAmount
+    let weeks: [FundWeek]
+}
+
+struct FundLinePayment: Decodable, Hashable {
+    let amount: FundAmount
+    let reference: String
+    let businessStatus: String
+}
+
+struct FundLine: Decodable, Identifiable, Hashable {
+    let id: String
+    let business: String
+    let verifiedDays: Int
+    let adjustmentDays: Int
+    let amountDue: FundAmount
+    let status: String
+    let payment: FundLinePayment?
+    let canPay: Bool
+}
+
+struct FundWeekDetail: Decodable {
+    let id: Int
+    let weekStart: String
+    let weekEnd: String
+    let status: String
+    let statusDisplay: String
+    let reserved: FundAmount
+    let held: FundAmount
+    let due: FundAmount
+    let paid: FundAmount
+    let released: FundAmount
+    let settlesOn: String
+    let programme: String
+    let lines: [FundLine]
+}
+
+struct CheckRunRequest: Encodable { let weekStart: String? }
+struct ReferenceRequest: Encodable { let reference: String }

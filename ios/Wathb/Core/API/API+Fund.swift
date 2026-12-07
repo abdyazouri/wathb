@@ -47,4 +47,30 @@ extension API {
     static func simulateDonation(_ r: SimulateDonationRequest) async throws -> FundDonation {
         try await fund.post("admin/fund/demo/simulate-donation/", r)
     }
+
+    // MARK: The weekly check
+
+    static func fundCheckPreview() async throws -> CheckPreview { try await fund.get("admin/fund/check/preview/") }
+
+    static func fundCheckHistory() async throws -> [CheckRecord] { try await fund.get("admin/fund/check/history/") }
+
+    /// weekStart (a Saturday): the demo service only.
+    static func runFundCheck(weekStart: String?) async throws -> CheckRecord {
+        try await fund.post("admin/fund/check/run/", CheckRunRequest(weekStart: weekStart))
+    }
+
+    static func fundProgramme(_ id: Int) async throws -> FundProgrammeStatus {
+        try await fund.get("admin/fund/programmes/\(id)/")
+    }
+
+    static func fundWeek(_ id: Int) async throws -> FundWeekDetail { try await fund.get("admin/fund/weeks/\(id)/") }
+
+    static func recordFundPayment(line: String, reference: String) async throws -> FundLine {
+        try await fund.post("admin/fund/statement-lines/\(line)/payment/", ReferenceRequest(reference: reference))
+    }
+
+    /// The demo service only.
+    static func settleFundWeekNow(_ id: Int) async throws -> FundWeek {
+        try await fund.post("admin/fund/weeks/\(id)/settle-now/")
+    }
 }

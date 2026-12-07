@@ -271,8 +271,9 @@ class DemoEndpointTests(WeeklyBase):
                                           format="json", **self.auth()).status_code, 409)
         sim = self.client.post("/api/v1/admin/demo/simulate-week/", {"programme": p.pk}, format="json", **self.auth())
         self.assertEqual((sim.status_code, sim.data.get("week_start")), (201, PAST.isoformat()), sim.data)
-        self.assertEqual(sim.data["days_created"], 12)  # capacity 2 × 6 days
+        self.assertEqual(sim.data["days_created"], 10)  # capacity 2 × 5 days (the demo leaves the last day quiet)
         pw = ProgrammeWeek.objects.get()
         settled = self.client.post(f"/api/v1/admin/fund/weeks/{pw.pk}/settle-now/", **self.auth()).data
         self.assertEqual((settled["status"], settled["due"]["amount"], settled["released"]["amount"]),
-                         ("SETTLED", 24_000, 0))
+                         ("SETTLED", 20_000, 4_000))
+        self.assertEqual(services.balance("CONSTRUCTION"), 30_000 - 24_000 + 4_000)

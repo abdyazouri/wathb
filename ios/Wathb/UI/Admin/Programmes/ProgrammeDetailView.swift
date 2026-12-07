@@ -13,6 +13,7 @@ struct ProgrammeDetailView: View {
     @State private var ending: ProgrammeMembership?
     @State private var simulating = false
     @State private var toast: String?
+    @State private var reloadToken = 0
     private var session: Session { .shared }
 
     var body: some View {
@@ -21,6 +22,9 @@ struct ProgrammeDetailView: View {
                 if let programme {
                     header(programme)
                     details(programme)
+                    if programme.fundingPath == "FUND" {
+                        FundProgrammeSection(programmeId: programme.id, reloadToken: reloadToken)
+                    }
                     businessesSection(programme)
                     summarySection
                     if session.demoMode {
@@ -171,6 +175,7 @@ struct ProgrammeDetailView: View {
             async let s = API.programmeSummary(id)
             (programme, summary) = try await (p, s)
             error = nil
+            reloadToken += 1
         } catch {
             if programme == nil { self.error = error.localizedDescription } else { toast = error.localizedDescription }
         }
