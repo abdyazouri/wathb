@@ -323,9 +323,10 @@ class AdminApiTests(ApiTestBase):
         for i in range(3):
             make_day(old, busy, make_worker(f"+97059971010{i}"), TODAY - (15 - i) * DAY, "VERIFIED_PAID", "WORKER_ACK")
         services.add_business(make_programme(start=TODAY + 5 * DAY), taken, TODAY + 5 * DAY)
+        ours = {"مخبز مشغول", "مخبز هادئ", "بلا سعة", "بقالة", "غير موثقة", "في برنامج آخر"}
         rows = self.call(self.admin, "get", f"/api/v1/admin/programmes/{programme.pk}/suggested-businesses/").data
-        self.assertEqual([(r["name"], r["supported_days_30"], r["capacity"]) for r in rows],
-                         [("مخبز هادئ", 0, 1), ("مخبز مشغول", 3, 2)])
+        self.assertEqual([(r["name"], r["supported_days_30"], r["capacity"]) for r in rows if r["name"] in ours],
+                         [("مخبز هادئ", 0, 1), ("مخبز مشغول", 3, 2)])  # (the demo seed's FOOD bakery may follow)
 
         url = f"/api/v1/admin/programmes/{programme.pk}/businesses/"
         refused = self.call(self.admin, "post", url, {"business_ids": [quiet.pk, taken.pk]})
@@ -336,7 +337,8 @@ class AdminApiTests(ApiTestBase):
         caps = {r["name"]: (r["weekly_cap"], r["joined_on"]) for r in added.data}
         self.assertEqual(caps["مخبز هادئ"], (5, programme.start_date.isoformat()))
         self.assertEqual(caps["مخبز مشغول"], (10, programme.start_date.isoformat()))
-        self.assertEqual(self.call(self.admin, "get", f"/api/v1/admin/programmes/{programme.pk}/suggested-businesses/").data, [])
+        after = self.call(self.admin, "get", f"/api/v1/admin/programmes/{programme.pk}/suggested-businesses/").data
+        self.assertFalse({r["name"] for r in after} & ours)
         pb = added.data[0]["id"]
         left = self.call(self.admin, "post", f"{url}{pb}/leave/", {"left_on": (TODAY + 20 * DAY).isoformat()})
         self.assertEqual((left.status_code, left.data["left_on"]), (200, (TODAY + 20 * DAY).isoformat()))

@@ -1,17 +1,18 @@
-"""The isolated demo of the /org/ pages (settings.DEMO_MODE, yawmiyati.settings.demo only)."""
+"""The isolated demo service (settings.DEMO_MODE, yawmiyati.settings.demo only): the /org/ pages and the mobile
+API (/api/v1/) for the «وَثْب تجريبي» iPhone build, on fictional data."""
 from django.conf import settings
 from django.core.handlers.exception import response_for_exception
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect
 
 BANNER = "حساب عرض ببيانات تجريبية، وليس حسابًا حقيقيًا"
-ALLOWED_PREFIXES = ("/org/", "/api/v1/health/")
+ALLOWED_PREFIXES = ("/org/", "/api/v1/")
 ALLOWED_PATHS = ("/", "/robots.txt")
 
 
 class DemoModeMiddleware:
-    """Serves only what the /org/ pages need, the health check and robots.txt; everything else (the mobile
-    API, Django admin, the observer pages) is 404, signed in or not. No page may be indexed."""
+    """Serves only the /org/ pages, the mobile API (/api/v1/) and robots.txt; everything else (Django admin,
+    the observer pages) is 404, signed in or not. No page may be indexed."""
 
     def __init__(self, get_response):
         self.get_response = get_response

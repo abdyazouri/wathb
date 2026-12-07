@@ -155,12 +155,20 @@ class DemoModeTests(TestCase):
             call_command("seed_org_demo")
 
     @override_settings(**DEMO_SETTINGS)
-    def test_only_org_pages_are_served(self):
-        for path in ("/api/v1/jobs/", "/api/v1/auth/login/", "/django-admin/", "/observer/login/", "/static/x.css"):
+    def test_only_org_pages_and_the_api_are_served(self):
+        for path in ("/django-admin/", "/django-admin/login/", "/observer/", "/observer/login/", "/static/x.css"):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 404)
                 self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+        # The mobile API is served for the iPhone demo build (its own rules: sign-in needed, POST only, ...).
+        for path, code in (("/api/v1/jobs/", 401), ("/api/v1/auth/login/", 405), ("/api/v1/app/config/", 200),
+                           ("/api/v1/org/me/", 401), ("/api/v1/admin/programmes/", 401)):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, code)
+                self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+        self.assertIs(self.client.get("/api/v1/app/config/").data["demo_mode"], True)
         self.assertRedirects(self.client.get("/"), "/org/login/", fetch_redirect_response=False)
         robots = self.client.get("/robots.txt")
         self.assertEqual(robots.content, b"User-agent: *\nDisallow: /\n")

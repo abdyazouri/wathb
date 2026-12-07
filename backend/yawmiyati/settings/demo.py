@@ -7,11 +7,12 @@ gone when the service restarts or sleeps, because the instance's disk goes back 
 - Never PostgreSQL: DATABASES is replaced, so every DB_* variable is ignored, and any other engine is refused.
 - Nothing leaves the demo: no push (the Firebase credentials variable is cleared), console email, no SMS or
   WhatsApp, JAWWAL_PAY_AUTOMATIC off whatever the environment says.
-- Only /org/, /api/v1/health/ and robots.txt are served (programmes.demo.DemoModeMiddleware); the rest is 404.
+- Only /org/, the mobile API (/api/v1/, for the «وَثْب تجريبي» iPhone build) and robots.txt are served
+  (programmes.demo.DemoModeMiddleware); Django admin and the observer pages are 404.
 - Local preview over http://127.0.0.1 only with DEMO_LOCAL_PREVIEW=1, which is refused on Render.
 
-Environment: DJANGO_SECRET_KEY, and for seed_org_demo DEMO_ORG_NAME, DEMO_ORG_LOGIN, DEMO_ORG_PASSWORD
-(and optionally DEMO_PROGRAMME_NAME). RENDER_EXTERNAL_HOSTNAME is set by Render itself.
+Environment: DJANGO_SECRET_KEY, and for seed_org_demo the DEMO_* logins (see that command).
+RENDER_EXTERNAL_HOSTNAME is set by Render itself.
 """
 import hashlib
 import os

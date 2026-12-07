@@ -29,10 +29,11 @@ from programmes.tokens import new_link
 
 NOT_FOUND = {"detail": "غير موجود."}
 LINK_VALID_HOURS = 48
+# Used when the admin leaves share_payment_method empty; a programme that has a text keeps it.
 DEFAULT_SHARE_METHOD = {
-    FundingPath.INSTITUTION_INDIRECT: "تعويض أسبوعي للمنشأة من قناة المؤسسة",
-    FundingPath.INSTITUTION_DIRECT: "تدفعه المؤسسة مباشرة من قناتها",
-    FundingPath.FUND: "من صندوق وَثْب",
+    FundingPath.FUND: "يدفع صندوق وَثْب حصة الدعم لكل منشأة أسبوعيًا من حساب الحملات المخصص، بعد كشف الأيام الموثّقة.",
+    FundingPath.INSTITUTION_INDIRECT: "تدفع المؤسسة حصتها لكل منشأة أسبوعيًا من تمويل مانحها، بعد كشف الأيام الموثّقة.",
+    FundingPath.INSTITUTION_DIRECT: "تدفع المؤسسة حصتها لكل منشأة أسبوعيًا من ميزانيتها، بعد كشف الأيام الموثّقة.",
 }
 # Fields the admin sets on a simple programme. Before the start date any of them may change; after it,
 # only a later end_date and a higher support_budget.
@@ -316,6 +317,8 @@ class ProgrammeDetailView(APIView):
                        if getattr(programme, k) != v}
             for k, v in values.items():
                 setattr(programme, k, v)
+            if not programme.share_payment_method:  # emptied by the admin: the path's default text
+                programme.share_payment_method = DEFAULT_SHARE_METHOD[programme.funding_path]
             programme.support_cap_per_day = programme.support_per_day
             try:
                 programme.full_clean()
@@ -420,6 +423,30 @@ class ProgrammeBusinessLeaveView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         services.leave_business(membership, left_on, actor=request.user, ip=client_ip(request))
         return Response(membership_json(membership))
+
+
+class DemoSimulateWeekView(APIView):
+    """POST /api/v1/admin/demo/simulate-week/ {"programme": <id>, "week"?: "YYYY-MM-DD"} — demo service only
+    (DEMO_MODE): one week of accepted tasks and worker-acknowledged wages for the programme's test businesses,
+    within each one's weekly cap. Without "week": the earliest started week that has no days yet."""
+    permission_classes = [IsAdminRole]
+
+    def post(self, request):
+        from django.conf import settings
+        from programmes.simulation import SimulationError, simulate_week
+        if not getattr(settings, "DEMO_MODE", False):
+            return Response({"detail": "متاح في الخدمة التجريبية فقط."}, status=status.HTTP_403_FORBIDDEN)
+        programme = _programme(request.data.get("programme")) if str(request.data.get("programme", "")).isdigit() else None
+        if programme is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            week = datetime.date.fromisoformat(request.data["week"]) if request.data.get("week") else None
+            result = simulate_week(programme, request.user, week, ip=client_ip(request))
+        except (TypeError, ValueError):
+            return Response({"detail": "الأسبوع بصيغة YYYY-MM-DD (يوم سبت)."}, status=status.HTTP_400_BAD_REQUEST)
+        except SimulationError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({**result, "summary": summary(programme)}, status=status.HTTP_201_CREATED)
 
 
 class ProgrammeSummaryView(APIView):

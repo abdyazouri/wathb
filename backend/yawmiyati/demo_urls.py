@@ -1,5 +1,5 @@
-"""URLs of the isolated /org/ demo (yawmiyati.settings.demo): nothing of the mobile API, Django admin or observer
-pages exists here."""
+"""URLs of the isolated demo service (yawmiyati.settings.demo): the /org/ pages and the mobile API for the iPhone
+demo build. Django admin and the observer pages do not exist here."""
 from django.urls import include, path
 
 from programmes import demo
@@ -7,7 +7,7 @@ from programmes import demo
 urlpatterns = [
     path("", demo.root, name="demo-root"),
     path("robots.txt", demo.robots, name="robots"),
-    path("api/v1/health/", include("yawmiyati.health_urls")),
+    path("api/v1/", include("yawmiyati.api_urls")),
     path("org/", include("programmes.urls")),
 ]
 

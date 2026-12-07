@@ -1,8 +1,15 @@
 """seed_org_demo — rebuild the isolated /org/ demo from scratch (settings.DEMO_MODE only, SQLite only).
 
     DEMO_ORG_NAME=… DEMO_ORG_LOGIN=… DEMO_ORG_PASSWORD=… DEMO_FINANCE_LOGIN=… DEMO_FINANCE_PASSWORD=… \
-        python manage.py seed_org_demo
+    DEMO_ADMIN_PHONE=… DEMO_ADMIN_PASSWORD=… DEMO_BUSINESS_PHONE=… DEMO_BUSINESS_PASSWORD=… \
+    DEMO_WORKER_PHONE=… DEMO_WORKER_PASSWORD=… python manage.py seed_org_demo
     (DEMO_PROGRAMME_NAME optional, default «برنامج دعم أجور اليومية»)
+
+For the «وَثْب تجريبي» iPhone build, one phone plays every role: the demo admin, the business «مخبز السنابل» and one
+of the 24 workers (one whose days are all acknowledged, so the dashboard's numbers stay as they are) sign in with
+DEMO_*_PHONE and DEMO_*_PASSWORD (Palestinian mobile numbers, e.g. 0599xxxxxx). The six programme businesses get a
+category and a capacity after joining (so their weekly caps, and the numbers, do not change), and four more
+verified construction businesses in no programme make the admin's suggestions list non-empty.
 
 Empties the demo database and creates the data of the example report handed to the association, number for
 number: one programme from Sat 7 Nov to Fri 4 Dec 2026, six fictional businesses, 24 pseudonymous workers on
@@ -49,6 +56,11 @@ BUSINESS_PHONE = "05900400{:02d}"
 WORKER_PHONE = "05900500{:02d}"
 WORKERS = 24
 FIVE_DAY_WORKERS = 17  # the other 7 work 4 days: 17 × 5 + 7 × 4 = 113
+CAPACITIES = [2, 1, 2, 2, 1, 3]  # B1–B6, workers per day; set after joining, so no weekly cap applies
+CONSTRUCTION = [("ورشة الإعمار للبناء", 3), ("مقاولات السنديان", 5), ("ورشة الحجر الأبيض", 8), ("بنّاؤو الشاطئ", 10)]
+APP_LOGINS = (("admin", "DEMO_ADMIN_PHONE", "DEMO_ADMIN_PASSWORD"),
+              ("business", "DEMO_BUSINESS_PHONE", "DEMO_BUSINESS_PASSWORD"),
+              ("worker", "DEMO_WORKER_PHONE", "DEMO_WORKER_PASSWORD"))
 
 ACK, PHONE, RESOLVED, AWAITING, OPEN = "WORKER_ACK", "ADMIN_PHONE", "DISPUTE_RESOLVED", "AWAITING_ACK", "OPEN_DISPUTE"
 
@@ -136,18 +148,38 @@ class Command(BaseCommand):
         for variable, value in (("DEMO_ORG_PASSWORD", password), ("DEMO_FINANCE_PASSWORD", finance_password)):
             if len(value) < PASSWORD_MIN_LENGTH:
                 raise CommandError(f"{variable} must have at least {PASSWORD_MIN_LENGTH} characters.")
+        app_logins = {}
+        for role, phone_var, password_var in APP_LOGINS:
+            phone, secret = os.environ.get(phone_var, "").strip(), os.environ.get(password_var, "")
+            if not phone or not secret:
+                raise CommandError(f"Set {phone_var} and {password_var} first.")
+            try:
+                from accounts.utils import normalize_phone
+                phone = normalize_phone(phone)
+            except ValueError:
+                raise CommandError(f"{phone_var} must be a Palestinian mobile number, e.g. 0599xxxxxx.")
+            if len(secret) < PASSWORD_MIN_LENGTH:
+                raise CommandError(f"{password_var} must have at least {PASSWORD_MIN_LENGTH} characters.")
+            app_logins[role] = (phone, secret)
+        if len({phone for phone, _ in app_logins.values()}) != len(app_logins):
+            raise CommandError("DEMO_ADMIN_PHONE, DEMO_BUSINESS_PHONE and DEMO_WORKER_PHONE must be different.")
         if timezone.localdate() <= END:
             raise CommandError("The demo programme ends on 4 Dec 2026; run this after that date.")
         call_command("flush", interactive=False, verbosity=0)
-        with transaction.atomic():
-            build(name, login, password, programme_name, finance_login, finance_password)
+        try:
+            with transaction.atomic():
+                build(name, login, password, programme_name, finance_login, finance_password, app_logins)
+        except ValueError as exc:
+            raise CommandError(str(exc))
         self.stdout.write(self.style.SUCCESS(
-            "Demo rebuilt: 1 programme, 6 businesses, 24 workers, 113 days, weeks 1-3 paid, week 4 open. "
-            "Sign in at /org/login/ with DEMO_ORG_LOGIN (manager) or DEMO_FINANCE_LOGIN (finance)."))
+            "Demo rebuilt: 1 programme, 6 businesses (+4 construction), 24 workers, 113 days, weeks 1-3 paid, week 4 "
+            "open. Sign in at /org/login/ with DEMO_ORG_LOGIN (manager) or DEMO_FINANCE_LOGIN (finance); the iPhone "
+            "demo build with DEMO_ADMIN_PHONE, DEMO_BUSINESS_PHONE or DEMO_WORKER_PHONE."))
 
 
-def build(org_name, login, password, programme_name, finance_login, finance_password):
-    """Creates the whole demo; returns the programme. Used by the command and its test."""
+def build(org_name, login, password, programme_name, finance_login, finance_password, app_logins=None):
+    """Creates the whole demo; returns the programme. Used by the command and its tests. app_logins:
+    {"admin" | "business" | "worker": (normalised phone, password)}."""
     from accounts.models import BusinessProfile, Role, User, WorkerProfile
     from accounts.utils import normalize_phone
     from programmes import ledger as L
@@ -195,7 +227,8 @@ def build(org_name, login, password, programme_name, finance_login, finance_pass
     services.import_workers(programme, "phone,ref\n" + "\n".join(
         f"{WORKER_PHONE.format(i + 1)},REF-{i + 1:03d}" for i in range(WORKERS)))
 
-    for n, (day, b, state, w) in enumerate(schedule()):
+    plan = schedule()
+    for n, (day, b, state, w) in enumerate(plan):
         make_day(programme, businesses[b], BUSINESSES[b][1], workers[w], day, state, n)
 
     for week, paid_on in PAID_ON.items():
@@ -208,19 +241,57 @@ def build(org_name, login, password, programme_name, finance_login, finance_pass
                 L.respond_to_payment(payment, business.user, received=True)
                 SupportPayment.objects.filter(pk=payment.pk).update(
                     business_responded_at=at(paid_on + datetime.timedelta(days=1), 12))
+
+    # For the admin app: categories and capacities (after joining: no weekly cap, same numbers), and four
+    # construction businesses in no programme for the suggestions list.
+    for (name, category), business, capacity in zip(BUSINESSES, businesses, CAPACITIES):
+        business.category, business.capacity = category, capacity
+        business.save(update_fields=["category", "capacity"])
+    for i, (name, capacity) in enumerate(CONSTRUCTION):
+        phone = normalize_phone(BUSINESS_PHONE.format(len(BUSINESSES) + i + 1))
+        user = User.objects.create_user(phone, None, role=Role.BUSINESS, is_verified=True)
+        user.set_unusable_password()
+        user.save(update_fields=["password"])
+        BusinessProfile.objects.create(
+            user=user, is_test=True, legal_name=name, trade_name=name, location_city="غزة", location_address="غزة",
+            contact_name=name, contact_phone=phone, verification_status="APPROVED", category="CONSTRUCTION",
+            capacity=capacity)
+    if app_logins:
+        pending = {w for _, _, s, w in plan if s != ACK}
+        settle_app_logins(app_logins, businesses[0], workers[min(set(range(WORKERS)) - pending)])
     return programme
 
 
-def make_day(programme, business, category, worker, day, state, n):
+def settle_app_logins(app_logins, business, worker):
+    """The iPhone demo logins: a new admin, and the phone and password of «مخبز السنابل» and of one worker."""
+    from accounts.consent import CONSENT_VERSION
+    from accounts.models import Role, User
+    for role, (phone, password) in app_logins.items():
+        user = {"admin": None, "business": business.user, "worker": worker}[role]
+        if User.objects.filter(phone=phone).exclude(pk=getattr(user, "pk", None)).exists():
+            raise ValueError(f"The DEMO_{role.upper()}_PHONE number is already used by the demo data; choose another.")
+        if user is None:
+            user = User.objects.create_user(phone, None, role=Role.ADMIN, is_verified=True)
+        user.phone = phone
+        user.set_password(password)
+        user.consent_version = CONSENT_VERSION if role != "admin" else user.consent_version
+        user.save(update_fields=["phone", "password", "consent_version"])
+        if role == "business":
+            business.contact_phone = phone
+            business.save(update_fields=["contact_phone"])
+
+
+def make_day(programme, business, category, worker, day, state, n, wage=DAILY_WAGE, reference=None,
+             title=None):
     from assignments.models import Assignment, AssignmentStatus, CompletionRecord
     from disputes.models import Dispute, DisputeCategory, DisputeStatus
     from jobs.models import ApplicationStatus, JobApplication, JobListing
     from wages.models import PaymentDeclaration, WageObligation
 
     job = JobListing.objects.create(
-        business=business, category=category, title=f"يوم عمل في {business.legal_name}", description="بيانات عرض",
-        location_address="غزة", location_city="غزة", work_date=day, start_time=datetime.time(8),
-        end_time=datetime.time(14), wage_amount=DAILY_WAGE, wage_basis="PER_DAY", status="FILLED",
+        business=business, category=category, title=title or f"يوم عمل في {business.legal_name}",
+        description="بيانات عرض", location_address="غزة", location_city="غزة", work_date=day,
+        start_time=datetime.time(8), end_time=datetime.time(14), wage_amount=wage, wage_basis="PER_DAY", status="FILLED",
         programme=programme, published_at=at(day - datetime.timedelta(days=1), 9))
     application = JobApplication.objects.create(job=job, worker=worker, status=ApplicationStatus.ACCEPTED,
                                                 terms_at_apply=job.material_terms_snapshot())
@@ -236,11 +307,11 @@ def make_day(programme, business, category, worker, day, state, n):
         AWAITING: ("AWAITING_ACK", "", "SUBMITTED"),
         OPEN: ("DISPUTED", "", "DISPUTED"),
     }[state]
-    obligation = WageObligation.objects.create(assignment=task, amount=DAILY_WAGE, currency="ILS", due_date=day,
+    obligation = WageObligation.objects.create(assignment=task, amount=wage, currency="ILS", due_date=day,
                                                status=wage_status, proof_level=proof)
     PaymentDeclaration.objects.create(
-        wage_obligation=obligation, declared_amount=DAILY_WAGE, currency="ILS", payment_date=day,
-        payment_method="JAWWAL_PAY", transaction_reference=f"JP-DEMO-{n:05d}", declared_by=business.user,
+        wage_obligation=obligation, declared_amount=wage, currency="ILS", payment_date=day,
+        payment_method="JAWWAL_PAY", transaction_reference=reference or f"JP-DEMO-{n:05d}", declared_by=business.user,
         status=declaration_status)
     if state in (OPEN, RESOLVED):
         Dispute.objects.create(

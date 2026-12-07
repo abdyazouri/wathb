@@ -55,4 +55,5 @@ urlpatterns = [
          name="admin-programme-business-leave"),
     path("programmes/<int:pk>/summary/", programmes_admin.ProgrammeSummaryView.as_view(),
          name="admin-programme-summary"),
+    path("demo/simulate-week/", programmes_admin.DemoSimulateWeekView.as_view(), name="admin-demo-simulate-week"),
 ] + dispute_admin_urls + funding_admin_urls

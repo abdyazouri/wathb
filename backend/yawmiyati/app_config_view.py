@@ -9,9 +9,12 @@ class AppConfigView(APIView):
     authentication_classes = []
 
     def get(self, request):
-        return Response({
+        data = {
             "min_supported_version_code": settings.APP_MIN_SUPPORTED_VERSION_CODE,
             "latest_version_code": settings.APP_LATEST_VERSION_CODE,
             "apk_download_url": settings.APP_APK_DOWNLOAD_URL,
             "support_whatsapp": settings.SUPPORT_WHATSAPP,
-        })
+        }
+        if getattr(settings, "DEMO_MODE", False):  # the demo service only; production never sends the key
+            data["demo_mode"] = True
+        return Response(data)
