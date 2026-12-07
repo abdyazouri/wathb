@@ -13,7 +13,7 @@
   <div class="row"><span>{{ t.reference }}</span><span dir="ltr">{{ d.reference }}</span></div>
   {% if d.can_change %}<p><a href="{% url 'fund-donor:choose' %}?donation={{ d.id }}">{% if d.category %}{{ t.change }}{% else %}{{ t.choose }}{% endif %}</a></p>{% endif %}
   <ul class="tl">
-    {% for s in d.timeline %}<li class="{% if s.done %}done{% endif %}"><span class="dot"></span><span>{{ s.label }}{% if s.detail %} <span class="muted">· {{ s.detail }}</span>{% endif %}</span></li>{% endfor %}
+    {% for s in d.timeline %}<li class="{% if s.done %}done{% endif %}"><span class="dot"></span><span>{{ s.label }}{% if s.detail %}<span class="muted">: {{ s.detail }}</span>{% endif %}</span></li>{% endfor %}
   </ul>
   {% if d.credited %}
   <div class="row"><span>{{ t.credited }}</span><span>{{ d.credited_text }}</span></div>
@@ -22,7 +22,7 @@
   {% endif %}
   {% if d.weeks %}
   <table>{% for w in d.weeks %}<tr><td>{{ t.week_of }} {{ w.start }}</td><td>{{ w.amount }}</td><td>{{ w.days }}</td></tr>{% endfor %}</table>
-  <p class="muted">{{ t.reached }}: {{ d.programmes|join:" · " }}{% if d.businesses %} — {{ d.businesses|join:" · " }}{% endif %}</p>
+  <p class="muted">{{ t.reached }}: {{ d.programmes|join:t.sep }}{% if d.businesses %} — {{ d.businesses|join:t.sep }}{% endif %}</p>
   {% endif %}
 </section>
 {% endfor %}

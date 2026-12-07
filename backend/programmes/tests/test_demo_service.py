@@ -83,7 +83,8 @@ class SeedAppLoginTests(APITestCase):
         from fund.models import CheckTrigger, ProgrammeWeek
         from programmes.models import Programme
         week = datetime.date(2026, 11, 28)
-        quorums = {p.name: weekly.quorum(p, week)[0] for p in Programme.objects.filter(funding_path="FUND")}
+        quorums = {p.name: weekly.quorum(p, week)[0]
+                   for p in Programme.objects.filter(funding_path="FUND", category="CONSTRUCTION")}
         self.assertEqual(sorted(quorums.values()), [96_000, 432_000])
         balance = fund_services.balance("CONSTRUCTION")
         self.assertLess(96_000, balance)
@@ -198,3 +199,34 @@ class DefaultShareMethodTests(APITestCase):
         self.assertEqual(emptied.data["share_payment_method"], DEFAULT_SHARE_METHOD[FundingPath.INSTITUTION_INDIRECT])
         self.assertEqual(Programme.objects.get(pk=r.data["id"]).share_payment_method,
                          DEFAULT_SHARE_METHOD[FundingPath.INSTITUTION_INDIRECT])
+
+
+@override_settings(ELIGIBILITY_HASH_KEY=HASH_KEY)
+class SeedDonorTests(APITestCase):
+    DONOR = ("demo.donor@example.com", "WTHB-DEM0-2026")
+
+    @classmethod
+    def setUpTestData(cls):
+        demo.build("جمعية", "m@wathb.invalid", "manager-password-x", demo.DEFAULT_PROGRAMME_NAME,
+                   "f@wathb.invalid", "finance-password-x", APP_LOGINS, donor=cls.DONOR)
+
+    def test_the_demo_donor_signs_in_and_sees_a_partly_used_donation(self):
+        from fund.attribution import load
+        from fund.models import Donation, OutboxEmail
+        email, code = self.DONOR
+        donations = list(Donation.objects.filter(donor__email=email).order_by("donated_at"))
+        self.assertEqual([d.category for d in donations], ["CONSTRUCTION", ""])
+        uses, _ = load()
+        used = uses[donations[0].pk]
+        self.assertTrue(0 < used.used < used.credited)  # partly used by the seeded 28 Nov week
+        self.assertEqual(used.weeks, [datetime.date(2026, 11, 28)])
+        self.assertFalse(OutboxEmail.objects.filter(body__contains=code).exists())  # never emailed
+        r = self.client.post("/donor/login/", {"email": email, "code": code.lower()})
+        self.assertRedirects(r, "/donor/choose/", fetch_redirect_response=False)
+        options = self.client.get("/donor/choose/").content.decode()
+        self.assertIn("Construction", options)
+        self.assertIn("Cleaning", options)
+        self.client.post("/donor/choose/", {"donation": donations[1].pk, "category": "CLEANING"})
+        portal = self.client.get("/donor/").content.decode()
+        self.assertIn("Being paid as wages", portal)
+        self.assertIn("…2026", portal)

@@ -118,7 +118,8 @@ def business_names(lang):
             labels[m.business_id] = m.business.legal_name
         else:
             n = counters[category]
-            labels[m.business_id] = (f"منشأة {category_label(category, 'ar')} {n}" if lang == "ar"
+            from yawmiyati.money import to_arabic_indic
+            labels[m.business_id] = (f"منشأة {category_label(category, 'ar')} {to_arabic_indic(n)}" if lang == "ar"
                                      else f"{category_label(category, 'en')} business {n}")
     return labels
 

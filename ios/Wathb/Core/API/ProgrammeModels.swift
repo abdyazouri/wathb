@@ -159,13 +159,15 @@ struct SimulateWeekRequest: Encodable { let programme: Int }
 struct ProgrammeProfileRequest: Encodable {
     let category: String
     let capacity: Int?
+    let publicNameConsent: Bool
 
-    private enum CodingKeys: String, CodingKey { case category, capacity }
+    private enum CodingKeys: String, CodingKey { case category, capacity, publicNameConsent }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(category, forKey: .category)
         try c.encode(capacity, forKey: .capacity)
+        try c.encode(publicNameConsent, forKey: .publicNameConsent)
     }
 }
-struct ProgrammeProfile: Decodable { let category: String; let capacity: Int? }
+struct ProgrammeProfile: Decodable { let category: String; let capacity: Int?; let publicNameConsent: Bool? }

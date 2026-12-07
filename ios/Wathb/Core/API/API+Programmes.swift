@@ -66,8 +66,10 @@ extension API {
 
     // MARK: Businesses
 
-    static func setProgrammeProfile(business: Int, category: String, capacity: Int?) async throws -> ProgrammeProfile {
+    static func setProgrammeProfile(business: Int, category: String, capacity: Int?,
+                                    publicNameConsent: Bool) async throws -> ProgrammeProfile {
         try await client.patch("admin/businesses/\(business)/programme-profile/",
-                               ProgrammeProfileRequest(category: category, capacity: capacity))
+                               ProgrammeProfileRequest(category: category, capacity: capacity,
+                                                       publicNameConsent: publicNameConsent))
     }
 }

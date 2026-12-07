@@ -6,6 +6,7 @@ struct BusinessProgrammeProfileSection: View {
     let business: AdminBusiness
     @State private var category: String
     @State private var capacity: String
+    @State private var publicName: Bool
     @State private var busy = false
     @State private var message: String?
     @State private var failed = false
@@ -14,6 +15,7 @@ struct BusinessProgrammeProfileSection: View {
         self.business = business
         _category = State(initialValue: business.category ?? "")
         _capacity = State(initialValue: business.capacity.map { String($0) } ?? "")
+        _publicName = State(initialValue: business.publicNameConsent ?? false)
     }
 
     private var capacityValue: Int? { Int(capacity.asciiDigits) }
@@ -25,10 +27,13 @@ struct BusinessProgrammeProfileSection: View {
             MenuField(label: "الفئة", selection: $category, options: [("", "بلا فئة")] + ProgrammeLabels.categories)
             FormField(label: "القدرة: عدد عمال وَثْب في اليوم", text: $capacity, keyboard: .numberPad)
             if capacityInvalid { FieldError(text: "القدرة من ١ إلى ١٠٠٠، أو اتركها فارغة.") }
+            Toggle("إظهار اسم المنشأة للمتبرعين", isOn: $publicName).font(.wathb(15)).tint(Brand.primary)
+            Text("بموافقة المنشأة فقط. بدونها تظهر في بوابة المتبرع «منشأة بناء وترميم ٢» مثلًا.")
+                .font(.wathb(12)).foregroundStyle(Brand.muted)
             if let message {
                 Text(message).font(.wathb(14)).foregroundStyle(failed ? Brand.error : Brand.primary)
             }
-            LoadingButton(title: "حفظ الفئة والقدرة", loading: busy) { save() }
+            LoadingButton(title: "حفظ", loading: busy) { save() }
                 .disabled(capacityInvalid)
         }
         .padding(.top, 8)
@@ -41,11 +46,13 @@ struct BusinessProgrammeProfileSection: View {
             defer { busy = false }
             do {
                 let saved = try await API.setProgrammeProfile(business: business.id, category: category,
-                                                              capacity: capacity.isBlank ? nil : capacityValue)
+                                                              capacity: capacity.isBlank ? nil : capacityValue,
+                                                              publicNameConsent: publicName)
                 category = saved.category
                 capacity = saved.capacity.map { String($0) } ?? ""
+                publicName = saved.publicNameConsent ?? publicName
                 failed = false
-                message = "حُفظت الفئة والقدرة"
+                message = "حُفظ"
             } catch {
                 failed = true
                 message = error.localizedDescription

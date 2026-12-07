@@ -2,7 +2,7 @@
 
     DEMO_ORG_NAME=… DEMO_ORG_LOGIN=… DEMO_ORG_PASSWORD=… DEMO_FINANCE_LOGIN=… DEMO_FINANCE_PASSWORD=… \
     DEMO_ADMIN_PHONE=… DEMO_ADMIN_PASSWORD=… DEMO_BUSINESS_PHONE=… DEMO_BUSINESS_PASSWORD=… \
-    DEMO_WORKER_PHONE=… DEMO_WORKER_PASSWORD=… python manage.py seed_org_demo
+    DEMO_WORKER_PHONE=… DEMO_WORKER_PASSWORD=… DEMO_DONOR_EMAIL=… DEMO_DONOR_REF=… python manage.py seed_org_demo
     (DEMO_PROGRAMME_NAME optional, default «برنامج دعم أجور اليومية»)
 
 For the «وَثْب تجريبي» iPhone build, one phone plays every role: the demo admin, the business «مخبز السنابل» and one
@@ -161,6 +161,16 @@ class Command(BaseCommand):
             if len(secret) < PASSWORD_MIN_LENGTH:
                 raise CommandError(f"{password_var} must have at least {PASSWORD_MIN_LENGTH} characters.")
             app_logins[role] = (phone, secret)
+        donor_email = os.environ.get("DEMO_DONOR_EMAIL", "").strip().lower()
+        donor_ref = os.environ.get("DEMO_DONOR_REF", "").strip().upper()
+        if not donor_email or not donor_ref:
+            raise CommandError("Set DEMO_DONOR_EMAIL and DEMO_DONOR_REF first.")
+        if "@" not in donor_email:
+            raise CommandError("DEMO_DONOR_EMAIL must be an email address.")
+        import re
+        if not re.fullmatch(r"WTHB-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}", donor_ref):
+            raise CommandError("DEMO_DONOR_REF must look like WTHB-XXXX-XXXX (digits and capital letters except "
+                               "I, L, O and U).")
         if len({phone for phone, _ in app_logins.values()}) != len(app_logins):
             raise CommandError("DEMO_ADMIN_PHONE, DEMO_BUSINESS_PHONE and DEMO_WORKER_PHONE must be different.")
         if timezone.localdate() <= END:
@@ -168,7 +178,8 @@ class Command(BaseCommand):
         call_command("flush", interactive=False, verbosity=0)
         try:
             with transaction.atomic():
-                build(name, login, password, programme_name, finance_login, finance_password, app_logins)
+                build(name, login, password, programme_name, finance_login, finance_password, app_logins,
+                      donor=(donor_email, donor_ref))
         except ValueError as exc:
             raise CommandError(str(exc))
         self.stdout.write(self.style.SUCCESS(
@@ -177,7 +188,7 @@ class Command(BaseCommand):
             "demo build with DEMO_ADMIN_PHONE, DEMO_BUSINESS_PHONE or DEMO_WORKER_PHONE."))
 
 
-def build(org_name, login, password, programme_name, finance_login, finance_password, app_logins=None):
+def build(org_name, login, password, programme_name, finance_login, finance_password, app_logins=None, donor=None):
     """Creates the whole demo; returns the programme. Used by the command and its tests. app_logins:
     {"admin" | "business" | "worker": (normalised phone, password)}."""
     from accounts.models import BusinessProfile, Role, User, WorkerProfile
@@ -256,11 +267,13 @@ def build(org_name, login, password, programme_name, finance_login, finance_pass
             user=user, is_test=True, legal_name=name, trade_name=name, location_city="غزة", location_address="غزة",
             contact_name=name, contact_phone=phone, verification_status="APPROVED", category="CONSTRUCTION",
             capacity=capacity)
-    from fund.demo_seed import seed_fund
-    seed_fund()  # «صندوق وَثْب»: a live campaign, 20 donations, one transfer (fund/demo_seed.py)
+    admin = None
     if app_logins:
         pending = {w for _, _, s, w in plan if s != ACK}
         settle_app_logins(app_logins, businesses[0], workers[min(set(range(WORKERS)) - pending)])
+        admin = User.objects.get(phone=app_logins["admin"][0])
+    from fund.demo_seed import seed_fund
+    seed_fund(admin, donor)  # «صندوق وَثْب»: campaign, donations, transfer, fund programmes, demo donor
     return programme
 
 

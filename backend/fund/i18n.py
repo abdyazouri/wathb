@@ -2,7 +2,7 @@
 
 TEXT = {
     "en": {
-        "dir": "ltr", "other_lang": "ar", "other_lang_name": "العربية",
+        "dir": "ltr", "other_lang": "ar", "other_lang_name": "العربية", "sep": " · ",
         "fund": "Wathb Fund", "portal": "Donor portal",
         "what": "The Wathb Fund pays part of the daily wage of workers in Gaza, through small businesses, and only for "
                 "days the worker confirmed themselves. You choose a kind of work; every shekel is followed to the "
@@ -37,7 +37,7 @@ TEXT = {
         "demo": "Demo account with test data, not a real account",
     },
     "ar": {
-        "dir": "rtl", "other_lang": "en", "other_lang_name": "English",
+        "dir": "rtl", "other_lang": "en", "other_lang_name": "English", "sep": "، ",  # «·» reads as «٠»
         "fund": "صندوق وَثْب", "portal": "بوابة المتبرّع",
         "what": "يدفع صندوق وَثْب جزءًا من أجر اليومية لعمال في غزة، عبر منشآت صغيرة، وعن الأيام التي أكّدها العامل بنفسه "
                 "فقط. تختار نوع العمل، ويُتابَع كل شيكل إلى الأسبوع والبرنامج والمنشأة التي وصلها.",

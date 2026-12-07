@@ -94,9 +94,9 @@ def display_card(card, fmt, t):
         if key == "chuffed":
             detail = fmt.date(day)
         elif key == "fund" and done:
-            detail = f"{fmt.date(day)} · {fmt.money(card['ils_received'] or 0)}"
+            detail = f"{fmt.date(day)}{t['sep']}{fmt.money(card['ils_received'] or 0)}"
         elif key == "wages" and done:
-            detail = f"{fmt.money(card['used'])} · {fmt.n(card['days_funded'])} {t['days_funded'].lower()}"
+            detail = f"{fmt.money(card['used'])}{t['sep']}{fmt.n(card['days_funded'])} {t['days_funded'].lower()}"
         steps.append({"label": labels[key], "done": done, "detail": detail})
     return {**card, "date": fmt.date(card["date"]), "timeline": steps,
             "credited_text": fmt.money(card["credited"]), "used_text": fmt.money(card["used"]),

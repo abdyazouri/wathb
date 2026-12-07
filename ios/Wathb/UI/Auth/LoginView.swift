@@ -30,6 +30,7 @@ struct LoginView: View {
     /// After a password login: offer Face ID for next time (once per login).
     @State private var offerBiometricFor: String?
     @State private var showOffer = false
+    @State private var webPage: URL?
     private var session: Session { .shared }
 
     var body: some View {
@@ -51,6 +52,11 @@ struct LoginView: View {
                     LoadingButton(title: "دخول", loading: loading, action: login).padding(.top, 12)
                     Button("ليس لديك حساب؟ سجّل الآن", action: onRegister)
                         .font(.wathb(15)).foregroundStyle(Brand.teal)
+                    Button { webPage = WebPages.donorPortal } label: {
+                        Label("بوابة المتبرع", systemImage: "heart.circle")
+                    }
+                    .font(.wathb(14)).foregroundStyle(Brand.muted)
+                    .padding(.top, 8)
                 }
                 .padding(.horizontal, 24).padding(.vertical, 32)
             }
@@ -60,6 +66,7 @@ struct LoginView: View {
         .background(Brand.background)
         .toolbar(.hidden, for: .navigationBar)
         .toast($toast)
+        .sheet(item: $webPage) { SafariView(url: $0).ignoresSafeArea() }
         .onAppear {
             if let notice = session.notice { toast = notice; session.notice = nil }
         }

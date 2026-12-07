@@ -303,6 +303,8 @@ struct AdminBusiness: Decodable, Identifiable, Hashable {
     /// For institution programmes; set by the admin only.
     let category: String?
     let capacity: Int?
+    /// The donor portal may show the business's name.
+    let publicNameConsent: Bool?
 }
 
 /// action: approve / reject / suspend; reason required for the last two.
