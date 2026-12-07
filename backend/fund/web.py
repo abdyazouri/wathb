@@ -1,12 +1,12 @@
-"""The donor portal (/donor/) and the public fund page (/fund/, /fund/thanks/): plain Django templates, English by
-default with an Arabic (RTL) toggle, local fonts, no CDN, minimal JS. The portal installs on an iPhone home screen
-(manifest + apple-touch-icon, display standalone, no service worker) and is never indexed."""
+"""The donor portal (/donor/), the fund's only donor-facing page (its public face is the Chuffed campaign): sign in,
+choose a category, then the running programmes and the donor's impact. Plain Django templates, English by default
+with an Arabic (RTL) toggle, local fonts, no CDN, no JS. Installs on an iPhone home screen (manifest +
+apple-touch-icon, display standalone, no service worker) and is never indexed."""
 import json
 import time
 from functools import wraps
 from pathlib import Path
 
-from django.db.models import Sum
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 from fund import donor as D
 from fund import services
 from fund.i18n import text
-from fund.models import Campaign, CampaignStatus, Donation, Donor, TransferBatch
+from fund.models import Donor
 from observers.audit import client_ip
 from yawmiyati.money import format_money, to_arabic_indic
 
@@ -105,15 +105,6 @@ def display_card(card, fmt, t):
                       for w in card["weeks"]]}
 
 
-def display_panel(panel, fmt):
-    return {**panel, "received": fmt.money(panel["received"]), "fees": fmt.money(panel["fees"]),
-            "fee_percent": fmt.n(panel["fee_percent"]), "paid": fmt.money(panel["paid"]),
-            "reserved": fmt.money(panel["reserved"]), "days_total": fmt.n(panel["days_total"]),
-            "workers_total": fmt.n(panel["workers_total"]),
-            "categories": [{**c, "balance": fmt.money(c["balance"]), "days": fmt.n(c["days"]),
-                            "workers": fmt.n(c["workers"])} for c in panel["categories"]]}
-
-
 # ── portal ──────────────────────────────────────────────────────────────────────
 
 def login_view(request):
@@ -163,8 +154,9 @@ def portal_view(request, donor, lang):
     last4 = {d.pk: d.reference_last4 for d in D.donor_donations(donor)}
     for card in donations:
         card["reference"] = f"…{last4.get(card['id']) or '----'}"
-    return render(request, "fund/donor_portal.html", _ctx(request, lang, donations=donations,
-                                                          panel=display_panel(D.fund_panel(lang), fmt),
+    running = [{**r, "last_week": fmt.date(r["last_week"]) if r["last_week"] else ""}
+               for r in D.running_programmes(donor, lang)]
+    return render(request, "fund/donor_portal.html", _ctx(request, lang, donations=donations, running=running,
                                                           donor_name=donor.first_name))
 
 
@@ -184,7 +176,10 @@ def choose_view(request, donor, lang):
             remaining = [d for d in D.donor_donations(donor) if not d.category]
             return redirect("fund-donor:choose" if remaining else "fund-donor:portal")
         except services.FundError as exc:
-            error = text(lang)["locked"] if str(exc) in ("already_used", "pool_below_zero") else str(exc)
+            t = text(lang)
+            error = {"already_used": t["locked"], "pool_below_zero": t["locked"],
+                     "unknown_category": t["err_unknown_category"],
+                     "no_programme": t["err_no_programme"]}.get(str(exc), t["err_generic"])
     wanted = request.GET.get("donation")
     rows = [d for d in donations if (str(d.pk) == wanted if wanted else not d.category) and D.can_change(d, uses)]
     if not rows and not error:
@@ -212,20 +207,3 @@ def asset_view(request, name):
     response = FileResponse(path.open("rb"), content_type="image/png")
     response["Cache-Control"] = "public, max-age=604800"
     return response
-
-
-# ── public ──────────────────────────────────────────────────────────────────────
-
-def fund_page(request):
-    lang = lang_of(request)
-    panel = D.fund_panel(lang)
-    campaign = Campaign.objects.filter(status=CampaignStatus.LIVE).order_by("-created_at").first()
-    fmt = Fmt(lang)
-    return render(request, "fund/public.html", _ctx(
-        request, lang, panel=display_panel(panel, fmt), campaign=campaign,
-        campaign_title=(campaign.title_ar if lang == "ar" else campaign.title_en) if campaign else ""))
-
-
-def thanks_page(request):
-    lang = lang_of(request)
-    return render(request, "fund/thanks.html", _ctx(request, lang))

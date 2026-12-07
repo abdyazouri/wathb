@@ -1,5 +1,5 @@
-"""The donor's side of the fund: sign-in with email + reference code, the category chooser, each donation's timeline
-and the fund panel. Aggregates only: never a worker's name, phone, wallet or location, a dispute text, a payment
+"""The donor's side of the fund (a web portal only): sign-in with email + reference code, the category chooser, the
+fund programmes running today, and each donation's impact. never a worker's name, phone, wallet or location, a dispute text, a payment
 reference or another donor; a business by name only with its public_name_consent."""
 import datetime
 from collections import defaultdict
@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Sum
 
 from fund import attribution, services
-from fund.models import EntryKind, FEE_ACCOUNT, Donation, PoolEntry, ProgrammeWeek, TransferBatch, WeekStatus
+from fund.models import EntryKind, FEE_ACCOUNT, Donation, PoolEntry, ProgrammeWeek
 
 MOST_NEEDED = "MOST_NEEDED"
 LOGIN_WINDOW_SECONDS = 15 * 60
@@ -161,30 +161,20 @@ def donation_card(donation, uses, lang, names):
     }
 
 
-def fund_panel(lang):
-    """The fund as a whole: aggregates only."""
-    from programmes import ledger as L
-    from programmes.models import FundingPath, Programme, SupportPayment
-    from fund import weekly
-    paid = SupportPayment.objects.filter(line__statement__programme__funding_path=FundingPath.FUND).aggregate(
-        s=Sum("amount"))["s"] or 0
-    reserved = sum(weekly.held(pw) for pw in ProgrammeWeek.objects.filter(status=WeekStatus.ACTIVE))
-    days, workers = defaultdict(int), defaultdict(set)
-    for p in Programme.objects.filter(funding_path=FundingPath.FUND):
-        for d in L.days(p):
-            if d.kind in (L.VERIFIED, L.OTHER_PROOF):
-                days[p.category] += 1
-                workers[p.category].add(d.worker_id)
-    accounts = PoolEntry.objects.exclude(account=FEE_ACCOUNT).values_list("account", flat=True).distinct()
-    categories = sorted(set(accounts) | set(days))
-    return {
-        "received": TransferBatch.objects.aggregate(s=Sum("ils_received"))["s"] or 0,
-        "fee_percent": services.fund_settings().fee_percent, "fees": services.balance(FEE_ACCOUNT),
-        "paid": paid, "reserved": reserved,
-        "categories": [{"code": c, "label": category_label(c, lang), "balance": services.balance(c),
-                        "days": days.get(c, 0), "workers": len(workers.get(c, ()))} for c in categories],
-        "days_total": sum(days.values()), "workers_total": len(set().union(*workers.values())) if workers else 0,
-    }
+def running_programmes(donor, lang):
+    """Every fund programme running today, the donor's categories first: name, kind of work, and the last week
+    the fund ran it (None: waiting for funding). No business or worker names."""
+    from django.utils import timezone
+    from programmes.models import FundingPath, Programme
+    today = timezone.localdate()
+    mine = {d.category for d in Donation.objects.filter(donor=donor).exclude(category="")}
+    rows = []
+    for p in Programme.objects.filter(funding_path=FundingPath.FUND, start_date__lte=today, end_date__gte=today):
+        last = ProgrammeWeek.objects.filter(programme=p, week_start__lte=today).order_by("-week_start").first()
+        rows.append({"id": p.pk, "name": p.name, "category": p.category,
+                     "category_label": category_label(p.category, lang), "mine": p.category in mine,
+                     "last_week": last.week_start if last else None})
+    return sorted(rows, key=lambda r: (not r["mine"], r["category_label"], r["name"]))
 
 
 def donor_donations(donor):

@@ -5,7 +5,16 @@
 {% block heading %}{{ t.portal }}{% endblock %}
 {% block nav %}<form method="post" action="{% url 'fund-donor:logout' %}">{% csrf_token %}<button type="submit">{{ t.sign_out }}</button></form>{% endblock %}
 {% block content %}
-<h1>{{ t.your_donations }}</h1>
+<h1>{{ t.running }}</h1>
+<p class="muted">{{ t.running_intro }}</p>
+{% if running %}
+<div class="card"><table>
+<tr><th>{{ t.running }}</th><th>{{ t.category }}</th><th>{{ t.last_week }}</th></tr>
+{% for p in running %}<tr><td>{{ p.name }}</td><td>{{ p.category_label }}</td><td>{% if p.last_week %}{{ p.last_week }}{% else %}<span class="muted">{{ t.waiting }}</span>{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="note">{{ t.none_running }}</p>{% endif %}
+
+<h2>{{ t.your_impact }}</h2>
 {% for d in donations %}
 <section class="card">
   <div class="row"><h3 dir="ltr">{{ d.amount }}</h3><span class="badge">{% if d.category %}{{ d.category_label }}{% else %}{{ t.no_category }}{% endif %}</span></div>
@@ -26,16 +35,5 @@
   {% endif %}
 </section>
 {% endfor %}
-<h2>{{ t.the_fund }}</h2>
-<div class="grid">
-  <div class="card stat"><div class="l">{{ t.received }}</div><div class="v">{{ panel.received }}</div></div>
-  <div class="card stat"><div class="l">{{ t.paid }}</div><div class="v">{{ panel.paid }}</div></div>
-  <div class="card stat"><div class="l">{{ t.reserved }}</div><div class="v">{{ panel.reserved }}</div></div>
-  <div class="card stat"><div class="l">{{ t.fee }} ({{ panel.fee_percent }}%)</div><div class="v">{{ panel.fees }}</div></div>
-</div>
-<div class="card"><h3>{{ t.by_category }}</h3>
-<table><tr><th>{{ t.category }}</th><th>{{ t.balance }}</th><th>{{ t.days }}</th><th>{{ t.workers }}</th></tr>
-{% for c in panel.categories %}<tr><td>{{ c.label }}</td><td>{{ c.balance }}</td><td>{{ c.days }}</td><td>{{ c.workers }}</td></tr>{% endfor %}
-</table></div>
 <p class="muted">{{ t.privacy }}</p>
 {% endblock %}

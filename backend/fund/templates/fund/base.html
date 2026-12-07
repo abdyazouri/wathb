@@ -27,17 +27,14 @@
   h1 { font-size: 24px; margin: 8px 0; } h2 { font-size: 19px; margin: 22px 0 10px; } h3 { font-size: 16px; margin: 0 0 6px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
   .muted { color: var(--muted); font-size: 14px; }
-  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .stat .v { font-size: 22px; font-weight: 700; color: var(--primary); } .stat .l { color: var(--muted); font-size: 13px; }
   .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 12px;
          border: 1px solid var(--primary); background: var(--primary); color: #fff; font: inherit; font-weight: 600;
          text-decoration: none; cursor: pointer; }
-  .btn.ghost { background: #fff; color: var(--primary); } .btn[aria-disabled="true"] { background: var(--line); border-color: var(--line); color: var(--muted); }
+  .btn.ghost { background: #fff; color: var(--primary); }
   label { display: grid; gap: 4px; margin-bottom: 12px; color: var(--muted); font-size: 14px; }
   input, select { font: inherit; color: var(--fg); min-height: 48px; padding: 0 12px; border: 1px solid #B9C3C2; border-radius: 12px; background: #fff; width: 100%; }
   .err { background: var(--err-bg); color: var(--err); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
   .note { background: var(--warn-bg); color: var(--warn); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
-  ol.steps { padding-inline-start: 22px; } ol.steps li { margin-bottom: 6px; }
   ul.tl { list-style: none; margin: 10px 0 0; padding: 0; } ul.tl li { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0; }
   ul.tl .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; margin-top: 7px; border: 2px solid var(--line); }
   ul.tl li.done .dot { background: var(--primary); border-color: var(--primary); } ul.tl li:not(.done) { color: var(--muted); }
@@ -47,7 +44,6 @@
   .choice { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: #fff; color: var(--fg); }
   .choice input { width: auto; min-height: auto; }
   footer { max-width: 760px; margin: 0 auto; padding: 16px; color: var(--muted); font-size: 13px; }
-  @media (max-width: 420px) { .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .stat .v { font-size: 19px; } }
 </style>
 </head>
 <body>

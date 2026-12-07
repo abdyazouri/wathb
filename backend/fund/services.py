@@ -69,11 +69,25 @@ def new_reference_code():
     return f"WTHB-{chars[:4]}-{chars[4:]}"
 
 
+def normalise_code(code):
+    """«wthb 4hx2 9vtc», «4HX29VTC», «WTHB-4HX2-9VTC» → «WTHB-4HX2-9VTC»: spaces and hyphens dropped, upper case, the
+    WTHB prefix optional, and Crockford's look-alikes read as digits (O → 0, I and L → 1). None when it is not 8
+    characters of Crockford base32 after that."""
+    raw = "".join(ch for ch in (code or "").upper() if ch not in " -_\t")
+    if len(raw) == 12 and raw.startswith("WTHB"):
+        raw = raw[4:]
+    body = raw.replace("O", "0").replace("I", "1").replace("L", "1")
+    if len(body) != 8 or any(ch not in CROCKFORD for ch in body):
+        return None
+    return f"WTHB-{body[:4]}-{body[4:]}"
+
+
 def reference_hash(code):
+    """HMAC-SHA256 of the normalised code (every variant of the same code gives the same hash)."""
     key = settings.DONOR_REF_HASH_KEY
     if not key:
         raise ImproperlyConfigured("DONOR_REF_HASH_KEY is not set.")
-    normalised = code.strip().upper().replace("O", "0").replace("I", "1").replace("L", "1")
+    normalised = normalise_code(code) or code.strip().upper()
     return hmac.new(key.encode(), normalised.encode(), hashlib.sha256).hexdigest()
 
 

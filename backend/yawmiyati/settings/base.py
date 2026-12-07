@@ -213,6 +213,6 @@ ELIGIBILITY_HASH_KEY = config("ELIGIBILITY_HASH_KEY", default="")
 # its webhook with CHUFFED_WEBHOOK_SECRET (the signing secret set on the campaign's webhook). Both empty: refused.
 DONOR_REF_HASH_KEY = config("DONOR_REF_HASH_KEY", default="")
 CHUFFED_WEBHOOK_SECRET = config("CHUFFED_WEBHOOK_SECRET", default="")
-# The donor portal (/donor/) and the public fund page (/fund/) are served by this backend; emails link to them.
+# The donor portal (/donor/) is served by this backend; the thank-you emails link to it.
 PUBLIC_BASE_URL = config("PUBLIC_BASE_URL", default="")
 DONOR_PORTAL_URL = f"{PUBLIC_BASE_URL.rstrip('/')}/donor/" if PUBLIC_BASE_URL else "/donor/"

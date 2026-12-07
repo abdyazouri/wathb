@@ -1,5 +1,6 @@
-"""The donor portal and the public page: sign-in and lockout, the category chooser and its lock after first use,
-privacy, the business-name consent, both languages, the PWA files and the portal link in the emails."""
+"""The donor portal (web only): sign-in (code variants) and lockout, the category chooser and its lock after first use,
+the running programmes, privacy, the business-name consent, both languages, the PWA files, the portal link in the
+emails, and no public fund pages."""
 import datetime
 import re
 
@@ -72,8 +73,23 @@ class SignInTests(DonorTestBase):
         page = self.client.get("/donor/")
         self.assertEqual(page.status_code, 200)
         self.assertEqual(page["X-Robots-Tag"], "noindex, nofollow")
-        self.assertContains(page, "Your donations")
+        self.assertContains(page, "Your impact")
         self.assertContains(page, f"…{code_of(self.donation)[-4:]}")
+
+    def test_code_variants_sign_in(self):
+        self.assertEqual(services.normalise_code("wthb 4hx2 9vtc"), "WTHB-4HX2-9VTC")
+        self.assertEqual(services.normalise_code("4HX29VTC"), "WTHB-4HX2-9VTC")
+        self.assertEqual(services.normalise_code(" 4hx2-9vtc "), "WTHB-4HX2-9VTC")
+        self.assertEqual(services.normalise_code("WTHB-4HX2-9VTO"), "WTHB-4HX2-9VT0")  # O read as zero
+        self.assertIsNone(services.normalise_code("WTHB-4HX2-9VT"))
+        self.assertIsNone(services.normalise_code("WTHB-4HX2-9VTU"))
+        code = code_of(self.donation)
+        body = code[5:].replace("-", "")
+        for variant in (code.lower(), code.replace("-", " "), body, body.lower(), f"{body[:4]} {body[4:]}",
+                        f"wthb{body}".lower()):
+            with self.subTest(variant=variant):
+                self.client.post("/donor/logout/")
+                self.assertEqual(self.sign_in(code=variant).status_code, 302)
 
     def test_wrong_code_and_lockout(self):
         self.assertEqual(self.sign_in(code="WTHB-0000-0000").status_code, 401)
@@ -110,6 +126,18 @@ class ChooserTests(DonorTestBase):
         r = self.client.post("/donor/choose/", {"donation": self.donation.pk, "category": "CONSTRUCTION"})
         self.assertEqual(self.client.get(f"/donor/choose/?donation={self.donation.pk}").status_code, 302)
 
+    def test_chooser_errors_are_sentences(self):
+        self.sign_in()
+        page = self.client.post("/donor/choose/", {"donation": self.unassigned.pk, "category": "SPACE"}).content.decode()
+        self.assertIn("Please choose one of the kinds of work listed.", page)
+        self.assertNotIn("unknown_category", page)
+        from unittest import mock
+        with mock.patch("fund.services.neediest_category", return_value=None):
+            page = self.client.post("/donor/choose/?lang=ar",
+                                    {"donation": self.unassigned.pk, "category": "MOST_NEEDED"}).content.decode()
+        self.assertIn("لا برنامج في الصندوق ينتظر مالًا الآن.", page)
+        self.assertNotIn("no_programme", page)
+
     def test_most_needed_resolves_at_once_and_an_unused_credit_moves(self):
         Programme.objects.create(
             institution=self.programme.institution, name="Cleaning", start_date=TODAY, end_date=TODAY + 30 * DAY,
@@ -142,8 +170,8 @@ class PortalTests(DonorTestBase):
     def test_privacy_on_every_page(self):
         self.sign_in()
         self.client.post("/donor/choose/", {"donation": self.unassigned.pk, "category": "CONSTRUCTION"})
-        pages = [self.client.get(p).content.decode() for p in ("/donor/", "/donor/?lang=ar", "/fund/", "/fund/?lang=ar",
-                                                               "/fund/thanks/")]
+        pages = [self.client.get(p).content.decode() for p in ("/donor/", "/donor/?lang=ar", "/donor/login/",
+                                                               f"/donor/choose/?donation={self.unassigned.pk}")]
         for html in pages:
             for secret in SECRETS:
                 self.assertNotIn(secret, html)
@@ -165,27 +193,52 @@ class PortalTests(DonorTestBase):
         self.sign_in()
         en = self.client.get("/donor/?lang=en").content.decode()
         self.assertIn('dir="ltr"', en)
+        self.assertIn("Your impact", en)
+        self.assertIn("Donations are received on Chuffed and transferred to the Wathb Fund's dedicated account in Gaza.",
+                      en.replace("&#x27;", "'"))
         ar = self.client.get("/donor/?lang=ar").content.decode()
         self.assertIn('dir="rtl"', ar)
-        self.assertIn("تبرعاتك", ar)
-        public = self.client.get("/fund/?lang=ar").content.decode()
-        self.assertIn("تُستقبل التبرعات على Chuffed وتُحوَّل إلى حساب صندوق وَثْب المخصص في غزة.", public)
-        public = self.client.get("/fund/?lang=en").content.decode()
-        self.assertIn("Donations are received on Chuffed and transferred to the Wathb Fund's dedicated account in Gaza.",
-                      public.replace("&#x27;", "'"))
-        for html in (en, ar, public):
+        self.assertIn("أثر تبرعاتك", ar)
+        self.assertIn("تُستقبل التبرعات على Chuffed وتُحوَّل إلى حساب صندوق وَثْب المخصص في غزة.", ar)
+        for html in (en, ar):
             self.assertNotIn("Tech for Palestine", html)
+            self.assertNotIn("Received in Gaza", html)  # the fund-wide panel is gone
 
-    def test_public_page_pwa_and_thanks(self):
-        page = self.client.get("/fund/")
-        self.assertContains(page, "Donations open soon")  # no chuffed_url yet
-        self.campaign.chuffed_url = "https://chuffed.org/project/example"
-        self.campaign.save()
-        self.assertContains(self.client.get("/fund/"), 'href="https://chuffed.org/project/example"')
-        self.assertContains(self.client.get("/fund/thanks/"), "Your Wathb reference code is on its way to your email.")
+    def test_no_public_fund_pages_and_the_pwa_files(self):
+        for path in ("/fund/", "/fund/thanks/", "/fund/?lang=ar"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
         manifest = self.client.get("/donor/manifest.webmanifest")
         self.assertEqual(manifest["Content-Type"], "application/manifest+json")
         self.assertEqual((manifest.json()["start_url"], manifest.json()["display"]), ("/donor/", "standalone"))
         self.assertEqual(self.client.get("/donor/assets/apple-touch-icon.png").status_code, 200)
         self.assertEqual(self.client.get("/donor/assets/../models.py").status_code, 404)
         self.assertRedirects(self.client.get("/donor/"), "/donor/login/", fetch_redirect_response=False)
+        login = self.client.get("/donor/login/")
+        self.assertEqual(login["X-Robots-Tag"], "noindex, nofollow")
+        self.assertNotIn("/fund/", OutboxEmail.objects.latest("pk").body)
+
+    def test_running_programmes_today_with_their_last_week(self):
+        fund = self.programme.institution
+
+        def fund_programme(name, category, start, end, path=FundingPath.FUND, institution=fund):
+            return Programme.objects.create(
+                institution=institution, name=name, start_date=start, end_date=end, reference_daily_wage=4000,
+                support_per_day=2000, support_cap_per_day=2000, support_budget=1_000_000, category=category,
+                funding_path=path, share_payment_method="x")
+
+        fund_programme("Cleaning waiting", "CLEANING", TODAY - 3 * DAY, TODAY + 30 * DAY)
+        fund_programme("Ended", "CONSTRUCTION", TODAY - 60 * DAY, TODAY - DAY)
+        fund_programme("Not yet", "CONSTRUCTION", TODAY + 2 * DAY, TODAY + 30 * DAY)
+        association = Institution.objects.create(name="جمعية")
+        fund_programme("Institution's", "CONSTRUCTION", TODAY - 3 * DAY, TODAY + 30 * DAY,
+                       path=FundingPath.INSTITUTION_INDIRECT, institution=association)
+        from fund import donor as D
+        rows = D.running_programmes(self.donation.donor, "en")
+        self.assertEqual([(r["name"], r["last_week"]) for r in rows],
+                         [("Fund construction", PAST), ("Cleaning waiting", None)])  # the donor's category first
+        self.sign_in()
+        html = self.client.get("/donor/?lang=en").content.decode()
+        self.assertIn("Running programmes", html)
+        self.assertIn("Waiting for funding", html)
+        self.assertNotIn("Ended", html)
+        self.assertNotIn("Institution&#x27;s", html)

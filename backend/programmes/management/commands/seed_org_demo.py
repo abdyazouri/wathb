@@ -162,15 +162,16 @@ class Command(BaseCommand):
                 raise CommandError(f"{password_var} must have at least {PASSWORD_MIN_LENGTH} characters.")
             app_logins[role] = (phone, secret)
         donor_email = os.environ.get("DEMO_DONOR_EMAIL", "").strip().lower()
-        donor_ref = os.environ.get("DEMO_DONOR_REF", "").strip().upper()
+        from fund.services import normalise_code
+        donor_ref = os.environ.get("DEMO_DONOR_REF", "")
         if not donor_email or not donor_ref:
             raise CommandError("Set DEMO_DONOR_EMAIL and DEMO_DONOR_REF first.")
         if "@" not in donor_email:
             raise CommandError("DEMO_DONOR_EMAIL must be an email address.")
-        import re
-        if not re.fullmatch(r"WTHB-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}", donor_ref):
+        if normalise_code(donor_ref) is None:
             raise CommandError("DEMO_DONOR_REF must look like WTHB-XXXX-XXXX (digits and capital letters except "
                                "I, L, O and U).")
+        donor_ref = normalise_code(donor_ref)
         if len({phone for phone, _ in app_logins.values()}) != len(app_logins):
             raise CommandError("DEMO_ADMIN_PHONE, DEMO_BUSINESS_PHONE and DEMO_WORKER_PHONE must be different.")
         if timezone.localdate() <= END:

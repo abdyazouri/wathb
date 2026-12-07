@@ -84,7 +84,7 @@ def seed_donor(donor, donation, programme, admin):
     _, code = donor
     OutboxEmail.objects.filter(donation=donation).delete()  # its random code is replaced below
     donation.reference_hash = services.reference_hash(code)
-    donation.reference_last4 = code.strip().upper()[-4:]
+    donation.reference_last4 = services.normalise_code(code)[-4:]
     donation.save(update_fields=["reference_hash", "reference_last4"])
     weekly.run_check(DONOR_PAID_WEEK, CheckTrigger.DEMO)
     membership = programme.memberships.select_related("business").order_by("business__legal_name").first()
