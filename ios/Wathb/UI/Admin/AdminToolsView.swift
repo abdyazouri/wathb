@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «أدوات الإدارة»: «المؤسسات والبرامج»، «الاعتراضات»، «إرسال إشعار»، «البلاغات» and «حسابي».
+/// «أدوات الإدارة»: «المؤسسات والبرامج»، «صندوق وَثْب»، «الاعتراضات»، «إرسال إشعار»، «البلاغات» and «حسابي».
 struct AdminToolsView: View {
     var body: some View {
         ScrollView {
@@ -8,6 +8,7 @@ struct AdminToolsView: View {
                 tool("المؤسسات والبرامج", "المؤسسات وأعضاؤها، والبرامج وتفويضها", "building.columns.fill") {
                     InstitutionsProgrammesView()
                 }
+                tool("صندوق وَثْب", "الحملات والتبرعات والتحويلات والأوعية", "banknote.fill") { FundHubView() }
                 tool("الاعتراضات", "نزاعات الأجور، والأجور المتأخرة", "hammer.fill") { AdminDisputesView() }
                 tool("إرسال إشعار", "إشعار على جوالات المختبرين أو العمال أو المنشآت", "bell.badge.fill") {
                     AdminAnnouncementView()
