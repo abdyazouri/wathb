@@ -155,14 +155,17 @@ def relink_open_jobs(business, actor=None, reason=""):
 
 def programme_for(business, work_date):
     """The programme a business's work opportunity on work_date belongs to, or None. A FUND programme supports
-    only weeks the fund's weekly check activated (fund.ProgrammeWeek, active or settled)."""
+    only its operating days in the weeks the fund's weekly check activated (fund.ProgrammeWeek)."""
     for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme"):
         if m.covers(work_date):
             from programmes.models import FundingPath
             if m.programme.funding_path == FundingPath.FUND:
                 from fund.models import ProgrammeWeek
                 from programmes.ledger import week_start
-                if not ProgrammeWeek.objects.filter(programme=m.programme, week_start=week_start(work_date)).exists():
+                start = week_start(work_date)
+                if (work_date - start).days >= m.programme.operating_days_per_week:
+                    return None  # only the operating days (the first N from Saturday), which the reserve covers
+                if not ProgrammeWeek.objects.filter(programme=m.programme, week_start=start).exists():
                     return None
             return m.programme
     return None

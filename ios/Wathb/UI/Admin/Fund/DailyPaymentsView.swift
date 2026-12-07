@@ -75,7 +75,11 @@ struct DailyPaymentsView: View {
                     Text("لا محفظة استلام دعم لهذه المنشأة بعد: أضفها من صفحة المنشأة.").font(.wathb(13))
                         .foregroundStyle(Brand.error)
                 }
-                Button("تسجيل الدفع") { paying = d }.buttonStyle(PrimaryButtonStyle()).disabled(d.wallet == nil)
+                if let reason = d.blockedReason {
+                    Text(reason).font(.wathb(13, .medium)).foregroundStyle(Brand.error)
+                }
+                Button("تسجيل الدفع") { paying = d }.buttonStyle(PrimaryButtonStyle())
+                    .disabled(d.wallet == nil || d.blockedReason != nil)
             } else if let p = d.payment {
                 DetailRow(label: "دُفع", value: "\(d.amount.display) · \(p.reference)")
             } else if d.state == "HELD" {

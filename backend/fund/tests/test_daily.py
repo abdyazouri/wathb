@@ -192,6 +192,56 @@ class MoneyTests(DailyBase):
         self.assertEqual((s["support_due"]["amount"], s["support_paid"]["amount"]), (4_000, 2_000))
 
 
+class OperatingDaysAndReserveTests(DailyBase):
+    def test_a_friday_job_is_neither_supported_nor_paid(self):
+        from programmes import services as programme_services
+        friday = PAST + 6 * DAY
+        self.assertIsNone(programme_services.programme_for(self.b, friday))
+        self.assertEqual(programme_services.programme_for(self.b, PAST + 5 * DAY), self.p)  # Thursday
+        make_day(self.p, self.b, self.worker(), friday, "VERIFIED_PAID", "WORKER_ACK")  # linked by hand anyway
+        self.assertIsNone(self.day(friday))
+        with self.assertRaises(daily.DailyError):
+            daily.record_payment(self.p, self.b, friday, "X", self.admin)
+
+    def test_the_guard_refuses_an_excess_over_the_week_reserve(self):
+        self.b.capacity = 5  # raised mid-week: the reserve (24,000) was for capacity 2
+        self.b.save(update_fields=["capacity"])
+        for i in range(3):
+            for _ in range(5):
+                self.work(self.worker(), day=D1 + i * DAY)  # 5 × 2,000 = 10,000 a day
+        daily.record_payment(self.p, self.b, D1, "P-1", self.admin)
+        daily.record_payment(self.p, self.b, D1 + DAY, "P-2", self.admin)
+        with self.assertRaises(daily.DailyError) as ctx:
+            daily.record_payment(self.p, self.b, D1 + 2 * DAY, "P-3", self.admin)
+        self.assertEqual(str(ctx.exception), "over_reserve")
+        rows = self.client.get(f"/api/v1/admin/fund/daily/?from={D1 + 2 * DAY}&to={D1 + 2 * DAY}", **self.auth()).data
+        self.assertEqual(rows[0]["days"][0]["blocked_reason"], "يتجاوز المبلغ المحجوز لهذا الأسبوع")
+        r = self.client.post("/api/v1/admin/fund/daily/pay/", {"programme": self.p.pk, "business": self.b.pk,
+                                                               "date": (D1 + 2 * DAY).isoformat(), "reference": "P-3"},
+                             format="json", **self.auth())
+        self.assertEqual((r.status_code, r.data["detail"]), (400, "يتجاوز المبلغ المحجوز لهذا الأسبوع"))
+        self.assertEqual(daily.week_paid(self.p, PAST), 20_000)
+
+    def test_activation_names_the_supported_days(self):
+        note = Notification.objects.filter(notification_type=NotificationType.FUND_WEEK_ACTIVATED).first()
+        self.assertIn("الأيام المدعومة: من السبت إلى الخميس.", note.body)
+
+
+class SevenOperatingDaysTests(tw.WeeklyBase):
+    def test_operating_days_seven_still_work(self):
+        from programmes import services as programme_services
+        p = self.programme([1], days=7)
+        b = p.memberships.first().business
+        self.fill(20_000)
+        weekly.run_check(PAST, CheckTrigger.DEMO)  # reserve 1 × 7 × 2,000 = 14,000
+        friday = PAST + 6 * DAY
+        self.assertEqual(programme_services.programme_for(b, friday), p)
+        make_day(p, b, make_worker("+970599966001"), friday, "VERIFIED_PAID", "WORKER_ACK")
+        self.assertEqual(daily.record_payment(p, b, friday, "F-1", self.admin).amount, 2_000)
+        note = Notification.objects.filter(notification_type=NotificationType.FUND_WEEK_ACTIVATED).first()
+        self.assertIn("الأيام المدعومة: من السبت إلى الجمعة.", note.body)
+
+
 class InstitutionProgrammesUnchangedTests(tw.WeeklyBase):
     def test_weekly_statement_payment_still_works(self):
         from programmes import ledger as L

@@ -549,6 +549,7 @@ def business_day_json(d):
         "wallet": {"number": wallet, "provider": d.business.support_wallet_provider} if wallet else None,
         "payment": {"reference": d.payment.reference, "recorded_at": d.payment.recorded_at.isoformat()}
         if d.payment else None,
+        "blocked_reason": "يتجاوز المبلغ المحجوز لهذا الأسبوع" if daily.over_reserve(d) else None,
         "workers": [{"assignment_id": str(w.assignment_id), "name": w.name, "status": w.status,
                      "status_display": daily.WORKER_LABELS[w.status],
                      "call": {"name": w.name, "phone": w.phone} if w.call else None} for w in d.workers],
@@ -601,7 +602,8 @@ class DailyPayView(FundAdminView):
             daily.record_payment(programme, business, date, d.get("reference") or "", request.user)
         except daily.DailyError as exc:
             messages = {"reference_required": "رقم التحويل مطلوب.", "no_day": "لا يوم عمل لهذه المنشأة في هذا التاريخ.",
-                        "already_paid": "دُفع هذا اليوم من قبل.", "not_ready": "اليوم ليس جاهزًا للدفع بعد."}
+                        "already_paid": "دُفع هذا اليوم من قبل.", "not_ready": "اليوم ليس جاهزًا للدفع بعد.",
+                        "over_reserve": "يتجاوز المبلغ المحجوز لهذا الأسبوع"}
             return Response({"error": str(exc), "detail": messages.get(str(exc), str(exc))},
                             status={"no_day": 404, "already_paid": 409}.get(str(exc), 400))
         return Response(business_day_json(daily.business_day(programme, business, date)), status=201)

@@ -111,6 +111,33 @@ def _worker_status(task, absent_ids, disputed_ids):
     return NOT_DECLARED
 
 
+def operating_day(programme, day):
+    """The first operating_days_per_week days from Saturday: the days the week's reserve covers."""
+    from programmes.ledger import week_start
+    return (day - week_start(day)).days < programme.operating_days_per_week
+
+
+def week_reserve(programme, week):
+    """What the pool reserved for the week (the Wednesday reserve and any later one)."""
+    from fund.models import EntryKind, PoolEntry
+    reserved = PoolEntry.objects.filter(programme_week__programme=programme, programme_week__week_start=week,
+                                        kind=EntryKind.RESERVE).aggregate(s=Sum("amount"))["s"] or 0
+    return -reserved
+
+
+def week_paid(programme, week):
+    end = week + datetime.timedelta(days=6)
+    return DailyPayment.objects.filter(programme=programme, work_date__gte=week, work_date__lte=end).aggregate(
+        s=Sum("amount"))["s"] or 0
+
+
+def over_reserve(day):
+    """A ready day whose payment would take the week's daily payments above the week's reserve."""
+    from programmes.ledger import week_start
+    week = week_start(day.date)
+    return day.state == READY and week_paid(day.programme, week) + day.amount > week_reserve(day.programme, week)
+
+
 def call_due(day, now=None):
     """From the end of the next day (Gaza time), an unconfirmed worker gets «اتصل بالعامل»."""
     local = (now or timezone.now()).astimezone(GAZA)
@@ -138,7 +165,8 @@ def business_days(programmes=None, date_from=None, date_to=None, now=None):
         tasks = tasks.filter(job__work_date__gte=date_from)
     if date_to:
         tasks = tasks.filter(job__work_date__lte=date_to)
-    tasks = [t for t in tasks if week_start(t.job.work_date) in weeks[t.job.programme_id]]
+    tasks = [t for t in tasks if week_start(t.job.work_date) in weeks[t.job.programme_id]
+             and operating_day(t.job.programme, t.job.work_date)]
     ids = [t.pk for t in tasks]
     absent_ids = set(WorkerAbsence.objects.filter(assignment_id__in=ids).values_list("assignment_id", flat=True))
     open_statuses = [DisputeStatus.OPEN, DisputeStatus.IN_REVIEW]
@@ -200,6 +228,8 @@ def record_payment(programme, business, date, reference, actor):
         raise DailyError("already_paid")
     if day.state != READY:
         raise DailyError("not_ready")
+    if over_reserve(day):
+        raise DailyError("over_reserve")
     try:
         with transaction.atomic():
             payment = DailyPayment.objects.create(

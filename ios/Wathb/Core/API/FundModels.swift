@@ -301,6 +301,8 @@ struct BusinessDayInfo: Decodable, Identifiable, Hashable {
     let amount: FundAmount
     let wallet: Wallet?
     let payment: Paid?
+    /// Why a ready day cannot be paid now (e.g. «يتجاوز المبلغ المحجوز لهذا الأسبوع»).
+    let blockedReason: String?
     let workers: [DailyWorker]
     var id: String { key }
 }

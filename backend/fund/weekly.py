@@ -212,8 +212,19 @@ def _notify_businesses(programme, week):
             title=f"برنامج مدعوم: {programme.name}",
             body=(f"تفعّل برنامج {programme.name} للأسبوع الذي يبدأ السبت {fmt.date(week)}. يمكنك تشغيل حتى "
                   f"{to_arabic_indic(m.business.capacity)} عمال يوميًا، بدعم {share_text} ₪ عن كل يوم موثّق. "
-                  "انشر فرص عمل الأسبوع من التطبيق. حصتكم تُصرف يوميًا بعد أن يؤكد كل عمالكم استلام أجورهم."),
+                  f"انشر فرص عمل الأسبوع من التطبيق. {supported_days_text(programme)} "
+                  "حصتكم تُصرف يوميًا بعد أن يؤكد كل عمالكم استلام أجورهم."),
             related_model="Programme", related_id=str(programme.pk))
+
+
+DAY_NAMES = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"]
+
+
+def supported_days_text(programme):
+    """«الأيام المدعومة: من السبت إلى الخميس.» (the operating days, from Saturday)."""
+    n = programme.operating_days_per_week
+    days = DAY_NAMES[0] if n == 1 else f"من {DAY_NAMES[0]} إلى {DAY_NAMES[n - 1]}"
+    return f"الأيام المدعومة: {days}."
 
 
 def _notify_workers(category, check):
