@@ -23,9 +23,16 @@ class SimulationError(Exception):
     pass
 
 
+def operating_dates(programme, week, today):
+    """The week's operating days (the first operating_days_per_week days from Saturday: 6 = Saturday to
+    Thursday) that fall within the programme, up to today."""
+    return [d for d in (week + datetime.timedelta(days=i) for i in range(programme.operating_days_per_week))
+            if programme.covers(d) and d <= today]
+
+
 def _week_to_fill(programme, today, week=None):
     from jobs.models import JobListing
-    weeks = [w for w in L.programme_weeks(programme) if w <= today]
+    weeks = [w for w in L.programme_weeks(programme) if operating_dates(programme, w, today)]
     if week is not None:
         if week not in weeks:
             raise SimulationError("الأسبوع ليس من أسابيع البرنامج التي بدأت.")
@@ -75,9 +82,7 @@ def simulate_week(programme, actor, week=None, ip=None):
 
     today = timezone.localdate()
     week = _week_to_fill(programme, today, week)
-    # The programme's first operating_days_per_week days of that week (Saturday first), up to today.
-    dates = [d for d in (week + datetime.timedelta(days=i) for i in range(7))
-             if programme.covers(d) and d <= today][:programme.operating_days_per_week]
+    dates = operating_dates(programme, week, today)
     if not dates:
         raise SimulationError("لا أيام عمل في هذا الأسبوع حتى اليوم.")
     memberships = [m for m in programme.memberships.select_related("business").order_by("business__legal_name")

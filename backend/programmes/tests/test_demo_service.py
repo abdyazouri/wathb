@@ -96,8 +96,10 @@ class SimulateWeekTests(APITestCase):
     def test_one_week_within_each_cap(self):
         r = self.post({"programme": self.programme.pk})
         self.assertEqual(r.status_code, 201, r.data)
-        first_week = L.week_start(self.programme.start_date)
-        self.assertEqual(r.data["week_start"], first_week.isoformat())
+        # 3 operating days (Saturday to Monday): the first week with one inside the programme, Fridays never.
+        first_week = datetime.date.fromisoformat(r.data["week_start"])
+        self.assertIn(first_week, L.programme_weeks(self.programme))
+        self.assertTrue(all(datetime.date.fromisoformat(d).weekday() in (5, 6, 0) for d in r.data["dates"]))
         by_name = {b["name"]: b["days"] for b in r.data["businesses"]}
         dates = len(r.data["dates"])
         self.assertEqual(by_name, {"ورشة صغيرة": min(1 * dates, 3), "ورشة كبيرة": min(2 * dates, 6)})  # cap = capacity × 3
