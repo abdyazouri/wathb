@@ -328,6 +328,12 @@ class AdminApiTests(ApiTestBase):
         self.assertEqual([(r["name"], r["supported_days_30"], r["capacity"]) for r in rows if r["name"] in ours],
                          [("مخبز هادئ", 0, 1), ("مخبز مشغول", 3, 2)])  # (the demo seed's FOOD bakery may follow)
 
+        before = self.call(self.admin, "get", "/api/v1/admin/programmes/suggested-businesses/?category=FOOD"
+                           f"&start_date={programme.start_date}&end_date={programme.end_date}").data
+        self.assertEqual([(r["name"], r["supported_days_30"]) for r in before if r["name"] in ours],
+                         [("مخبز هادئ", 0), ("مخبز مشغول", 3)])  # the same list before the programme exists
+        self.assertEqual(self.call(self.admin, "get", "/api/v1/admin/programmes/suggested-businesses/?category=X"
+                                   "&start_date=2027-01-01&end_date=2027-01-31").status_code, 400)
         url = f"/api/v1/admin/programmes/{programme.pk}/businesses/"
         refused = self.call(self.admin, "post", url, {"business_ids": [quiet.pk, taken.pk]})
         self.assertEqual(refused.status_code, 400)
@@ -348,6 +354,10 @@ class AdminApiTests(ApiTestBase):
         url = f"/api/v1/admin/businesses/{self.business.pk}/programme-profile/"
         r = self.call(self.admin, "patch", url, {"category": "CLEANING", "capacity": 3})
         self.assertEqual((r.status_code, r.data["category"], r.data["capacity"]), (200, "CLEANING", 3))
+        listed = self.call(self.admin, "get", "/api/v1/admin/businesses/").data
+        rows = listed["results"] if isinstance(listed, dict) else listed
+        row = next(b for b in rows if b["id"] == self.business.pk)
+        self.assertEqual((row["category"], row["capacity"]), ("CLEANING", 3))
         self.assertEqual(self.call(self.admin, "patch", url, {"capacity": 0}).status_code, 400)
         self.assertEqual(self.call(self.admin, "patch", url, {"category": "SPACE"}).status_code, 400)
         self.assertTrue(AuditEvent.objects.filter(action="business_programme_profile_set").exists())

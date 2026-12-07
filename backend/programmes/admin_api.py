@@ -339,30 +339,51 @@ class ProgrammeDetailView(APIView):
         return Response(programme_json(_programme(pk), with_businesses=True))
 
 
+def suggested_businesses(category, start, end, programme=None):
+    """Verified businesses of the category with a capacity, in no programme overlapping start..end (and not in
+    `programme`), fewest supported verified days in the last 30 days first."""
+    today = timezone.localdate()
+    since = today - datetime.timedelta(days=30)
+    recent = Q(job_listings__programme__isnull=False, job_listings__work_date__gte=since,
+               job_listings__work_date__lte=today,
+               job_listings__assignments__wage_obligation__status="VERIFIED_PAID",
+               job_listings__assignments__wage_obligation__proof_level="WORKER_ACK")
+    rows = BusinessProfile.objects.filter(verification_status="APPROVED", category=category, capacity__isnull=False)
+    if programme is not None:
+        rows = rows.exclude(programme_memberships__programme=programme)
+    rows = (rows.annotate(supported_days_30=Count("job_listings__assignments", filter=recent, distinct=True))
+            .order_by("supported_days_30", "legal_name"))
+    return [{"id": b.pk, "name": b.legal_name, "capacity": b.capacity, "supported_days_30": b.supported_days_30,
+             "is_test": b.is_test}
+            for b in rows if not services.overlapping_membership(b, start, end)]
+
+
 class SuggestedBusinessesView(APIView):
-    """GET /api/v1/admin/programmes/<id>/suggested-businesses/ — verified businesses of the programme's category
-    with a capacity, in no overlapping programme, fewest supported verified days in the last 30 days first."""
+    """GET /api/v1/admin/programmes/<id>/suggested-businesses/ — for the programme's category and dates."""
     permission_classes = [IsAdminRole]
 
     def get(self, request, pk):
         programme = _programme(pk)
         if programme is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
-        today = timezone.localdate()
-        since = today - datetime.timedelta(days=30)
-        recent = Q(job_listings__programme__isnull=False, job_listings__work_date__gte=since,
-                   job_listings__work_date__lte=today,
-                   job_listings__assignments__wage_obligation__status="VERIFIED_PAID",
-                   job_listings__assignments__wage_obligation__proof_level="WORKER_ACK")
-        rows = (BusinessProfile.objects.filter(verification_status="APPROVED", category=programme.category,
-                                               capacity__isnull=False)
-                .exclude(programme_memberships__programme=programme)
-                .annotate(supported_days_30=Count("job_listings__assignments", filter=recent, distinct=True))
-                .order_by("supported_days_30", "legal_name"))
-        result = [{"id": b.pk, "name": b.legal_name, "capacity": b.capacity, "supported_days_30": b.supported_days_30,
-                   "is_test": b.is_test}
-                  for b in rows if not services.overlapping_membership(b, programme.start_date, programme.end_date)]
-        return Response(result)
+        return Response(suggested_businesses(programme.category, programme.start_date, programme.end_date, programme))
+
+
+class SuggestedBusinessesForNewView(APIView):
+    """GET /api/v1/admin/programmes/suggested-businesses/?category=&start_date=&end_date= — the same list before
+    the programme exists (step «المنشآت» of «برنامج جديد» in the admin app)."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        category = request.query_params.get("category", "")
+        try:
+            start = datetime.date.fromisoformat(request.query_params.get("start_date", ""))
+            end = datetime.date.fromisoformat(request.query_params.get("end_date", ""))
+        except ValueError:
+            return Response({"detail": "start_date و end_date بصيغة YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
+        if category not in JobCategory.values or start > end:
+            return Response({"detail": "فئة معروفة، وتاريخ بداية قبل النهاية."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(suggested_businesses(category, start, end))
 
 
 class ProgrammeBusinessesView(APIView):

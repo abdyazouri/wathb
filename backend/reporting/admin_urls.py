@@ -46,6 +46,8 @@ urlpatterns = [
     path("businesses/<int:pk>/programme-profile/", programmes_admin.BusinessProgrammeProfileView.as_view(),
          name="admin-business-programme-profile"),
     path("programmes/", programmes_admin.ProgrammeListView.as_view(), name="admin-programmes"),
+    path("programmes/suggested-businesses/", programmes_admin.SuggestedBusinessesForNewView.as_view(),
+         name="admin-programme-suggestions-new"),
     path("programmes/<int:pk>/", programmes_admin.ProgrammeDetailView.as_view(), name="admin-programme"),
     path("programmes/<int:pk>/suggested-businesses/", programmes_admin.SuggestedBusinessesView.as_view(),
          name="admin-programme-suggested-businesses"),
