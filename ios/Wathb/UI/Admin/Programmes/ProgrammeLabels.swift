@@ -14,8 +14,8 @@ enum ProgrammeLabels {
         ("MANAGER", "مدير البرنامج"), ("ME", "المتابعة والتقييم"), ("FINANCE", "المالية"),
     ]
     static let fundingPaths: [(String, String)] = [
-        ("FUND", "صندوق وَثْب"), ("INSTITUTION_INDIRECT", "المؤسسة، عبر المنشأة"),
-        ("INSTITUTION_DIRECT", "المؤسسة، مباشرة"),
+        ("FUND", "صندوق وَثْب"), ("INSTITUTION_INDIRECT", "المؤسسة، من تمويل مانح"),
+        ("INSTITUTION_DIRECT", "المؤسسة، من ميزانيتها"),
     ]
 
     static func category(_ v: String) -> String { label(categories, v) }

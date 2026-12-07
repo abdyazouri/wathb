@@ -66,8 +66,8 @@ class InstitutionMember(models.Model):
 
 class FundingPath(models.TextChoices):
     FUND = "FUND", "صندوق وَثْب"
-    INSTITUTION_INDIRECT = "INSTITUTION_INDIRECT", "مؤسسة، عبر المنشأة"
-    INSTITUTION_DIRECT = "INSTITUTION_DIRECT", "مؤسسة، مباشرة"
+    INSTITUTION_INDIRECT = "INSTITUTION_INDIRECT", "المؤسسة، من تمويل مانح"
+    INSTITUTION_DIRECT = "INSTITUTION_DIRECT", "المؤسسة، من ميزانيتها"
 
 
 class Eligibility(models.TextChoices):

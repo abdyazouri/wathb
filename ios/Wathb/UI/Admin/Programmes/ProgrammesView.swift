@@ -146,6 +146,9 @@ struct ProgrammeWizardView: View {
                   options: ProgrammeLabels.fundingPaths.filter { model.allowedFundingPaths.contains($0.0) })
         if model.institution?.kind == "WATHB_FUND" {
             Text("برامج صندوق وَثْب مسارها «صندوق وَثْب» فقط.").font(.wathb(13)).foregroundStyle(Brand.muted)
+        } else {
+            Text("في الحالتين تدفع المؤسسة حصتها لكل منشأة كل أسبوع، ووَثْب لا يلمس المال.")
+                .font(.wathb(13)).foregroundStyle(Brand.muted)
         }
         FieldError(text: shown(.fundingPath))
         MenuField(label: "فئة فرص العمل", selection: $model.category, options: ProgrammeLabels.categories,
