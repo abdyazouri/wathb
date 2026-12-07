@@ -8,6 +8,8 @@ struct FundHubView: View {
             VStack(spacing: 10) {
                 AdminToolRow(title: "فحص الأربعاء", subtitle: "النصاب والأوعية، وأي البرامج تُفعَّل هذا الأسبوع",
                              icon: "calendar.badge.checkmark") { FundCheckView() }
+                AdminToolRow(title: "الدفع اليومي", subtitle: "حصة كل منشأة عن كل يوم أكّد فيه عمالها استلام أجورهم",
+                             icon: "calendar.day.timeline.left") { DailyPaymentsView() }
                 AdminToolRow(title: "الحملات", subtitle: "حملات Chuffed وحالتها", icon: "megaphone.fill") { CampaignsView() }
                 AdminToolRow(title: "التبرعات", subtitle: "في الطريق، وصلت، بلا فئة", icon: "heart.fill") { DonationsView() }
                 AdminToolRow(title: "التحويلات", subtitle: "ما وصل إلى حساب الصندوق بالشيكل",

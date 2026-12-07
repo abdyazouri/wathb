@@ -305,6 +305,9 @@ struct AdminBusiness: Decodable, Identifiable, Hashable {
     let capacity: Int?
     /// The donor portal may show the business's name.
     let publicNameConsent: Bool?
+    /// «محفظة استلام الدعم»: where the Wathb Fund pays the business its daily share (admins only).
+    let supportWallet: String?
+    let supportWalletProvider: String?
 }
 
 /// action: approve / reject / suspend; reason required for the last two.

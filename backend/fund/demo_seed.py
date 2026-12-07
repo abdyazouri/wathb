@@ -23,7 +23,8 @@ DONATIONS = [  # (first name, amount in minor units, currency, category)
 TRANSFERRED = 16
 ILS_PER_USD = 3.65
 FUND_PROGRAMMES = [  # (name, category, start, support per day in agorot, [(business, capacity)])
-    ("صندوق وَثْب: ترميم البيوت", "CONSTRUCTION", datetime.date(2026, 11, 28), 2000,
+    # From 14 Nov: full past weeks (14 and 21 Nov) to check and simulate on the demo.
+    ("صندوق وَثْب: ترميم البيوت", "CONSTRUCTION", datetime.date(2026, 11, 14), 2000,
      [("ورشة النخيل للبناء", 3), ("مقاولات الزيتونة", 5)]),
     ("صندوق وَثْب: إعمار الورش", "CONSTRUCTION", datetime.date(2026, 11, 28), 4000,
      [("ورشة الصخر", 8), ("بناء المستقبل", 10)]),

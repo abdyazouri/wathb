@@ -263,9 +263,53 @@ struct FundWeekDetail: Decodable {
     let paid: FundAmount
     let released: FundAmount
     let settlesOn: String
+    let programmeId: Int
     let programme: String
     let lines: [FundLine]
 }
 
 struct CheckRunRequest: Encodable { let weekStart: String? }
-struct ReferenceRequest: Encodable { let reference: String }
+
+
+// MARK: - Daily support payments («الدفع اليومي»)
+
+struct DailyWorker: Decodable, Identifiable, Hashable {
+    struct Call: Decodable, Hashable { let name: String; let phone: String }
+    let assignmentId: String
+    let name: String
+    let status: String
+    let statusDisplay: String
+    let call: Call?
+    var id: String { assignmentId }
+}
+
+struct BusinessDayInfo: Decodable, Identifiable, Hashable {
+    struct Ref: Decodable, Hashable { let id: Int; let name: String }
+    struct Business: Decodable, Hashable { let id: Int; let name: String; let capacity: Int? }
+    struct Wallet: Decodable, Hashable { let number: String; let provider: String }
+    struct Paid: Decodable, Hashable { let reference: String; let recordedAt: String }
+    let key: String
+    let programme: Ref
+    let business: Business
+    let date: String
+    let state: String
+    let stateDisplay: String
+    let confirmed: Int
+    let counted: Int
+    let workersTotal: Int
+    let rate: FundAmount
+    let amount: FundAmount
+    let wallet: Wallet?
+    let payment: Paid?
+    let workers: [DailyWorker]
+    var id: String { key }
+}
+
+struct DailyGroup: Decodable, Identifiable {
+    let date: String
+    let days: [BusinessDayInfo]
+    var id: String { date }
+}
+
+struct DailyPayRequest: Encodable { let programme: Int; let business: Int; let date: String; let reference: String }
+struct AbsentRequest: Encodable { let assignment: String }

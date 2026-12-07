@@ -160,14 +160,26 @@ struct ProgrammeProfileRequest: Encodable {
     let category: String
     let capacity: Int?
     let publicNameConsent: Bool
+    let supportWallet: String
+    let supportWalletProvider: String
 
-    private enum CodingKeys: String, CodingKey { case category, capacity, publicNameConsent }
+    private enum CodingKeys: String, CodingKey {
+        case category, capacity, publicNameConsent, supportWallet, supportWalletProvider
+    }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(category, forKey: .category)
         try c.encode(capacity, forKey: .capacity)
         try c.encode(publicNameConsent, forKey: .publicNameConsent)
+        try c.encode(supportWallet, forKey: .supportWallet)
+        try c.encode(supportWalletProvider, forKey: .supportWalletProvider)
     }
 }
-struct ProgrammeProfile: Decodable { let category: String; let capacity: Int?; let publicNameConsent: Bool? }
+struct ProgrammeProfile: Decodable {
+    let category: String
+    let capacity: Int?
+    let publicNameConsent: Bool?
+    let supportWallet: String?
+    let supportWalletProvider: String?
+}

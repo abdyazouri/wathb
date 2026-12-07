@@ -65,8 +65,20 @@ extension API {
 
     static func fundWeek(_ id: Int) async throws -> FundWeekDetail { try await fund.get("admin/fund/weeks/\(id)/") }
 
-    static func recordFundPayment(line: String, reference: String) async throws -> FundLine {
-        try await fund.post("admin/fund/statement-lines/\(line)/payment/", ReferenceRequest(reference: reference))
+    // MARK: Daily support payments
+
+    static func fundDaily(programme: Int? = nil) async throws -> [DailyGroup] {
+        try await fund.get("admin/fund/daily/", query: programme.map { ["programme": String($0)] } ?? [:])
+    }
+
+    static func payBusinessDay(_ day: BusinessDayInfo, reference: String) async throws -> BusinessDayInfo {
+        try await fund.post("admin/fund/daily/pay/", DailyPayRequest(programme: day.programme.id, business: day.business.id,
+                                                                     date: day.date, reference: reference))
+    }
+
+    /// On the business's word; the worker is told and may dispute.
+    static func markAbsent(assignment: String) async throws -> BusinessDayInfo {
+        try await fund.post("admin/fund/daily/absent/", AbsentRequest(assignment: assignment))
     }
 
     /// The demo service only.

@@ -107,7 +107,7 @@ def simulate_week(programme, actor, week=None, ip=None):
     if not dates:
         raise SimulationError("لا أيام عمل في هذا الأسبوع حتى اليوم.")
     from programmes.models import FundingPath
-    if programme.funding_path == FundingPath.FUND and len(dates) > 1:
+    if programme.funding_path == FundingPath.FUND and len(dates) >= 3:
         dates = dates[:-1]  # a quiet last day, so settling the week shows money going back to the pool
     memberships = [m for m in programme.memberships.select_related("business").order_by("business__legal_name")
                    if m.business.is_test and any(m.covers(d) for d in dates)]

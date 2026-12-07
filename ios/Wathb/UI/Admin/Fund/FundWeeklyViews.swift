@@ -243,7 +243,6 @@ struct FundWeekView: View {
     let weekId: Int
     @State private var week: FundWeekDetail?
     @State private var error: String?
-    @State private var paying: FundLine?
     @State private var settling = false
     @State private var toast: String?
     private var session: Session { .shared }
@@ -263,6 +262,12 @@ struct FundWeekView: View {
                         }
                     }
                     .card()
+                    NavigationLink { DailyPaymentsView(programmeId: w.programmeId) } label: {
+                        Label("الدفع اليومي", systemImage: "calendar.day.timeline.left")
+                    }
+                    .buttonStyle(OutlineButtonStyle())
+                    Text("حصة الصندوق تُصرف يوميًا لكل منشأة بعد أن يؤكد كل عمالها استلام أجورهم.")
+                        .font(.wathb(12)).foregroundStyle(Brand.muted)
                     SectionHeading(title: "الكشف")
                     if w.lines.isEmpty { Note(text: "لا أيام موثّقة في هذا الأسبوع بعد.", background: Brand.cream) }
                     ForEach(w.lines) { line($0) }
@@ -284,9 +289,6 @@ struct FundWeekView: View {
         .navigationTitle(week.map { "أسبوع \(FundWeekLabels.saturday($0.weekStart))" } ?? "أسبوع")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .sheet(item: $paying) { line in
-            FundPaymentSheet(line: line) { message in toast = message; Task { await load() } }
-        }
         .toast($toast)
     }
 
@@ -302,8 +304,6 @@ struct FundWeekView: View {
             if let p = l.payment {
                 Text("دُفعت · الرقم \(p.reference) · \(p.businessStatus == "CONFIRMED" ? "أكّدت المنشأة الاستلام" : p.businessStatus == "NOT_RECEIVED" ? "المنشأة لم تستلم" : "بانتظار تأكيد المنشأة")")
                     .font(.wathb(13)).foregroundStyle(Brand.muted)
-            } else if l.canPay {
-                Button("تسجيل دفعة") { paying = l }.font(.wathb(14, .medium))
             }
         }
         .card()
@@ -323,48 +323,6 @@ struct FundWeekView: View {
                 toast = "سُوّي الأسبوع: عاد \(w.released.display) إلى الوعاء"
                 await load()
             } catch { toast = error.localizedDescription }
-        }
-    }
-}
-
-/// The Wathb admin, acting as the fund's finance, records the payment of a line (reference required).
-struct FundPaymentSheet: View {
-    let line: FundLine
-    let onDone: (String) -> Void
-    @State private var reference = ""
-    @State private var busy = false
-    @State private var error: String?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("\(line.business): \(line.amountDue.display)").font(.wathb(17, .bold))
-                Text("يدفع صندوق وَثْب حصة الدعم من حساب الحملات المخصص، ثم يسجّل هنا رقم العملية. تؤكد المنشأة الاستلام من تطبيقها.")
-                    .font(.wathb(14)).foregroundStyle(Brand.muted)
-                FormField(label: "رقم العملية", text: $reference)
-                FieldError(text: error)
-                LoadingButton(title: "تسجيل الدفعة", loading: busy) { pay() }.disabled(reference.isBlank)
-                Spacer()
-            }
-            .padding(20)
-            .navigationTitle("تسجيل دفعة")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
-        }
-        .environment(\.layoutDirection, .rightToLeft)
-        .presentationDetents([.medium])
-    }
-
-    private func pay() {
-        busy = true
-        Task {
-            defer { busy = false }
-            do {
-                _ = try await API.recordFundPayment(line: line.id, reference: reference.trimmed)
-                onDone("سُجّلت الدفعة، وأُبلغت المنشأة لتؤكد الاستلام")
-                dismiss()
-            } catch { self.error = error.localizedDescription }
         }
     }
 }
