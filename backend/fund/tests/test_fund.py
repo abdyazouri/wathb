@@ -22,19 +22,25 @@ KEYS = dict(CHUFFED_WEBHOOK_SECRET=SECRET, DONOR_REF_HASH_KEY="test-reference-ke
 TODAY = timezone.localdate()
 DAY = datetime.timedelta(days=1)
 
-# Payload shapes the parser accepts (the developer portal's schema could not be read; these are the likely ones).
-NESTED = {"event": "donation.payment.confirmed", "data": {"donation": {
-    "id": 9001, "campaign_id": "c-123", "amount_cents": 2550, "currency": "usd", "converted_amount_cents": 2550,
-    "created_at": "2026-12-01T10:00:00Z",
-    "donor": {"email": "Ada@Example.com", "first_name": "Ada", "last_name": "L", "phone": "+15551234567",
-              "address": {"line1": "1 Secret Street", "city": "Springfield", "postcode": "12345"}},
-    "custom_fields": [{"label": "Which work category?", "value": "Construction"}]}}}
-FLAT = {"type": "donation.payment.confirmed", "id": "d-77", "amount": "1,025.50", "currency": "GBP",
-        "converted_amount": "1302.39", "email": "grace@example.com", "name": "Grace Hopper",
-        "phone_number": "07700 900123", "street_address": "99 Hidden Road", "date": "2026-11-30 09:15:00",
-        "perk_answer": "بناء وترميم"}
-DATA_ONLY = {"event": "donation.payment.confirmed", "data": {
-    "id": "x1", "amount": 50, "currency": "EUR", "supporter": {"email": "linus@example.com", "firstName": "Linus"}}}
+# Built from the field list of the developer guide (its own example JSON has syntax errors): one key, "data"; money
+# objects in minor units.
+CONFIRMED = {"data": {
+    "id": 9001, "created_at": "2026-12-01T10:00:00Z",
+    "donation": {"amount": 1295, "currency": "USD"}, "total": {"amount": 1495, "currency": "USD"},
+    "donation_converted": {"amount": 895, "currency": "USD"},
+    "recurring": False, "recurring_period": "monthly", "recurring_iteration": 0,
+    "payment_type": "stripe", "payment_vendor": {"name": "stripe", "reference": "pi_123"},
+    "visibility": "anonymous", "recipient": {"type": "campaign", "id": "c-123"},
+    "campaign": {"id": "c-123", "title": "Back a day of work"},
+    "identity": {"email": "Ada@Example.com", "first_name": "Ada", "last_name": "Lovelace",
+                 "address": "1 Secret Street, Springfield 12345", "phone": "+15551234567",
+                 "subscriptions": {"campaign": True}},
+    "perk": {"title": "A day of construction work", "multiplier": 1, "answer": "Construction"},
+}}
+
+
+def with_data(**changes):
+    return {"data": {**CONFIRMED["data"], **changes}}
 
 
 def sign(payload):
@@ -66,47 +72,70 @@ class FundTestBase(APITestCase):
 
 
 class WebhookTests(FundTestBase):
-    def test_signature_valid_and_invalid(self):
-        self.assertEqual(self.post_hook(NESTED, signature="0" * 64).status_code, 401)
-        self.assertEqual(self.post_hook(NESTED, signature="").status_code, 401)
-        r = self.post_hook(NESTED)
-        self.assertEqual((r.status_code, r.json()["status"]), (200, "created"))
+    def test_signature_hex_and_base64_valid_others_refused(self):
+        import base64
+        import hashlib
+        import hmac as hmac_module
+        raw = json.dumps(CONFIRMED).encode()
+        digest = hmac_module.new(SECRET.encode(), raw, hashlib.sha256).digest()
+        post = lambda sig: self.client.post("/hooks/chuffed/", raw, content_type="application/json", HTTP_SIGNATURE=sig)
+        self.assertEqual(post("0" * 64).status_code, 401)
+        self.assertEqual(post("").status_code, 401)
+        self.assertEqual(post(base64.b64encode(b"x" * 32).decode()).status_code, 401)
+        self.assertEqual(post(base64.b64encode(digest).decode()).json()["status"], "created")
+        self.assertEqual(post(digest.hex()).json()["status"], "duplicate")
+        self.assertEqual(post(digest.hex().upper()).json()["status"], "duplicate")
         with override_settings(CHUFFED_WEBHOOK_SECRET=""):
-            self.assertEqual(self.post_hook(NESTED).status_code, 503)
+            self.assertEqual(post(digest.hex()).status_code, 503)
 
     def test_duplicate_delivery_is_a_no_op(self):
-        self.assertEqual(self.post_hook(NESTED).json()["status"], "created")
-        self.assertEqual(self.post_hook(NESTED).json()["status"], "duplicate")
+        self.assertEqual(self.post_hook(CONFIRMED).json()["status"], "created")
+        self.assertEqual(self.post_hook(CONFIRMED).json()["status"], "duplicate")
         self.assertEqual(Donation.objects.count(), 1)
         self.assertEqual(OutboxEmail.objects.count(), 1)
 
-    def test_other_events_are_ignored(self):
-        self.assertEqual(self.post_hook({**NESTED, "event": "donation.refunded"}).json()["status"], "ignored_event")
-        self.assertFalse(Donation.objects.exists())
-
     def test_payload_parsing(self):
-        p = chuffed.parse(NESTED, "USD")
+        p = chuffed.parse(CONFIRMED)  # no event field needed
         self.assertEqual((p.donation_id, p.campaign_id, p.amount, p.currency, p.converted_amount),
-                         ("9001", "c-123", 2550, "USD", 2550))
+                         ("9001", "c-123", 1295, "USD", 895))
         self.assertEqual((p.email, p.first_name, p.category), ("ada@example.com", "Ada", "CONSTRUCTION"))
         self.assertEqual(p.donated_at, datetime.datetime(2026, 12, 1, 10, tzinfo=datetime.timezone.utc))
-        p = chuffed.parse(FLAT, "USD")
-        self.assertEqual((p.donation_id, p.amount, p.currency, p.converted_amount, p.first_name, p.category),
-                         ("d-77", 102550, "GBP", 130239, "Grace", "CONSTRUCTION"))
-        p = chuffed.parse(DATA_ONLY, "USD")
-        self.assertEqual((p.amount, p.currency, p.converted_amount, p.first_name, p.category),
-                         (5000, "EUR", None, "Linus", ""))
-        self.assertIsNone(chuffed.parse({"event": "donation.payment.confirmed", "data": {"id": 1}}, "USD"))
-        self.assertIsNone(chuffed.parse(["not", "a", "dict"], "USD"))
+        minimal = {"data": {"id": 7, "created_at": "2026-12-02T08:00:00Z",
+                            "donation": {"amount": 2500, "currency": "gbp"},
+                            "identity": {"email": "grace@example.com", "first_name": "Grace"}, "perk": None}}
+        p = chuffed.parse(minimal)
+        self.assertEqual((p.donation_id, p.amount, p.currency, p.converted_amount, p.category, p.campaign_id),
+                         ("7", 2500, "GBP", None, "", ""))
+        self.assertEqual(chuffed.parse(with_data(perk={"title": "تنظيف", "multiplier": 2, "answer": None})).category,
+                         "CLEANING")
+
+    def test_units_are_never_guessed(self):
+        for donation, reason in (({"amount": "12.95", "currency": "USD"}, "donation_amount_not_integer"),
+                                 ({"amount": 12.95, "currency": "USD"}, "donation_amount_not_integer"),
+                                 ({"amount": True, "currency": "USD"}, "donation_amount_not_integer"),
+                                 ({"amount": -5, "currency": "USD"}, "donation_amount_not_integer"),
+                                 ({"amount": 1295}, "donation_currency_missing"),
+                                 (None, "donation_missing")):
+            with self.subTest(donation=donation):
+                with self.assertLogs("fund.chuffed", "WARNING") as logs:
+                    r = self.post_hook(with_data(id=f"u-{reason}-{donation}", donation=donation))
+                self.assertEqual((r.status_code, r.json()["status"]), (400, reason))
+                self.assertIn(reason, logs.output[0])
+        r = self.post_hook(with_data(donation_converted={"amount": "8.95", "currency": "USD"}))
+        self.assertEqual(r.json()["status"], "donation_converted_amount_not_integer")
+        for bad in ({"id": 1}, [1, 2], {"data": "x"}, {"data": {"id": 1, "donation": {"amount": 5, "currency": "USD"}}}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.post_hook(bad).status_code, 400)
+        self.assertFalse(Donation.objects.exists())
+        self.assertTrue(AuditEvent.objects.filter(action="fund_webhook_unparsed").exists())
 
     def test_no_address_or_phone_is_stored(self):
-        self.post_hook(NESTED)
-        self.post_hook(FLAT)
+        self.post_hook(CONFIRMED)
         stored = json.dumps([
             list(Donation.objects.values()), list(Donor.objects.values()), list(OutboxEmail.objects.values()),
             list(AuditEvent.objects.values("details")),
         ], default=str)
-        for secret in ("Secret Street", "Springfield", "12345", "5551234567", "900123", "Hidden Road", "phone",
+        for secret in ("Secret Street", "Springfield", "12345", "5551234567", "Lovelace", "pi_123", "phone",
                        "address"):
             self.assertNotIn(secret, stored)
         self.assertEqual(sorted(f.name for f in Donor._meta.get_fields() if f.concrete),
@@ -114,7 +143,7 @@ class WebhookTests(FundTestBase):
 
     def test_unknown_campaign_is_refused_for_retry(self):
         Campaign.objects.create(fund=self.fund, title_ar="ثانية", title_en="Second", status=CampaignStatus.LIVE)
-        r = self.post_hook({**NESTED, "data": {"donation": {**NESTED["data"]["donation"], "campaign_id": "other"}}})
+        r = self.post_hook(with_data(campaign={"id": "other", "title": "x"}))
         self.assertEqual((r.status_code, r.json()["status"]), (400, "no_campaign"))
 
 
@@ -141,11 +170,28 @@ class CsvTests(FundTestBase):
             self.assertNotIn(secret, stored)
 
     def test_csv_fills_a_missing_converted_amount(self):
-        self.post_hook({**DATA_ONLY, "data": {**DATA_ONLY["data"], "id": "601"}})
+        self.post_hook(with_data(id=601, donation={"amount": 5000, "currency": "EUR"}, donation_converted=None))
         self.assertIsNone(Donation.objects.get(chuffed_donation_id="601").converted_amount)
-        csv_text = "ID,Email,Donation,Currency,Converted amount\n601,linus@example.com,50.00,EUR,54.00\n"
+        csv_text = "ID,Email,Donation,Currency,Converted amount\n601,ada@example.com,50.00,EUR,54.00\n"
         self.assertEqual(chuffed.import_csv(csv_text, self.campaign)["updated"], 1)
         self.assertEqual(Donation.objects.get(chuffed_donation_id="601").converted_amount, 5400)
+
+    def test_webhook_cents_and_csv_whole_units_store_the_same(self):
+        self.post_hook(with_data(id=111, donation={"amount": 1295, "currency": "USD"},
+                                 donation_converted={"amount": 1295, "currency": "USD"}))
+        csv_text = ("ID,Email,Donation,Currency,Converted amount\n"
+                    "111,ada@example.com,12.95,USD,12.95\n"
+                    "112,bo@example.com,12.95,USD,12.95\n"
+                    "113,cy@example.com,\"$1,025.50\",USD,\n"
+                    "114,di@example.com,12.955,USD,\n")
+        summary = chuffed.import_csv(csv_text, self.campaign)
+        self.assertEqual((summary["created"], summary["existing"], summary["invalid_rows"]), (2, 1, [5]))
+        self.assertEqual(Donation.objects.get(chuffed_donation_id="111").amount, 1295)  # by webhook
+        self.assertEqual(Donation.objects.get(chuffed_donation_id="112").amount, 1295)  # by CSV
+        self.assertEqual(Donation.objects.get(chuffed_donation_id="113").amount, 102550)
+        self.assertEqual(chuffed.whole_units_to_minor("0.1"), 10)  # exact, never through floats
+        self.assertEqual(chuffed.whole_units_to_minor("19.99"), 1999)
+        self.assertIsNone(chuffed.whole_units_to_minor("abc"))
 
 
 class MoneyTests(FundTestBase):

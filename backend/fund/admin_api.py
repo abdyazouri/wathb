@@ -345,18 +345,29 @@ class DemoSimulateDonationView(APIView):
         if category and category not in JobCategory.values:
             return _error("unknown_category")
         rate = DEMO_RATES_TO_USD[currency] / DEMO_RATES_TO_USD.get(campaign.currency, 1.0)
-        import uuid
-        payload = {"event": chuffed.EVENT, "data": {
-            "id": f"demo-{uuid.uuid4().hex[:12]}", "campaign_id": campaign.chuffed_campaign_id,
-            "amount": f"{amount / 100:.2f}", "currency": currency,
-            "converted_amount": f"{round(amount * rate) / 100:.2f}",
-            "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "donor": {"email": d["email"], "first_name": d.get("first_name") or ""},
-            "custom_fields": [{"label": "Category", "value": category}] if category else []}}
+        import secrets
+        donation_id = 900_000_000 + secrets.randbelow(99_999_999)  # demo ids, far from real Chuffed ones
+        money = {"amount": amount, "currency": currency}
+        label = dict(JobCategory.choices).get(category, "")
+        # Exactly the shape Chuffed posts (dev-portal webhooks guide): one key, "data"; money in minor units.
+        payload = {"data": {
+            "id": donation_id,
+            "created_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "donation": money, "total": money,
+            "donation_converted": {"amount": round(amount * rate), "currency": campaign.currency},
+            "recurring": False, "recurring_period": None, "recurring_iteration": 0,
+            "payment_type": "stripe", "payment_vendor": {"name": "stripe", "reference": f"demo_{donation_id}"},
+            "visibility": "visible",
+            "recipient": {"type": "campaign", "id": campaign.chuffed_campaign_id},
+            "campaign": {"id": campaign.chuffed_campaign_id, "title": campaign.title_en},
+            "identity": {"email": d["email"], "first_name": d.get("first_name") or "", "last_name": "",
+                         "address": None, "phone": None, "subscriptions": {"campaign": False}},
+            "perk": {"title": label, "multiplier": 1, "answer": category} if category else None,
+        }}
         raw = json.dumps(payload).encode()
         code, reason = chuffed.handle_webhook(raw, chuffed.signature(raw, settings.CHUFFED_WEBHOOK_SECRET),
                                               source=DonationSource.DEMO, actor=request.user)
         if code != 200:
             return Response({"detail": f"رفض المعالج المحاكاة ({reason})."}, status=400)
-        donation = Donation.objects.select_related("donor", "campaign").get(chuffed_donation_id=payload["data"]["id"])
+        donation = Donation.objects.select_related("donor", "campaign").get(chuffed_donation_id=str(donation_id))
         return Response(donation_json(donation), status=status.HTTP_201_CREATED)
