@@ -109,6 +109,7 @@ class Donation(models.Model):
     reference_hash = models.CharField(max_length=64, blank=True, db_index=True,
                                       help_text="HMAC-SHA256 of the donor's reference code; the code is never stored.")
     reference_issued_at = models.DateTimeField(null=True, blank=True)
+    reference_last4 = models.CharField(max_length=4, blank=True, help_text="Shown to the signed-in donor only.")
     transfer = models.ForeignKey(TransferBatch, on_delete=models.PROTECT, null=True, blank=True,
                                  related_name="donations")
     ils_received = models.PositiveBigIntegerField(null=True, blank=True, help_text="Agorot: its share of the batch.")

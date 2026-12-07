@@ -213,4 +213,6 @@ ELIGIBILITY_HASH_KEY = config("ELIGIBILITY_HASH_KEY", default="")
 # its webhook with CHUFFED_WEBHOOK_SECRET (the signing secret set on the campaign's webhook). Both empty: refused.
 DONOR_REF_HASH_KEY = config("DONOR_REF_HASH_KEY", default="")
 CHUFFED_WEBHOOK_SECRET = config("CHUFFED_WEBHOOK_SECRET", default="")
-DONOR_PORTAL_URL = "https://wathb.quotefather.com/donor/"  # placeholder until the donor page exists
+# The donor portal (/donor/) and the public fund page (/fund/) are served by this backend; emails link to them.
+PUBLIC_BASE_URL = config("PUBLIC_BASE_URL", default="")
+DONOR_PORTAL_URL = f"{PUBLIC_BASE_URL.rstrip('/')}/donor/" if PUBLIC_BASE_URL else "/donor/"

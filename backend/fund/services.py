@@ -87,7 +87,8 @@ def issue_reference(donation, actor=None, kind="donation_thanks"):
     code = new_reference_code()
     donation.reference_hash = reference_hash(code)
     donation.reference_issued_at = timezone.now()
-    donation.save(update_fields=["reference_hash", "reference_issued_at"])
+    donation.reference_last4 = code[-4:]
+    donation.save(update_fields=["reference_hash", "reference_issued_at", "reference_last4"])
     audit(actor, "fund_reference_issued", "Donation", donation.pk, kind=kind)
     outbox_thanks(donation, code, renewed=kind != "donation_thanks")
     return code

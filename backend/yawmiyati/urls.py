@@ -11,6 +11,8 @@ urlpatterns = [
     path("observer/", include("observers.urls")),
     path("org/", include("programmes.urls")),
     path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
+    path("donor/", include("fund.donor_urls")),
+    path("fund/", include("fund.public_urls")),
 ]
 
 # The Django admin is for local development only. In production every admin task goes through the

@@ -1,0 +1,7 @@
+{% extends "fund/base.html" %}
+{% block title %}{{ t.thanks_title }} · {{ t.fund }}{% endblock %}
+{% block content %}
+<h1>{{ t.thanks_title }}</h1>
+<p>{{ t.thanks }}</p>
+<a class="btn ghost" href="/donor/">{{ t.open_portal }}</a>
+{% endblock %}

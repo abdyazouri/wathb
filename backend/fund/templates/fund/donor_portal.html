@@ -1,0 +1,41 @@
+{% extends "fund/base.html" %}
+{% block meta %}<meta name="robots" content="noindex, nofollow"><link rel="manifest" href="/donor/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="{{ t.fund }}">{% endblock %}
+{% block title %}{{ t.portal }} · {{ t.fund }}{% endblock %}
+{% block heading %}{{ t.portal }}{% endblock %}
+{% block nav %}<form method="post" action="{% url 'fund-donor:logout' %}">{% csrf_token %}<button type="submit">{{ t.sign_out }}</button></form>{% endblock %}
+{% block content %}
+<h1>{{ t.your_donations }}</h1>
+{% for d in donations %}
+<section class="card">
+  <div class="row"><h3 dir="ltr">{{ d.amount }}</h3><span class="badge">{% if d.category %}{{ d.category_label }}{% else %}{{ t.no_category }}{% endif %}</span></div>
+  <div class="row"><span>{{ d.campaign }}</span><span>{{ d.date }}</span></div>
+  <div class="row"><span>{{ t.reference }}</span><span dir="ltr">{{ d.reference }}</span></div>
+  {% if d.can_change %}<p><a href="{% url 'fund-donor:choose' %}?donation={{ d.id }}">{% if d.category %}{{ t.change }}{% else %}{{ t.choose }}{% endif %}</a></p>{% endif %}
+  <ul class="tl">
+    {% for s in d.timeline %}<li class="{% if s.done %}done{% endif %}"><span class="dot"></span><span>{{ s.label }}{% if s.detail %} <span class="muted">· {{ s.detail }}</span>{% endif %}</span></li>{% endfor %}
+  </ul>
+  {% if d.credited %}
+  <div class="row"><span>{{ t.credited }}</span><span>{{ d.credited_text }}</span></div>
+  <div class="row"><span>{{ t.used }}</span><span>{{ d.used_text }}</span></div>
+  <div class="row"><span>{{ t.days_funded }}</span><span>{{ d.days_text }}</span></div>
+  {% endif %}
+  {% if d.weeks %}
+  <table>{% for w in d.weeks %}<tr><td>{{ t.week_of }} {{ w.start }}</td><td>{{ w.amount }}</td><td>{{ w.days }}</td></tr>{% endfor %}</table>
+  <p class="muted">{{ t.reached }}: {{ d.programmes|join:" · " }}{% if d.businesses %} — {{ d.businesses|join:" · " }}{% endif %}</p>
+  {% endif %}
+</section>
+{% endfor %}
+<h2>{{ t.the_fund }}</h2>
+<div class="grid">
+  <div class="card stat"><div class="l">{{ t.received }}</div><div class="v">{{ panel.received }}</div></div>
+  <div class="card stat"><div class="l">{{ t.paid }}</div><div class="v">{{ panel.paid }}</div></div>
+  <div class="card stat"><div class="l">{{ t.reserved }}</div><div class="v">{{ panel.reserved }}</div></div>
+  <div class="card stat"><div class="l">{{ t.fee }} ({{ panel.fee_percent }}%)</div><div class="v">{{ panel.fees }}</div></div>
+</div>
+<div class="card"><h3>{{ t.by_category }}</h3>
+<table><tr><th>{{ t.category }}</th><th>{{ t.balance }}</th><th>{{ t.days }}</th><th>{{ t.workers }}</th></tr>
+{% for c in panel.categories %}<tr><td>{{ c.label }}</td><td>{{ c.balance }}</td><td>{{ c.days }}</td><td>{{ c.workers }}</td></tr>{% endfor %}
+</table></div>
+<p class="muted">{{ t.privacy }}</p>
+{% endblock %}

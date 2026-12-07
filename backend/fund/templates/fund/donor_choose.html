@@ -1,0 +1,22 @@
+{% extends "fund/base.html" %}
+{% block meta %}<meta name="robots" content="noindex, nofollow"><link rel="manifest" href="/donor/manifest.webmanifest">{% endblock %}
+{% block title %}{{ t.choose }} · {{ t.fund }}{% endblock %}
+{% block heading %}{{ t.portal }}{% endblock %}
+{% block content %}
+<h1>{{ t.choose }}</h1>
+<p>{{ t.choose_intro }}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% for d in rows %}
+<form method="post" class="card">{% csrf_token %}
+  <input type="hidden" name="donation" value="{{ d.id }}">
+  <h3 dir="ltr" style="text-align: start">{{ d.amount }}</h3>
+  <p class="muted">{{ d.date }}</p>
+  {% for code, label in options %}
+  <label class="choice"><input type="radio" name="category" value="{{ code }}" {% if code == d.category %}checked{% endif %} required> {{ label }}</label>
+  {% endfor %}
+  <label class="choice"><input type="radio" name="category" value="{{ most_needed }}"> {{ t.most_needed }}</label>
+  <button class="btn" type="submit">{{ t.save }}</button>
+</form>
+{% endfor %}
+<a class="btn ghost" href="{% url 'fund-donor:portal' %}">{{ t.your_donations }}</a>
+{% endblock %}

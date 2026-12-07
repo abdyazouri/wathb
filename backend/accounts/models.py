@@ -126,6 +126,9 @@ class BusinessProfile(models.Model):
     # For institution programmes; only the admin sets them (admin programme-profile endpoint).
     category = models.CharField(max_length=20, blank=True, help_text="A JobCategory value.")
     capacity = models.PositiveIntegerField(null=True, blank=True, help_text="Wathb workers per day.")
+    # The donor portal shows the business's name only with this (set by the admin); otherwise «Construction
+    # business 2».
+    public_name_consent = models.BooleanField(default=False)
 
     def __str__(self):
         return f"Business: {self.legal_name}"

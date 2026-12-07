@@ -216,7 +216,7 @@ class AdminBusinessProfileSerializer(serializers.ModelSerializer):
             "location_address", "location_city",
             "contact_name", "contact_phone",
             "verification_status", "verified_at", "suspension_reason",
-            "category", "capacity",
+            "category", "capacity", "public_name_consent",
         ]
-        # category and capacity change only through PATCH admin/businesses/<id>/programme-profile/ (audited).
-        read_only_fields = ["id", "user_id", "phone", "email", "category", "capacity"]
+        # These three change only through PATCH admin/businesses/<id>/programme-profile/ (audited).
+        read_only_fields = ["id", "user_id", "phone", "email", "category", "capacity", "public_name_consent"]

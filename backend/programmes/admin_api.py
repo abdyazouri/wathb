@@ -173,7 +173,8 @@ class MemberNewLinkView(APIView):
 # ── businesses ───────────────────────────────────────────────────────────────────
 
 class BusinessProgrammeProfileView(APIView):
-    """PATCH /api/v1/admin/businesses/<id>/programme-profile/ {"category"?, "capacity"?} — admin only."""
+    """PATCH /api/v1/admin/businesses/<id>/programme-profile/ {"category"?, "capacity"?, "public_name_consent"?}
+    — admin only. public_name_consent: the donor portal may show the business's name."""
     permission_classes = [IsAdminRole]
 
     def patch(self, request, pk):
@@ -193,8 +194,14 @@ class BusinessProgrammeProfileView(APIView):
                 return Response({"detail": "السعة عدد عمال وَثْب في اليوم: من ١ إلى ١٠٠٠، أو null."},
                                 status=status.HTTP_400_BAD_REQUEST)
             changes["capacity"] = capacity
+        if "public_name_consent" in request.data:
+            consent = request.data.get("public_name_consent")
+            if not isinstance(consent, bool):
+                return Response({"detail": "public_name_consent: true أو false."}, status=status.HTTP_400_BAD_REQUEST)
+            changes["public_name_consent"] = consent
         if not changes:
-            return Response({"detail": "أرسل category أو capacity."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "أرسل category أو capacity أو public_name_consent."},
+                            status=status.HTTP_400_BAD_REQUEST)
         before = {k: getattr(business, k) for k in changes}
         for k, v in changes.items():
             setattr(business, k, v)
@@ -202,7 +209,7 @@ class BusinessProgrammeProfileView(APIView):
         _audit(request, "business_programme_profile_set", "BusinessProfile", business.pk,
                before=before, after=changes)
         return Response({"id": business.pk, "name": business.legal_name, "category": business.category,
-                         "capacity": business.capacity})
+                         "capacity": business.capacity, "public_name_consent": business.public_name_consent})
 
 
 # ── programmes ───────────────────────────────────────────────────────────────────

@@ -11,6 +11,8 @@ urlpatterns = [
     path("api/v1/", include("yawmiyati.api_urls")),
     path("org/", include("programmes.urls")),
     path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
+    path("donor/", include("fund.donor_urls")),
+    path("fund/", include("fund.public_urls")),
 ]
 
 handler404 = "yawmiyati.error_views.not_found"

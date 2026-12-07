@@ -1,0 +1,29 @@
+{% extends "fund/base.html" %}
+{% block title %}{{ t.fund }}{% endblock %}
+{% block content %}
+<h1>{{ t.fund }}</h1>
+<p>{{ t.what }}</p>
+{% if campaign %}
+<section class="card">
+  <h2 style="margin-top: 0">{{ campaign_title }}</h2>
+  {% if campaign.chuffed_url %}<a class="btn" href="{{ campaign.chuffed_url }}" rel="noopener">{{ t.donate }}</a>
+  {% else %}<span class="btn" aria-disabled="true">{{ t.donate_soon }}</span>{% endif %}
+</section>
+{% endif %}
+<h2>{{ t.totals }}</h2>
+<div class="grid">
+  <div class="card stat"><div class="l">{{ t.received }}</div><div class="v">{{ panel.received }}</div></div>
+  <div class="card stat"><div class="l">{{ t.paid }}</div><div class="v">{{ panel.paid }}</div></div>
+  <div class="card stat"><div class="l">{{ t.days }}</div><div class="v">{{ panel.days_total }}</div></div>
+  <div class="card stat"><div class="l">{{ t.workers }}</div><div class="v">{{ panel.workers_total }}</div></div>
+</div>
+{% if panel.categories %}
+<div class="card"><h3>{{ t.by_category }}</h3>
+<table><tr><th>{{ t.category }}</th><th>{{ t.days }}</th><th>{{ t.workers }}</th></tr>
+{% for c in panel.categories %}<tr><td>{{ c.label }}</td><td>{{ c.days }}</td><td>{{ c.workers }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+<h2>{{ t.how }}</h2>
+<ol class="steps">{% for s in t.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+<section class="card"><h3>{{ t.already }}</h3><a class="btn ghost" href="/donor/">{{ t.open_portal }}</a></section>
+{% endblock %}

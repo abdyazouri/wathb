@@ -86,6 +86,8 @@ PAYMENT_PROVIDER = "jawwal"
 # Fingerprints of the fictional list's phone numbers: derived from the secret key, so no extra variable.
 ELIGIBILITY_HASH_KEY = hashlib.sha256(b"wathb-demo-eligibility:" + SECRET_KEY.encode()).hexdigest()  # noqa: F405
 OBSERVER_BASE_URL = f"https://{_host}" if _host else "http://127.0.0.1:8000"
+PUBLIC_BASE_URL = PUBLIC_BASE_URL or OBSERVER_BASE_URL  # noqa: F405
+DONOR_PORTAL_URL = f"{PUBLIC_BASE_URL.rstrip('/')}/donor/"
 # The fund (fund app): derived from the secret key unless set, so the demo needs no extra variables. The simulated
 # donations are signed with this webhook secret.
 DONOR_REF_HASH_KEY = DONOR_REF_HASH_KEY or hashlib.sha256(b"wathb-demo-donor-ref:" + SECRET_KEY.encode()).hexdigest()  # noqa: F405
