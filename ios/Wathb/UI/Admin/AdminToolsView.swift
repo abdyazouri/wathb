@@ -1,10 +1,13 @@
 import SwiftUI
 
-/// «أدوات الإدارة»: «الاعتراضات»، «إرسال إشعار»، «البلاغات» and «حسابي» (the admin app has four tabs).
+/// «أدوات الإدارة»: «المؤسسات والبرامج»، «الاعتراضات»، «إرسال إشعار»، «البلاغات» and «حسابي».
 struct AdminToolsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                tool("المؤسسات والبرامج", "المؤسسات وأعضاؤها، والبرامج وتفويضها", "building.columns.fill") {
+                    InstitutionsProgrammesView()
+                }
                 tool("الاعتراضات", "نزاعات الأجور، والأجور المتأخرة", "hammer.fill") { AdminDisputesView() }
                 tool("إرسال إشعار", "إشعار على جوالات المختبرين أو العمال أو المنشآت", "bell.badge.fill") {
                     AdminAnnouncementView()
@@ -22,7 +25,19 @@ struct AdminToolsView: View {
     }
 
     private func tool<Destination: View>(_ title: String, _ subtitle: String, _ icon: String,
-                                         @ViewBuilder destination: () -> Destination) -> some View {
+                                         @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        AdminToolRow(title: title, subtitle: subtitle, icon: icon, destination: destination)
+    }
+}
+
+/// One row of «أدوات الإدارة» (and of its sub-hubs): icon, title, subtitle, chevron.
+struct AdminToolRow<Destination: View>: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    @ViewBuilder let destination: () -> Destination
+
+    var body: some View {
         NavigationLink(destination: destination) {
             HStack(spacing: 14) {
                 Image(systemName: icon)

@@ -300,6 +300,9 @@ struct AdminBusiness: Decodable, Identifiable, Hashable {
     let verificationStatus: String
     let verifiedAt: String?
     let suspensionReason: String?
+    /// For institution programmes; set by the admin only.
+    let category: String?
+    let capacity: Int?
 }
 
 /// action: approve / reject / suspend; reason required for the last two.
@@ -437,7 +440,11 @@ struct AppNotification: Decodable, Identifiable, Hashable {
 
 // MARK: - App config
 
-struct AppConfig: Decodable { let supportWhatsapp: String? }
+struct AppConfig: Decodable {
+    let supportWhatsapp: String?
+    /// true on the demo service only (wathb.onrender.com).
+    let demoMode: Bool?
+}
 
 struct Empty: Decodable {}
 

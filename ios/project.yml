@@ -36,6 +36,7 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app.demo
           APP_DISPLAY_NAME: "وَثْب تجريبي"
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEMO
+          ENABLE_TESTABILITY: YES  # the unit tests run hosted in the Demo app
       base:
         APP_DISPLAY_NAME: "وَثْب"
         PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app
@@ -68,3 +69,31 @@ targets:
           - thmanyahsans_bold.otf
           - thmanyahsans_black.otf
         LSApplicationQueriesSchemes: [whatsapp]
+  WathbTests:
+    # Unit tests of view-model logic (run on the connected iPhone: xcodebuild test -configuration Debug).
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WathbTests
+    dependencies:
+      - target: Wathb
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Wathb.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Wathb"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Wathb:
+    build:
+      targets:
+        Wathb: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - WathbTests
+    archive:
+      config: Release

@@ -165,7 +165,7 @@ actor APIClient {
     static func message(from data: Data) -> String {
         guard !data.isEmpty, let json = try? JSONSerialization.jsonObject(with: data) else { return "فشل الطلب" }
         guard let dict = json as? [String: Any] else { return messages(json).first ?? "خطأ في الطلب" }
-        if let fields = dict["fields"] {
+        if let fields = dict["fields"] ?? dict["errors"] {  // "errors": the programme admin API
             var seen = Set<String>(), lines: [String] = []
             for m in messages(fields) where seen.insert(m).inserted { lines.append(m) }
             if !lines.isEmpty { return lines.joined(separator: "\n") }
