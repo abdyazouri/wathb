@@ -75,7 +75,8 @@ class Command(BaseCommand):
             institution=institution, name="دعم الأجور اليومية — عرض", donor="مانح تجريبي", region="مدينة غزة",
             start_date=start, end_date=start + datetime.timedelta(days=7 * WEEKS - 1), reference_daily_wage=6000,
             support_per_day=3000, support_cap_per_day=2500, support_budget=180000, weekly_days_cap_per_business=6,
-            share_payment_method="تعويض أسبوعي للمنشأة من قناة المؤسسة", mou_signed=True, data_sharing_signed=False)
+            share_payment_method="تعويض أسبوعي للمنشأة من قناة المؤسسة", mou_signed=True, data_sharing_signed=False,
+            eligibility="LIST")
         links = []
         for role, email in ((MemberRole.MANAGER, "demo-manager@example.org"), (MemberRole.ME, "demo-me@example.org"),
                             (MemberRole.FINANCE, "demo-finance@example.org")):

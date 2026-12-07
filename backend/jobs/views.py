@@ -47,7 +47,7 @@ class JobListView(generics.ListCreateAPIView):
     def get_queryset(self):
         user = self.request.user
         if user.role == Role.WORKER:
-            qs = _worker_jobs(user).select_related("business")
+            qs = _worker_jobs(user).select_related("business", "programme__institution")
         elif user.role == Role.BUSINESS:
             qs = JobListing.objects.filter(business__user=user).select_related("business")
         elif user.role == Role.ADMIN:

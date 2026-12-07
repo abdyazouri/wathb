@@ -11,6 +11,7 @@ class JobListingSerializer(serializers.ModelSerializer):
     business_track_record = serializers.SerializerMethodField()
     wage_display = serializers.SerializerMethodField()
     is_new = serializers.SerializerMethodField()
+    programme_note = serializers.SerializerMethodField()
 
     class Meta:
         model = JobListing
@@ -23,10 +24,16 @@ class JobListingSerializer(serializers.ModelSerializer):
             "wage_display", "payment_method",
             "attendance_requirements", "cancellation_policy", "additional_conditions",
             "thumbnail_url",
-            "status", "is_funded", "is_new", "published_at", "version", "created_at",
+            "status", "is_funded", "is_new", "published_at", "version", "created_at", "programme_note",
         ]
         read_only_fields = ["id", "business_name", "business_verification_status",
-                            "business_track_record", "status", "is_new", "published_at", "version", "created_at"]
+                            "business_track_record", "status", "is_new", "published_at", "version", "created_at",
+                            "programme_note"]
+
+    def get_programme_note(self, obj):
+        """«هذه الفرصة مدعومة من …» on an opportunity of an OPEN institution programme; otherwise null."""
+        from programmes.services import supported_note
+        return supported_note(obj)
 
     def get_is_new(self, obj):
         if not obj.published_at:

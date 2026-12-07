@@ -160,7 +160,8 @@ def build(org_name, login, password, programme_name, finance_login, finance_pass
         institution=institution, name=programme_name, donor="", region="غزة", start_date=START, end_date=END,
         reference_daily_wage=DAILY_WAGE, support_per_day=SUPPORT_PER_DAY, support_cap_per_day=SUPPORT_PER_DAY,
         support_budget=BUDGET, weekly_days_cap_per_business=None,
-        share_payment_method="تعويض أسبوعي للمنشأة من قناة المؤسسة", mou_signed=True, data_sharing_signed=False)
+        share_payment_method="تعويض أسبوعي للمنشأة من قناة المؤسسة", mou_signed=True, data_sharing_signed=False,
+        eligibility="LIST")
     manager, _ = services.create_member(institution=institution, name="مدير البرنامج (حساب العرض)", email=login,
                                         role=MemberRole.MANAGER)
     manager.user.set_password(password)

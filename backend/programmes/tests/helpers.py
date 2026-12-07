@@ -31,7 +31,8 @@ def make_programme(start=None, weeks=4, **overrides):
     fields = dict(institution=institution, name="برنامج دعم الأجور", donor="مانح", region="غزة",
                   start_date=start, end_date=start + datetime.timedelta(days=7 * weeks - 1),
                   reference_daily_wage=5000, support_per_day=2500, support_cap_per_day=3000,
-                  support_budget=500000, share_payment_method="تعويض أسبوعي للمنشأة من قناة المؤسسة")
+                  support_budget=500000, share_payment_method="تعويض أسبوعي للمنشأة من قناة المؤسسة",
+                  eligibility="LIST")
     fields.update(overrides)
     return Programme.objects.create(**fields)
 

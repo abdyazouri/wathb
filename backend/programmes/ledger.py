@@ -6,7 +6,9 @@
   Other proof: VERIFIED_PAID proven otherwise (admin phone call, a resolved dispute, ...), shown apart and
   never counted automatically. Pending: every other day.
 - Weeks run Saturday to Friday (Gaza time); a day belongs to the week of its work date.
-- Due per business per week = verified days (after the weekly cap, if any) × min(share, cap per day).
+- Due per business per week = verified days (after the weekly cap, if any) × min(share, cap per day). The weekly
+  cap is the business's own (ProgrammeBusiness.weekly_cap = capacity × operating days) when set, otherwise
+  the programme-wide one.
 - A line is live until finance records a payment; then it is frozen (StatementLine). Days of that week
   verified later go, as an adjustment, onto the business's next open week.
 All amounts are integers in agorot.
@@ -187,10 +189,13 @@ class Ledger:
         self.weeks = programme_weeks(programme)
         self.rate = programme.support_rate
         self.cap = programme.weekly_days_cap_per_business
+        self.business_caps = dict(ProgrammeBusiness.objects.filter(programme=programme, weekly_cap__isnull=False)
+                                  .values_list("business_id", "weekly_cap"))
         self._build()
 
-    def _capped(self, n):
-        return min(n, self.cap) if self.cap is not None else n
+    def _capped(self, n, business_id):
+        cap = self.business_caps.get(business_id, self.cap)
+        return min(n, cap) if cap is not None else n
 
     def _build(self):
         by_key = defaultdict(list)
@@ -219,7 +224,7 @@ class Ledger:
                                 stored.rate, stored.amount_due, frozen=stored,
                                 payment=getattr(stored, "payment", None))
                 else:
-                    capped = self._capped(c.verified)
+                    capped = self._capped(c.verified, business_id)
                     line = Line(self.programme.pk, week, business_id, names[business_id], c.verified, capped,
                                 c.other_proof, c.pending, 0, 0, self.rate, capped * self.rate)
                 self.lines[(week, business_id)] = line
@@ -230,7 +235,7 @@ class Ledger:
             if line.frozen is None:
                 continue
             settled = line.frozen.verified_days + sum(a.days for a in line.frozen.adjustments_out.all())
-            late = self._capped(line.verified_raw) - settled
+            late = self._capped(line.verified_raw, business_id) - settled
             if late <= 0:
                 continue
             target = next((self.lines[(w, business_id)] for w in self.weeks

@@ -97,9 +97,11 @@ def add_business(programme, business, joined_on=None, actor=None):
     clash = overlapping_membership(business, max(joined_on, programme.start_date), programme.end_date)
     if clash:
         raise ValueError(f"This business is already in «{clash.programme.name}» in that period.")
-    membership = ProgrammeBusiness.objects.create(programme=programme, business=business, joined_on=joined_on)
+    weekly_cap = business.capacity * programme.operating_days_per_week if business.capacity else None
+    membership = ProgrammeBusiness.objects.create(programme=programme, business=business, joined_on=joined_on,
+                                                  weekly_cap=weekly_cap)
     audit(actor, "programme_business_added", "ProgrammeBusiness", membership.pk,
-          programme_id=programme.pk, business_id=business.pk, joined_on=str(joined_on))
+          programme_id=programme.pk, business_id=business.pk, joined_on=str(joined_on), weekly_cap=weekly_cap)
     return membership
 
 
@@ -194,5 +196,17 @@ def programmes_for_member(member):
 
 
 def worker_programme_filter(worker):
-    """Q for work opportunities a worker may see: not in a programme, or in one they are eligible for."""
-    return Q(programme__isnull=True) | Q(programme_id__in=eligible_programme_ids(worker))
+    """Q for work opportunities a worker may see: not in a programme, in an OPEN programme, or in a LIST
+    programme they are on the list of."""
+    from programmes.models import Eligibility
+    return (Q(programme__isnull=True) | Q(programme__eligibility=Eligibility.OPEN)
+            | Q(programme_id__in=eligible_programme_ids(worker)))
+
+
+def supported_note(job):
+    """The line the worker apps show on a supported opportunity of an OPEN programme, else None."""
+    from programmes.models import Eligibility
+    programme = job.programme
+    if programme is None or programme.eligibility != Eligibility.OPEN:
+        return None
+    return f"هذه الفرصة مدعومة من {programme.institution.name}."

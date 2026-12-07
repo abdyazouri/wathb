@@ -11,6 +11,7 @@ import random
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
@@ -21,6 +22,7 @@ class InstitutionKind(models.TextChoices):
     ASSOCIATION = "ASSOCIATION", "جمعية"
     NGO = "NGO", "منظمة غير حكومية"
     INTERNATIONAL = "INTERNATIONAL", "منظمة دولية"
+    WATHB_FUND = "WATHB_FUND", "صندوق وَثْب"
     OTHER = "OTHER", "أخرى"
 
 
@@ -59,7 +61,27 @@ class InstitutionMember(models.Model):
         return bool(self.user.is_active)
 
 
+class FundingPath(models.TextChoices):
+    FUND = "FUND", "صندوق وَثْب"
+    INSTITUTION_INDIRECT = "INSTITUTION_INDIRECT", "مؤسسة، عبر المنشأة"
+    INSTITUTION_DIRECT = "INSTITUTION_DIRECT", "مؤسسة، مباشرة"
+
+
+class Eligibility(models.TextChoices):
+    LIST = "LIST", "قائمة المؤسسة فقط"
+    OPEN = "OPEN", "مفتوح لكل عامل موثّق"
+
+
+class Stage(models.TextChoices):
+    BEFORE_START = "BEFORE_START", "لم يبدأ"
+    RUNNING = "RUNNING", "جارٍ"
+    ENDED = "ENDED", "انتهى"
+
+
 class Programme(models.Model):
+    """Created only by the Wathb admin and delegated to one institution (institution), which follows it on
+    /org/ and in the iPhone app. Its stage comes from its dates only (stage)."""
+
     institution = models.ForeignKey(Institution, on_delete=models.PROTECT, related_name="programmes")
     name = models.CharField(max_length=200)
     donor = models.CharField(max_length=200, blank=True, help_text="The institution's donor, as text.")
@@ -74,6 +96,13 @@ class Programme(models.Model):
         null=True, blank=True, help_text="Optional: most supported days per business in one week.")
     share_payment_method = models.CharField(
         max_length=300, help_text="e.g. «تعويض أسبوعي للمنشأة من قناة المؤسسة».")
+    funding_path = models.CharField(max_length=30, choices=FundingPath.choices, default=FundingPath.INSTITUTION_INDIRECT,
+                                    help_text="FUND exactly when the institution is a WATHB_FUND.")
+    category = models.CharField(max_length=20, blank=True, help_text="A JobCategory value.")
+    operating_days_per_week = models.PositiveSmallIntegerField(
+        default=6, validators=[MinValueValidator(1), MaxValueValidator(7)])
+    eligibility = models.CharField(max_length=10, choices=Eligibility.choices, default=Eligibility.OPEN,
+                                   help_text="LIST: only workers on the institution's list. OPEN: any verified worker.")
     worker_visibility = models.CharField(max_length=20, choices=ObserverLevel.choices,
                                          default=ObserverLevel.PSEUDONYMISED)
     mou_signed = models.BooleanField(default=False, help_text="مذكرة التفاهم موقّعة")
@@ -102,6 +131,33 @@ class Programme(models.Model):
     def has_ended(self):
         return timezone.localdate() > self.end_date
 
+    @property
+    def stage(self):
+        today = timezone.localdate()
+        if today < self.start_date:
+            return Stage.BEFORE_START
+        return Stage.ENDED if today > self.end_date else Stage.RUNNING
+
+    def clean(self):
+        errors = {}
+        if self.start_date and self.end_date and self.start_date > self.end_date:
+            errors["end_date"] = "تاريخ النهاية يجب أن يكون في تاريخ البداية أو بعده."
+        if self.support_per_day is not None and self.reference_daily_wage is not None \
+                and self.support_per_day > self.reference_daily_wage:
+            errors["support_per_day"] = "حصة الدعم لليوم لا تزيد على الأجر اليومي المرجعي."
+        if self.support_budget is not None and self.support_budget <= 0:
+            errors["support_budget"] = "الميزانية يجب أن تكون أكبر من صفر."
+        if self.category:
+            from jobs.models import JobCategory
+            if self.category not in JobCategory.values:
+                errors["category"] = "فئة غير معروفة."
+        if self.institution_id:
+            is_fund = self.institution.kind == InstitutionKind.WATHB_FUND
+            if is_fund != (self.funding_path == FundingPath.FUND):
+                errors["funding_path"] = "مسار FUND لبرامج صندوق وَثْب فقط، وبرامج صندوق وَثْب مسارها FUND دائمًا."
+        if errors:
+            raise ValidationError(errors)
+
 
 class ProgrammeBusiness(models.Model):
     """A verified business in a programme from joined_on (to left_on, if it left). A business is in at most
@@ -111,6 +167,9 @@ class ProgrammeBusiness(models.Model):
     business = models.ForeignKey("accounts.BusinessProfile", on_delete=models.PROTECT, related_name="programme_memberships")
     joined_on = models.DateField()
     left_on = models.DateField(null=True, blank=True)
+    weekly_cap = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Most supported days in one week: the business's capacity × the programme's "
+                                         "operating days, set when it joins. Empty: the programme-wide cap, if any.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

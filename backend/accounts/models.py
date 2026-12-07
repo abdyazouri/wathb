@@ -123,6 +123,9 @@ class BusinessProfile(models.Model):
     suspension_reason = models.TextField(blank=True)
     # The business's Jawwal Pay wallet (E.164). Needed for automatic transfers.
     jawwal_pay_wallet = models.CharField(max_length=20, blank=True)
+    # For institution programmes; only the admin sets them (admin programme-profile endpoint).
+    category = models.CharField(max_length=20, blank=True, help_text="A JobCategory value.")
+    capacity = models.PositiveIntegerField(null=True, blank=True, help_text="Wathb workers per day.")
 
     def __str__(self):
         return f"Business: {self.legal_name}"
