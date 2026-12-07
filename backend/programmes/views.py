@@ -33,7 +33,7 @@ from audit.models import AuditEvent
 from jobs.models import JobCategory
 from observers.audit import client_ip
 from observers.models import ObserverLevel
-from observers.tokens import observer_password_token
+from programmes.tokens import institution_password_token
 from programmes import ledger as L
 from programmes import services
 from programmes.backends import InstitutionEmailBackend
@@ -222,7 +222,7 @@ def set_password_view(request, uidb64, token):
     lang = getattr(getattr(user, "institution_member", None), "language", "ar")
     t = text(lang)
     ctx = {"t": t, "lang": lang, "dir": t["dir"], "errors": []}
-    if user is None or not observer_password_token.check_token(user, token):
+    if user is None or not institution_password_token.check_token(user, token):
         ctx["invalid"] = True
         return render(request, "programmes/set_password.html", ctx, status=400)
     if request.method != "POST":
@@ -410,11 +410,12 @@ def workers(request, member, programme, ctx):
                      "verified": fmt.n(sum(1 for d in mine if d.kind == L.VERIFIED)),
                      "businesses": fmt.n(len({d.business_id for d in mine})),
                      "last": fmt.date(max(d.work_date for d in mine)) if mine else "—",
-                     "status": t["matched"] if e.worker_id else t["not_registered"], "ref": e.reference or "—",
+                     "status": t["via_task"] if e.via_task else t["matched"] if e.worker_id else t["not_registered"],
+                     "ref": e.reference or "—",
                      "n": len(mine)})
     worked = [r["n"] for r in rows if r["n"]]
     ctx.update(rows=rows, can_upload=member.role == M,
-               workers_line=t["workers_line"].format(n=fmt.n(len(listed))),
+               workers_line=t["workers_line"].format(n=fmt.n(sum(1 for e in listed if not e.via_task))),
                distribution=t["distribution"].format(worked=fmt.n(len(worked)), idle=fmt.n(len(rows) - len(worked)),
                                                      min=fmt.n(min(worked, default=0)), max=fmt.n(max(worked, default=0))))
     return render(request, "programmes/workers.html", ctx)
@@ -594,9 +595,16 @@ def _report_rows(t, fmt, r, lang):
             (t["r_budget"], f"{fmt.money(r['budget_used'])} ({pct})")]
 
 
-def _chosen_month(request, months):
+def _latest_month_with_days(ledger, months):
+    latest = max((d.work_date for d in ledger.days), default=None)
+    latest = latest.replace(day=1) if latest else None
+    return latest if latest in months else (months[-1] if months else None)
+
+
+def _chosen_month(request, months, ledger):
+    """The month asked for, else the latest month that has days in the programme (not the current month)."""
     wanted = _parse_date(request.GET.get("month"))
-    return wanted if wanted in months else (months[-1] if months else None)
+    return wanted if wanted in months else _latest_month_with_days(ledger, months)
 
 
 @org_page("reports")
@@ -604,7 +612,7 @@ def reports(request, member, programme, ctx):
     t, fmt = ctx["t"], ctx["fmt"]
     ledger = L.Ledger(programme)
     months = _months(programme, ledger.today)
-    month = _chosen_month(request, months)
+    month = _chosen_month(request, months, ledger)
     ctx.update(
         months=[{"value": m.isoformat(), "label": f"{MONTHS[ctx['lang']][m.month - 1]} {fmt.n(m.year)}", "current": m == month}
                 for m in months],
@@ -630,7 +638,7 @@ def _csv_response(request, member, programme, kind, header, rows):
 def report_summary_csv(request, member, programme, ctx):
     ledger = L.Ledger(programme)
     months = _months(programme, ledger.today)
-    month = _chosen_month(request, months) if request.GET.get("month") else None
+    month = _chosen_month(request, months, ledger) if request.GET.get("month") else None
     r = _report(programme, ledger, month)
     rows = [("programme", programme.name), ("institution", programme.institution.name),
             ("period", f"{programme.start_date}..{programme.end_date}"), ("month", month.isoformat() if month else "all"),
@@ -664,7 +672,7 @@ def report_print(request, member, programme, ctx):
     t, fmt = ctx["t"], ctx["fmt"]
     ledger = L.Ledger(programme)
     months = _months(programme, ledger.today)
-    month = _chosen_month(request, months)
+    month = _chosen_month(request, months, ledger)
     final = programme.has_ended and request.GET.get("final")
     log(request, "org_download", kind="print", programme_id=programme.pk, month=month.isoformat() if month else None)
     ctx.update(title=t["final_report"] if final else f"{t['monthly_report']} · {MONTHS[ctx['lang']][month.month - 1]} {fmt.n(month.year)}" if month else t["monthly_report"],

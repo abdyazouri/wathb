@@ -35,6 +35,7 @@ from programmes.backends import InstitutionEmailBackend
 from programmes.i18n import text
 from programmes.models import MemberRole
 from programmes.summary import money, summary
+from programmes.tokens import institution_refresh
 from yawmiyati.money import to_arabic_indic
 
 M, ME, F = MemberRole.MANAGER, MemberRole.ME, MemberRole.FINANCE
@@ -120,7 +121,7 @@ class OrgLoginView(APIView):
             web.log(request, "org_login_failed", email=email, channel="api")
             return Response({"error": "login_failed", "detail": AR["login_failed"]},
                             status=status.HTTP_401_UNAUTHORIZED)
-        refresh = RefreshToken.for_user(user)
+        refresh = institution_refresh(user)  # 24 hours, renewed on each rotation
         update_last_login(None, user)
         web.log(request, "org_login", user=user, channel="api")
         return Response({"access": str(refresh.access_token), "refresh": str(refresh), **member_json(member)})
@@ -254,6 +255,33 @@ class OrgDaysView(OrgView):
                          "kind": d.kind, "proof_level": d.proof_level, "pending_reason": d.pending_reason,
                          "status_display": badge["text"]})
         return Response({"count": len(result), "page": page, "pages": pages, "results": rows})
+
+
+def report_json(r):
+    return {"days": {"total": r["recorded"], "verified": r["verified"], "other_proof": r["other"], "pending": r["pending"]},
+            "workers": r["workers"], "businesses": r["businesses"], "wages_paid": money(r["wages"]),
+            "support_due": money(r["support_due"]), "support_paid": money(r["support_paid"]),
+            "open_disputes": r["disputes"], "budget_used": money(r["budget_used"]), "budget_percent": r["budget_percent"]}
+
+
+class OrgReportsView(OrgView):
+    """GET /api/v1/org/programmes/<id>/reports/?month=YYYY-MM-01 — the monthly report (by default the latest month
+    that has days in the programme) and, once the programme has ended, the final report. As the «التقارير» page."""
+    page = "reports"
+
+    def get(self, request, pk):
+        programme = self.programme(request, pk)
+        if programme is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        ledger = L.Ledger(programme)
+        months = web._months(programme, ledger.today)
+        month = web._chosen_month(request, months, ledger)
+        return Response({
+            "months": [m.isoformat() for m in months],
+            "month": month.isoformat() if month else None,
+            "report": report_json(web._report(programme, ledger, month)) if month else None,
+            "final": report_json(web._report(programme, ledger)) if programme.has_ended else None,
+        })
 
 
 def line_id(line):

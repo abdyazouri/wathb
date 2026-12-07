@@ -152,6 +152,8 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
     "USER_ID_FIELD": "id",
     "USER_ID_CLAIM": "user_id",
+    # INSTITUTION users' refresh tokens live 24 hours (programmes.tokens); other roles as above.
+    "TOKEN_REFRESH_SERIALIZER": "programmes.tokens.RoleAwareTokenRefreshSerializer",
 }
 
 SPECTACULAR_SETTINGS = {

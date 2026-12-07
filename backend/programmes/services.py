@@ -1,5 +1,6 @@
 """Programme rules shared by the admin commands, the API and the /org/ pages. Every change is audited."""
 import csv
+import datetime
 import hashlib
 import hmac
 import io
@@ -49,7 +50,6 @@ def create_institution(*, name, kind, notes="", actor=None):
 @transaction.atomic
 def create_member(*, institution, name, email, role, language="ar", actor=None):
     """Returns (member, one-time set-password link). No password is ever set or shown."""
-    from observers.tokens import set_password_link
     email = email.strip().lower()
     if User.objects.filter(email__iexact=email).exists():
         raise ValueError(f"An account with {email} already exists.")
@@ -61,7 +61,8 @@ def create_member(*, institution, name, email, role, language="ar", actor=None):
                                               language=language)
     audit(actor, "institution_member_created", "InstitutionMember", member.pk,
           institution_id=institution.pk, role=role)
-    return member, set_password_link(user, "programmes:set-password")
+    from programmes.tokens import new_link
+    return member, new_link(member)
 
 
 @transaction.atomic
@@ -102,7 +103,54 @@ def add_business(programme, business, joined_on=None, actor=None):
                                                   weekly_cap=weekly_cap)
     audit(actor, "programme_business_added", "ProgrammeBusiness", membership.pk,
           programme_id=programme.pk, business_id=business.pk, joined_on=str(joined_on), weekly_cap=weekly_cap)
+    relink_open_jobs(business, actor, reason="business_joined")
     return membership
+
+
+@transaction.atomic
+def leave_business(membership, left_on, actor=None, ip=None):
+    """The business leaves on left_on. Its opportunities in the programme dated after that day lose the support,
+    unless a worker has been accepted: those stay supported until their task ends."""
+    membership.left_on = left_on
+    membership.save(update_fields=["left_on"])
+    audit(actor, "programme_business_left", "ProgrammeBusiness", membership.pk, ip=ip,
+          programme_id=membership.programme_id, business_id=membership.business_id, left_on=str(left_on))
+    from assignments.models import AssignmentStatus
+    from jobs.models import ApplicationStatus, JobListing
+    accepted = (Q(applications__status=ApplicationStatus.ACCEPTED)
+                | Q(assignments__status__in=[AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE,
+                                             AssignmentStatus.COMPLETED]))
+    jobs = (JobListing.objects.filter(business=membership.business, programme=membership.programme,
+                                      work_date__gt=left_on).exclude(accepted).distinct())
+    for job in jobs:
+        _set_job_programme(job, None, actor, reason="business_left")
+    return membership
+
+
+def _set_job_programme(job, programme, actor, reason):
+    previous = job.programme_id
+    job.programme = programme
+    job.save(update_fields=["programme"])
+    if programme is not None:
+        audit(actor, "job_programme_linked", "JobListing", job.pk, programme_id=programme.pk, reason=reason,
+              previous_programme_id=previous)
+    else:
+        audit(actor, "job_programme_unlinked", "JobListing", job.pk, programme_id=previous, reason=reason)
+
+
+def relink_open_jobs(business, actor=None, reason=""):
+    """Published opportunities of the business with no application yet follow its programme memberships: linked
+    when their work date falls inside a programme, unlinked otherwise. Opportunities with applicants stay as they
+    are. Every change is audited."""
+    from jobs.models import JobListing, JobListingStatus
+    changed = 0
+    for job in JobListing.objects.filter(business=business, status=JobListingStatus.PUBLISHED,
+                                         applications__isnull=True).select_related("business"):
+        programme = programme_for(business, job.work_date)
+        if job.programme_id != (programme.pk if programme else None):
+            _set_job_programme(job, programme, actor, reason)
+            changed += 1
+    return changed
 
 
 def programme_for(business, work_date):
@@ -116,11 +164,33 @@ def programme_for(business, work_date):
 # ── eligible workers ─────────────────────────────────────────────────────────────
 
 def is_eligible(worker, programme_id):
-    return EligibleWorker.objects.filter(programme_id=programme_id, worker=worker).exists()
+    return EligibleWorker.objects.filter(programme_id=programme_id, worker=worker, via_task=False).exists()
 
 
 def eligible_programme_ids(worker):
-    return set(EligibleWorker.objects.filter(worker=worker).values_list("programme_id", flat=True))
+    return set(EligibleWorker.objects.filter(worker=worker, via_task=False).values_list("programme_id", flat=True))
+
+
+def ensure_pseudonym(programme, worker):
+    """OPEN programmes: a worker gets a pseudonym («عامل N», random and fixed within the programme, as on the
+    list) at their first accepted task. The row is marked via_task: it never makes anyone eligible and is not
+    counted as listed. Returns the new row, or None when the worker already has one."""
+    if EligibleWorker.objects.filter(programme=programme, worker=worker).exists():
+        return None
+    try:
+        fingerprint = phone_hash(worker.phone)
+    except (ValueError, ImproperlyConfigured):
+        fingerprint = hashlib.sha256(f"wathb-worker:{worker.pk}".encode()).hexdigest()  # no phone involved
+    eligible = EligibleWorker.objects.filter(programme=programme, phone_hash=fingerprint, worker__isnull=True).first()
+    if eligible is not None:  # on the list, not linked yet
+        eligible.worker, eligible.matched_at = worker, timezone.now()
+        eligible.save(update_fields=["worker", "matched_at"])
+    else:
+        eligible = assign_pseudonym_and_save(EligibleWorker(programme=programme, worker=worker, phone_hash=fingerprint,
+                                                            matched_at=timezone.now(), via_task=True))
+    audit(None, "programme_pseudonym_assigned", "EligibleWorker", eligible.pk, programme_id=programme.pk,
+          via_task=eligible.via_task)
+    return eligible
 
 
 class ImportResult:
@@ -153,11 +223,16 @@ def import_workers(programme, csv_text, actor=None, ip=None):
         except ValueError:
             result.invalid_rows.append(number)
             continue
-        if EligibleWorker.objects.filter(programme=programme, phone_hash=fingerprint).exists():
-            result.already_listed += 1
-            continue
         worker = User.objects.filter(phone=phone, role=Role.WORKER, deleted_at__isnull=True).first()
-        if worker is not None and EligibleWorker.objects.filter(programme=programme, worker=worker).exists():
+        existing = EligibleWorker.objects.filter(Q(phone_hash=fingerprint) | Q(worker=worker) if worker else
+                                                 Q(phone_hash=fingerprint), programme=programme).first()
+        if existing is not None and existing.via_task:
+            # Had a pseudonym from an OPEN programme's task: now on the list, same pseudonym.
+            existing.via_task, existing.reference = False, row.get("ref", "")[:100]
+            existing.save(update_fields=["via_task", "reference"])
+            result.added_matched += 1
+            continue
+        if existing is not None:
             result.already_listed += 1
             continue
         eligible = EligibleWorker(programme=programme, worker=worker, reference=row.get("ref", "")[:100],

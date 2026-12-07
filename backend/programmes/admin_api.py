@@ -19,13 +19,13 @@ from accounts.permissions import IsAdminRole
 from jobs.models import JobCategory
 from observers.audit import client_ip
 from observers.models import ObserverLanguage
-from observers.tokens import set_password_link
 from programmes import services
 from programmes.models import (
     Eligibility, FundingPath, Institution, InstitutionKind, InstitutionMember, MemberRole, Programme,
     ProgrammeBusiness, Stage,
 )
 from programmes.summary import money, summary
+from programmes.tokens import new_link
 
 NOT_FOUND = {"detail": "غير موجود."}
 LINK_VALID_HOURS = 48
@@ -156,14 +156,15 @@ class MemberCreateView(APIView):
 
 
 class MemberNewLinkView(APIView):
-    """POST /api/v1/admin/institutions/<id>/members/<mid>/new-link/ — a fresh one-time link (48 hours)."""
+    """POST /api/v1/admin/institutions/<id>/members/<mid>/new-link/ — a fresh one-time link (48 hours); every
+    earlier unused link of the member stops working."""
     permission_classes = [IsAdminRole]
 
     def post(self, request, pk, mid):
         member = InstitutionMember.objects.select_related("user").filter(pk=mid, institution_id=pk).first()
         if member is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
-        link = set_password_link(member.user, "programmes:set-password")
+        link = new_link(member)
         _audit(request, "institution_member_link_issued", "InstitutionMember", member.pk, institution_id=pk)
         return Response({"member": member_json(member), "set_password_link": link, "link_valid_hours": LINK_VALID_HOURS})
 
@@ -323,6 +324,9 @@ class ProgrammeDetailView(APIView):
             except ValidationError as exc:
                 transaction.set_rollback(True)
                 return Response(_errors(exc), status=status.HTTP_400_BAD_REQUEST)
+            if not started and ({"start_date", "end_date"} & set(changes)):
+                for m in programme.memberships.select_related("business"):
+                    services.relink_open_jobs(m.business, request.user, reason="programme_dates_changed")
             if "operating_days_per_week" in changes:
                 for m in programme.memberships.select_related("business").filter(business__capacity__isnull=False):
                     m.weekly_cap = m.business.capacity * programme.operating_days_per_week
@@ -414,10 +418,7 @@ class ProgrammeBusinessLeaveView(APIView):
         if not membership.first_day <= left_on <= membership.programme.end_date:
             return Response({"detail": "تاريخ المغادرة بين انضمام المنشأة ونهاية البرنامج."},
                             status=status.HTTP_400_BAD_REQUEST)
-        membership.left_on = left_on
-        membership.save(update_fields=["left_on"])
-        _audit(request, "programme_business_left", "ProgrammeBusiness", membership.pk,
-               programme_id=membership.programme_id, business_id=membership.business_id, left_on=str(left_on))
+        services.leave_business(membership, left_on, actor=request.user, ip=client_ip(request))
         return Response(membership_json(membership))
 
 

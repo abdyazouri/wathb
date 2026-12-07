@@ -33,11 +33,11 @@ class ObserverPasswordTokenGenerator(PasswordResetTokenGenerator):
 observer_password_token = ObserverPasswordTokenGenerator()
 
 
-def set_password_link(user, url_name="observers:set-password"):
+def set_password_link(user, url_name="observers:set-password", token_generator=None):
     """Absolute URL of the one-time link. Share it privately; it is never logged. Institution members
-    (programmes app) use the same link and token on their own page."""
+    (programmes app) use the same link on their own page, with their own token (programmes.tokens)."""
     from django.urls import reverse
 
     uid = urlsafe_base64_encode(force_bytes(user.pk))
-    path = reverse(url_name, args=[uid, observer_password_token.make_token(user)])
+    path = reverse(url_name, args=[uid, (token_generator or observer_password_token).make_token(user)])
     return settings.OBSERVER_BASE_URL.rstrip("/") + path

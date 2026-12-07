@@ -51,6 +51,9 @@ class InstitutionMember(models.Model):
     role = models.CharField(max_length=10, choices=MemberRole.choices)
     display_name = models.CharField(max_length=200)
     language = models.CharField(max_length=2, choices=ObserverLanguage.choices, default=ObserverLanguage.ARABIC)
+    link_issued_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the latest set-password link was issued; part of the link's token, so "
+                                         "issuing a new link invalidates every earlier unused one.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -210,6 +213,9 @@ class EligibleWorker(models.Model):
     phone_hash = models.CharField(max_length=64)
     pseudonym = models.PositiveIntegerField(help_text="«عامل ١٢»: random, fixed within the programme.")
     matched_at = models.DateTimeField(null=True, blank=True)
+    via_task = models.BooleanField(
+        default=False, help_text="Not on the institution's list: added at the worker's first accepted task in an OPEN "
+                                 "programme, only to give them a pseudonym. Never makes a worker eligible.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

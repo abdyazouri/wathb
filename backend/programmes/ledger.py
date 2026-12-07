@@ -356,7 +356,7 @@ def respond_to_payment(payment, business_user, received, ip=None):
 
 def eligible_stats(programme, day_list):
     """How many listed workers worked, and the fewest and most days among those who did."""
-    listed = EligibleWorker.objects.filter(programme=programme)
+    listed = EligibleWorker.objects.filter(programme=programme, via_task=False)
     per_worker = defaultdict(int)
     for d in day_list:
         per_worker[d.worker_id] += 1
