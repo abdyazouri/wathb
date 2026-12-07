@@ -1,0 +1,295 @@
+"""The Wathb Fund: webhook signature, duplicates, payload parsing, CSV, the largest-remainder split, fees, pools,
+the fallback rule, reference codes, the demo endpoint, and that no address or phone is ever stored."""
+import datetime
+import json
+import re
+
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APITestCase
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from accounts.models import Role, User
+from audit.models import AuditEvent
+from fund import chuffed, services
+from fund.models import (
+    FEE_ACCOUNT, Campaign, CampaignStatus, CategorySource, Donation, Donor, EntryKind, OutboxEmail, PoolEntry,
+)
+from programmes.models import FundingPath, Institution, InstitutionKind, Programme
+
+SECRET = "test-webhook-secret"
+KEYS = dict(CHUFFED_WEBHOOK_SECRET=SECRET, DONOR_REF_HASH_KEY="test-reference-key")
+TODAY = timezone.localdate()
+DAY = datetime.timedelta(days=1)
+
+# Payload shapes the parser accepts (the developer portal's schema could not be read; these are the likely ones).
+NESTED = {"event": "donation.payment.confirmed", "data": {"donation": {
+    "id": 9001, "campaign_id": "c-123", "amount_cents": 2550, "currency": "usd", "converted_amount_cents": 2550,
+    "created_at": "2026-12-01T10:00:00Z",
+    "donor": {"email": "Ada@Example.com", "first_name": "Ada", "last_name": "L", "phone": "+15551234567",
+              "address": {"line1": "1 Secret Street", "city": "Springfield", "postcode": "12345"}},
+    "custom_fields": [{"label": "Which work category?", "value": "Construction"}]}}}
+FLAT = {"type": "donation.payment.confirmed", "id": "d-77", "amount": "1,025.50", "currency": "GBP",
+        "converted_amount": "1302.39", "email": "grace@example.com", "name": "Grace Hopper",
+        "phone_number": "07700 900123", "street_address": "99 Hidden Road", "date": "2026-11-30 09:15:00",
+        "perk_answer": "بناء وترميم"}
+DATA_ONLY = {"event": "donation.payment.confirmed", "data": {
+    "id": "x1", "amount": 50, "currency": "EUR", "supporter": {"email": "linus@example.com", "firstName": "Linus"}}}
+
+
+def sign(payload):
+    raw = json.dumps(payload).encode()
+    return raw, chuffed.signature(raw, SECRET)
+
+
+@override_settings(**KEYS)
+class FundTestBase(APITestCase):
+    def setUp(self):
+        self.fund = Institution.objects.create(name="صندوق وَثْب", kind=InstitutionKind.WATHB_FUND)
+        self.campaign = Campaign.objects.create(fund=self.fund, title_ar="حملة", title_en="Campaign",
+                                                status=CampaignStatus.LIVE, currency="USD", chuffed_campaign_id="c-123")
+        self.admin = User.objects.create_user("+970599900001", "Admin-Pass-2026", role=Role.ADMIN, is_verified=True)
+
+    def post_hook(self, payload, signature=None):
+        raw, good = sign(payload)
+        return self.client.post("/hooks/chuffed/", raw, content_type="application/json",
+                                HTTP_SIGNATURE=good if signature is None else signature)
+
+    def donation(self, amount=1000, converted=1000, category="", currency="USD", email="d@example.com", n=1):
+        parsed = chuffed.Parsed(donation_id=f"t-{n}-{email}", campaign_id="", amount=amount, currency=currency,
+                                converted_amount=converted, donated_at=timezone.now(), email=email, first_name="D",
+                                category=category)
+        return chuffed.record(parsed, self.campaign, "CSV")[0]
+
+    def auth(self):
+        return {"HTTP_AUTHORIZATION": f"Bearer {RefreshToken.for_user(self.admin).access_token}"}
+
+
+class WebhookTests(FundTestBase):
+    def test_signature_valid_and_invalid(self):
+        self.assertEqual(self.post_hook(NESTED, signature="0" * 64).status_code, 401)
+        self.assertEqual(self.post_hook(NESTED, signature="").status_code, 401)
+        r = self.post_hook(NESTED)
+        self.assertEqual((r.status_code, r.json()["status"]), (200, "created"))
+        with override_settings(CHUFFED_WEBHOOK_SECRET=""):
+            self.assertEqual(self.post_hook(NESTED).status_code, 503)
+
+    def test_duplicate_delivery_is_a_no_op(self):
+        self.assertEqual(self.post_hook(NESTED).json()["status"], "created")
+        self.assertEqual(self.post_hook(NESTED).json()["status"], "duplicate")
+        self.assertEqual(Donation.objects.count(), 1)
+        self.assertEqual(OutboxEmail.objects.count(), 1)
+
+    def test_other_events_are_ignored(self):
+        self.assertEqual(self.post_hook({**NESTED, "event": "donation.refunded"}).json()["status"], "ignored_event")
+        self.assertFalse(Donation.objects.exists())
+
+    def test_payload_parsing(self):
+        p = chuffed.parse(NESTED, "USD")
+        self.assertEqual((p.donation_id, p.campaign_id, p.amount, p.currency, p.converted_amount),
+                         ("9001", "c-123", 2550, "USD", 2550))
+        self.assertEqual((p.email, p.first_name, p.category), ("ada@example.com", "Ada", "CONSTRUCTION"))
+        self.assertEqual(p.donated_at, datetime.datetime(2026, 12, 1, 10, tzinfo=datetime.timezone.utc))
+        p = chuffed.parse(FLAT, "USD")
+        self.assertEqual((p.donation_id, p.amount, p.currency, p.converted_amount, p.first_name, p.category),
+                         ("d-77", 102550, "GBP", 130239, "Grace", "CONSTRUCTION"))
+        p = chuffed.parse(DATA_ONLY, "USD")
+        self.assertEqual((p.amount, p.currency, p.converted_amount, p.first_name, p.category),
+                         (5000, "EUR", None, "Linus", ""))
+        self.assertIsNone(chuffed.parse({"event": "donation.payment.confirmed", "data": {"id": 1}}, "USD"))
+        self.assertIsNone(chuffed.parse(["not", "a", "dict"], "USD"))
+
+    def test_no_address_or_phone_is_stored(self):
+        self.post_hook(NESTED)
+        self.post_hook(FLAT)
+        stored = json.dumps([
+            list(Donation.objects.values()), list(Donor.objects.values()), list(OutboxEmail.objects.values()),
+            list(AuditEvent.objects.values("details")),
+        ], default=str)
+        for secret in ("Secret Street", "Springfield", "12345", "5551234567", "900123", "Hidden Road", "phone",
+                       "address"):
+            self.assertNotIn(secret, stored)
+        self.assertEqual(sorted(f.name for f in Donor._meta.get_fields() if f.concrete),
+                         ["created_at", "email", "first_name", "id", "language"])
+
+    def test_unknown_campaign_is_refused_for_retry(self):
+        Campaign.objects.create(fund=self.fund, title_ar="ثانية", title_en="Second", status=CampaignStatus.LIVE)
+        r = self.post_hook({**NESTED, "data": {"donation": {**NESTED["data"]["donation"], "campaign_id": "other"}}})
+        self.assertEqual((r.status_code, r.json()["status"]), (400, "no_campaign"))
+
+
+class CsvTests(FundTestBase):
+    CSV = ("ID,First Name,Last Name,Donation,Date,Email,Address,Locality,Postcode,Currency,Converted amount,"
+           "Date (UTC),Perk answer,Phone\n"
+           "501,Mary,Smith,$40.00,02/12/2026 10:00,mary@example.com,7 Lane,Town,999,AUD,26.40,2026-12-01 23:00:00,"
+           "Cleaning,0400 000 000\n"
+           "502,Omar,K,25.00,02/12/2026 11:00,omar@example.com,,,,USD,,2026-12-02 00:00:00,,\n"
+           "503,Bad,Row,,02/12/2026 11:00,bad@example.com,,,,USD,,,,\n")
+
+    def test_import_is_idempotent_on_id(self):
+        first = chuffed.import_csv(self.CSV, self.campaign)
+        self.assertEqual((first["created"], first["existing"], first["invalid_rows"]), (2, 0, [4]))
+        mary = Donation.objects.get(chuffed_donation_id="501")
+        self.assertEqual((mary.amount, mary.currency, mary.converted_amount, mary.category, mary.source),
+                         (4000, "AUD", 2640, "CLEANING", "CSV"))
+        self.assertEqual(Donation.objects.get(chuffed_donation_id="502").converted_amount, 2500)  # same currency
+        again = chuffed.import_csv(self.CSV, self.campaign)
+        self.assertEqual((again["created"], again["existing"]), (0, 2))
+        self.assertEqual(Donation.objects.count(), 2)
+        stored = json.dumps([list(Donation.objects.values()), list(Donor.objects.values())], default=str)
+        for secret in ("7 Lane", "Town", "0400 000 000"):
+            self.assertNotIn(secret, stored)
+
+    def test_csv_fills_a_missing_converted_amount(self):
+        self.post_hook({**DATA_ONLY, "data": {**DATA_ONLY["data"], "id": "601"}})
+        self.assertIsNone(Donation.objects.get(chuffed_donation_id="601").converted_amount)
+        csv_text = "ID,Email,Donation,Currency,Converted amount\n601,linus@example.com,50.00,EUR,54.00\n"
+        self.assertEqual(chuffed.import_csv(csv_text, self.campaign)["updated"], 1)
+        self.assertEqual(Donation.objects.get(chuffed_donation_id="601").converted_amount, 5400)
+
+
+class MoneyTests(FundTestBase):
+    def test_largest_remainder_split_adds_up_exactly(self):
+        self.assertEqual(services.split_largest_remainder(100, {"a": 1, "b": 1, "c": 1}), {"a": 34, "b": 33, "c": 33})
+        weights = {1: 2550, 2: 13024, 3: 5400, 4: 1}
+        parts = services.split_largest_remainder(1_000_003, weights)
+        self.assertEqual(sum(parts.values()), 1_000_003)
+        whole = sum(weights.values())
+        floors = {k: 1_000_003 * w // whole for k, w in weights.items()}
+        for k in weights:  # each part is its exact share rounded down, or one more
+            self.assertIn(parts[k] - floors[k], (0, 1))
+        extra = {k for k in weights if parts[k] > floors[k]}
+        rest = {k for k in weights if k not in extra}
+        fraction = {k: 1_000_003 * w % whole for k, w in weights.items()}
+        self.assertTrue(all(fraction[a] >= fraction[b] for a in extra for b in rest))  # the largest remainders
+        with self.assertRaises(services.FundError):
+            services.split_largest_remainder(100, {"a": 0})
+
+    def test_transfer_fees_and_pool_balances(self):
+        services.fund_settings()
+        settings_row = services.fund_settings()
+        settings_row.fee_percent = 5
+        settings_row.save()
+        a = self.donation(converted=3000, category="CONSTRUCTION", email="a@example.com")
+        b = self.donation(converted=1000, category="", email="b@example.com")
+        c = self.donation(converted=1000, category="CLEANING", email="c@example.com")
+        self.assertEqual(services.balance("CONSTRUCTION"), 0)  # in transit: nothing in the pools yet
+        batch = services.record_transfer(TODAY, 50_001, "BANK-1", [a, b, c])
+        a.refresh_from_db(); b.refresh_from_db(); c.refresh_from_db()
+        self.assertEqual((a.ils_received, b.ils_received, c.ils_received), (30_001, 10_000, 10_000))
+        self.assertEqual(sum(d.ils_received for d in (a, b, c)), batch.ils_received)
+        self.assertEqual(services.balance("CONSTRUCTION"), 30_001 - 1_500)  # 5% fee, floor
+        self.assertEqual(services.balance("CLEANING"), 10_000 - 500)
+        self.assertEqual(services.balance(FEE_ACCOUNT), 1_500 + 500)
+        self.assertEqual(services.unassigned_total(), 10_000)
+        kinds = sorted(PoolEntry.objects.filter(donation=a).values_list("account", "kind", "amount"))
+        self.assertEqual(kinds, [("CONSTRUCTION", EntryKind.CREDIT, 28_501), (FEE_ACCOUNT, EntryKind.FEE, 1_500)])
+        services.set_category(b, "CONSTRUCTION", CategorySource.ADMIN)
+        self.assertEqual(services.unassigned_total(), 0)
+        self.assertEqual(services.balance("CONSTRUCTION"), 28_501 + 9_500)
+        with self.assertRaises(services.FundError):
+            services.set_category(b, "CLEANING", CategorySource.ADMIN)  # already in its pool
+        with self.assertRaises(services.FundError):
+            services.append_entry("CLEANING", EntryKind.RESERVE, -9_501)  # never below zero
+        services.append_entry("CLEANING", EntryKind.RESERVE, -9_500)
+        self.assertEqual(services.balance("CLEANING"), 0)
+        with self.assertRaises(services.FundError):
+            services.record_transfer(TODAY, 100, "BANK-2", [a])  # already transferred
+        self.assertTrue(AuditEvent.objects.filter(action="fund_transfer_recorded").exists())
+        self.assertTrue(AuditEvent.objects.filter(action="fund_pool_credited").exists())
+
+    def test_entries_are_append_only(self):
+        a = self.donation(category="FOOD")
+        services.record_transfer(TODAY, 100, "B", [a])
+        entry = PoolEntry.objects.first()
+        with self.assertRaises(Exception):
+            entry.save()
+        with self.assertRaises(Exception):
+            entry.delete()
+
+
+class FallbackTests(FundTestBase):
+    def test_unassigned_after_the_fallback_days_goes_to_the_neediest_category(self):
+        for category, budget in (("CONSTRUCTION", 500_000), ("CLEANING", 200_000)):
+            Programme.objects.create(institution=self.fund, name=category, start_date=TODAY + DAY,
+                                     end_date=TODAY + 30 * DAY, reference_daily_wage=4000, support_per_day=2000,
+                                     support_cap_per_day=2000, support_budget=budget, category=category,
+                                     funding_path=FundingPath.FUND, share_payment_method="x")
+        services.record_transfer(TODAY - 10 * DAY, 400_000, "OLD", [self.donation(category="CONSTRUCTION", n=9)])
+        late = self.donation(email="late@example.com")
+        services.record_transfer(TODAY - 31 * DAY, 10_000, "B", [late])
+        recent = self.donation(email="recent@example.com")
+        services.record_transfer(TODAY - 5 * DAY, 10_000, "C", [recent])
+        self.assertEqual(services.apply_fallbacks(), 1)
+        late.refresh_from_db(); recent.refresh_from_db()
+        # Construction lacks 500,000 − 400,000 = 100,000; cleaning lacks 200,000: cleaning is the neediest.
+        self.assertEqual((late.category, late.category_source), ("CLEANING", CategorySource.FALLBACK))
+        self.assertEqual(recent.category, "")
+        self.assertEqual(services.balance("CLEANING"), 10_000)
+        self.assertTrue(OutboxEmail.objects.filter(donation=late, kind="category_fallback").exists())
+
+    def test_no_waiting_fund_programme_keeps_it_unassigned(self):
+        late = self.donation()
+        services.record_transfer(TODAY - 60 * DAY, 10_000, "B", [late])
+        self.assertEqual(services.apply_fallbacks(), 0)
+        late.refresh_from_db()
+        self.assertEqual(late.category, "")
+
+
+class ReferenceCodeTests(FundTestBase):
+    def test_code_format_hash_only_and_renewal(self):
+        code = services.new_reference_code()
+        self.assertRegex(code, r"^WTHB-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$")
+        d = self.donation()
+        email = OutboxEmail.objects.get(donation=d)
+        first = re.search(r"WTHB-\w{4}-\w{4}", email.body).group(0)
+        self.assertEqual(d.reference_hash, services.reference_hash(first))
+        self.assertNotIn(first, json.dumps(list(Donation.objects.values()), default=str))
+        self.assertEqual(services.find_by_reference(first.lower()), d)
+        second = services.issue_reference(d, kind="reference_renewed")
+        self.assertIsNone(services.find_by_reference(first))  # a new code voids the old one
+        self.assertEqual(services.find_by_reference(second), d)
+        self.assertIn("Thank you", email.body)
+        self.assertIn("شكرًا", email.body)
+        self.assertNotIn("Tech for Palestine", email.body)
+
+
+class AdminApiTests(FundTestBase):
+    def test_demo_endpoint_refused_outside_demo_mode(self):
+        r = self.client.post("/api/v1/admin/fund/demo/simulate-donation/",
+                             {"email": "s@example.com", "amount": 2500, "currency": "USD"}, format="json", **self.auth())
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(Donation.objects.exists())
+
+    @override_settings(DEMO_MODE=True)
+    def test_demo_donation_goes_through_the_webhook_handler(self):
+        r = self.client.post("/api/v1/admin/fund/demo/simulate-donation/",
+                             {"email": "S@example.com", "first_name": "Sam", "amount": 2500, "currency": "GBP",
+                              "category": "CONSTRUCTION"}, format="json", **self.auth())
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual((r.data["source"], r.data["state"], r.data["category"], r.data["converted"]["amount"]),
+                         ("DEMO", "IN_TRANSIT", "CONSTRUCTION", 3175))
+        self.assertTrue(OutboxEmail.objects.filter(to_email="s@example.com").exists())
+
+    def test_transfer_pools_and_permissions(self):
+        self.donation(converted=2000, category="CONSTRUCTION", email="x@example.com")
+        self.donation(converted=2000, email="y@example.com")
+        url = "/api/v1/admin/fund/"
+        self.assertEqual(len(self.client.get(url + "donations/?state=in_transit", **self.auth()).data), 2)
+        r = self.client.post(url + "transfers/", {"received_on": TODAY.isoformat(), "ils_received": 14_000,
+                                                  "bank_reference": "BOP-1", "all_in_transit": True},
+                             format="json", **self.auth())
+        self.assertEqual((r.status_code, r.data["donations_count"]), (201, 2))
+        pools = self.client.get(url + "pools/", **self.auth()).data
+        self.assertEqual([(c["category"], c["balance"]["amount"]) for c in pools["categories"]], [("CONSTRUCTION", 7000)])
+        self.assertEqual((pools["unassigned"]["amount"], pools["in_transit"]["count"]), (7000, 0))
+        unassigned = self.client.get(url + "donations/?state=unassigned", **self.auth()).data
+        r = self.client.post(url + f"donations/{unassigned[0]['id']}/category/", {"category": "CONSTRUCTION"},
+                             format="json", **self.auth())
+        self.assertEqual((r.status_code, r.data["state"], r.data["category_source"]), (200, "RECEIVED", "ADMIN"))
+        self.assertEqual(self.client.get(url + "pools/", **self.auth()).data["categories"][0]["balance"]["amount"], 14000)
+        worker = User.objects.create_user("+970599900002", "x-pass-2026", role=Role.WORKER)
+        token = {"HTTP_AUTHORIZATION": f"Bearer {RefreshToken.for_user(worker).access_token}"}
+        for path in ("campaigns/", "donations/", "transfers/", "pools/", "outbox/", "settings/"):
+            self.assertEqual(self.client.get(url + path, **token).status_code, 403, path)
+            self.assertEqual(self.client.get(url + path).status_code, 401, path)

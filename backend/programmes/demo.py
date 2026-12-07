@@ -6,7 +6,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import redirect
 
 BANNER = "حساب عرض ببيانات تجريبية، وليس حسابًا حقيقيًا"
-ALLOWED_PREFIXES = ("/org/", "/api/v1/")
+ALLOWED_PREFIXES = ("/org/", "/api/v1/", "/hooks/")
 ALLOWED_PATHS = ("/", "/robots.txt")
 
 

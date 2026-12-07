@@ -2,6 +2,7 @@
 demo build. Django admin and the observer pages do not exist here."""
 from django.urls import include, path
 
+from fund import views as fund_views
 from programmes import demo
 
 urlpatterns = [
@@ -9,6 +10,7 @@ urlpatterns = [
     path("robots.txt", demo.robots, name="robots"),
     path("api/v1/", include("yawmiyati.api_urls")),
     path("org/", include("programmes.urls")),
+    path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
 ]
 
 handler404 = "yawmiyati.error_views.not_found"

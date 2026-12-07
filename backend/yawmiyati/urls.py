@@ -4,10 +4,13 @@ from django.conf import settings
 from django.conf.urls.static import static
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from fund import views as fund_views
+
 urlpatterns = [
     path("api/v1/", include("yawmiyati.api_urls")),
     path("observer/", include("observers.urls")),
     path("org/", include("programmes.urls")),
+    path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
 ]
 
 # The Django admin is for local development only. In production every admin task goes through the

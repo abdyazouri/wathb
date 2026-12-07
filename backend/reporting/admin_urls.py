@@ -58,4 +58,5 @@ urlpatterns = [
     path("programmes/<int:pk>/summary/", programmes_admin.ProgrammeSummaryView.as_view(),
          name="admin-programme-summary"),
     path("demo/simulate-week/", programmes_admin.DemoSimulateWeekView.as_view(), name="admin-demo-simulate-week"),
+    path("fund/", include("fund.admin_urls")),
 ] + dispute_admin_urls + funding_admin_urls

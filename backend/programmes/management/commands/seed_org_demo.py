@@ -256,6 +256,8 @@ def build(org_name, login, password, programme_name, finance_login, finance_pass
             user=user, is_test=True, legal_name=name, trade_name=name, location_city="غزة", location_address="غزة",
             contact_name=name, contact_phone=phone, verification_status="APPROVED", category="CONSTRUCTION",
             capacity=capacity)
+    from fund.demo_seed import seed_fund
+    seed_fund()  # «صندوق وَثْب»: a live campaign, 20 donations, one transfer (fund/demo_seed.py)
     if app_logins:
         pending = {w for _, _, s, w in plan if s != ACK}
         settle_app_logins(app_logins, businesses[0], workers[min(set(range(WORKERS)) - pending)])

@@ -65,6 +65,19 @@ class SeedAppLoginTests(APITestCase):
         self.assertEqual(len(names), 5)  # the four new ones and the programme's carpentry workshop
 
 
+    def test_the_fund_is_seeded(self):
+        from fund import services as fund_services
+        from fund.models import Campaign, Donation, OutboxEmail
+        campaign = Campaign.objects.get()
+        self.assertEqual((campaign.status, campaign.fund.kind, campaign.currency), ("LIVE", "WATHB_FUND", "USD"))
+        self.assertEqual(Donation.objects.count(), 20)
+        self.assertEqual(sorted(set(Donation.objects.values_list("currency", flat=True))), ["AUD", "EUR", "GBP", "USD"])
+        self.assertEqual(Donation.objects.filter(transfer__isnull=True).count(), 4)  # in transit
+        self.assertGreater(fund_services.balance("CONSTRUCTION"), 0)
+        self.assertGreater(fund_services.unassigned_total(), 0)
+        self.assertEqual(OutboxEmail.objects.count(), 20)
+
+
 @override_settings(ELIGIBILITY_HASH_KEY=HASH_KEY)
 class SimulateWeekTests(APITestCase):
     def setUp(self):

@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "reporting",
     "observers",
     "programmes",
+    "fund",
     "moderation",
 ]
 
@@ -207,3 +208,9 @@ OBSERVER_SESSION_SECONDS = 4 * 3600         # observers sign in again after 4 ho
 # «حساب المؤسسة» (programmes app, /org/). Members sign in like observers (same link lifetime and
 # session length). Phones on an institution's list are kept only as HMAC-SHA256 with this key.
 ELIGIBILITY_HASH_KEY = config("ELIGIBILITY_HASH_KEY", default="")
+
+# صندوق وَثْب (fund app). Donor reference codes are kept only as HMAC-SHA256 with DONOR_REF_HASH_KEY; Chuffed signs
+# its webhook with CHUFFED_WEBHOOK_SECRET (the signing secret set on the campaign's webhook). Both empty: refused.
+DONOR_REF_HASH_KEY = config("DONOR_REF_HASH_KEY", default="")
+CHUFFED_WEBHOOK_SECRET = config("CHUFFED_WEBHOOK_SECRET", default="")
+DONOR_PORTAL_URL = "https://wathb.quotefather.com/donor/"  # placeholder until the donor page exists
