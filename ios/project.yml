@@ -6,7 +6,15 @@ options:
     iOS: "17.0"
   developmentLanguage: ar
   createIntermediateGroups: true
+# Demo: the «وَثْب تجريبي» test build against the demo server (Release-like, installs next to the real app).
+configs:
+  Debug: debug
+  Release: release
+  Demo: release
 settings:
+  configs:
+    Demo:
+      API_BASE_URL: "https:/$()/wathb.onrender.com/api/v1/"
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.1"
@@ -23,7 +31,13 @@ targets:
         excludes:
           - "Resources/Assets.xcassets"
     settings:
+      configs:
+        Demo:
+          PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app.demo
+          APP_DISPLAY_NAME: "وَثْب تجريبي"
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEMO
       base:
+        APP_DISPLAY_NAME: "وَثْب"
         PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app
         PRODUCT_NAME: Wathb
         TARGETED_DEVICE_FAMILY: "1"
@@ -35,7 +49,7 @@ targets:
       properties:
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar]
-        CFBundleDisplayName: "وَثْب"
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ApiBaseUrl: $(API_BASE_URL)

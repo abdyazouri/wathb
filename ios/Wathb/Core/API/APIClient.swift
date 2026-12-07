@@ -30,7 +30,11 @@ actor APIClient {
 
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
+        #if DEMO
+        c.timeoutIntervalForRequest = 60  // the free demo server sleeps; its first answer can take about a minute
+        #else
         c.timeoutIntervalForRequest = 30
+        #endif
         c.waitsForConnectivity = false
         return URLSession(configuration: c)
     }()

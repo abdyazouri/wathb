@@ -36,6 +36,7 @@ struct RootView: View {
                 }
             }
         }
+        .demoBannerSpace()
         .animation(.default, value: session.screen)
         .animation(.default, value: session.mustChangePassword)
         .animation(.default, value: session.mustAcceptConsent)
