@@ -51,9 +51,9 @@ class DonorTestBase(TestCase):
         weekly.run_check(PAST, CheckTrigger.DEMO)  # reserves 12,000 (1 worker × 6 days × 2,000)
         self.worker = make_worker("+970599123456", name="عامل سري")
         make_day(self.programme, self.business, self.worker, PAST + DAY, "VERIFIED_PAID", "WORKER_ACK")
-        week_line = L.Ledger(self.programme).line(PAST, self.business.pk)
-        L.record_payment(self.programme, PAST, self.business.pk, "FUND-REF-SECRET", self.admin)
-        self.paid = week_line.amount_due
+        from fund import daily
+        payment = daily.record_payment(self.programme, self.business, PAST + DAY, "FUND-REF-SECRET", self.admin)
+        self.paid = payment.amount
 
     def give(self, email, amount, category, n):
         parsed = chuffed.Parsed(donation_id=f"t-{n}", campaign_id="", amount=amount, currency="USD",

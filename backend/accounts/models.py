@@ -129,6 +129,10 @@ class BusinessProfile(models.Model):
     # The donor portal shows the business's name only with this (set by the admin); otherwise «Construction
     # business 2».
     public_name_consent = models.BooleanField(default=False)
+    # Where the Wathb Fund pays the business owner its daily support share (admin only; never shown to donors or
+    # institutions, never in reports or logs).
+    support_wallet = models.CharField(max_length=30, blank=True)
+    support_wallet_provider = models.CharField(max_length=30, blank=True)
 
     def __str__(self):
         return f"Business: {self.legal_name}"

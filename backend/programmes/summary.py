@@ -35,6 +35,11 @@ def summary(programme, ledger=None):
     stats = L.eligible_stats(programme, ledger.days)
     per_week = Counter(d.week for d in ledger.days if d.kind == L.VERIFIED)
     now_week = L.current_week(programme, ledger.today)
+    support_due, support_paid = ledger.total_due, ledger.total_paid
+    if programme.funding_path == "FUND":  # the fund pays day by day (fund.daily)
+        from fund import daily
+        t = daily.totals(programme)
+        support_due, support_paid = t["due"], t["paid"]
     return {
         "programme_id": programme.pk,
         "stage": programme.stage,
@@ -48,10 +53,12 @@ def summary(programme, ledger=None):
                     "max_days": stats["max_days"]},
         "businesses": {"active": len({d.business_id for d in ledger.days}),
                        "participating": ProgrammeBusiness.objects.filter(programme=programme).count()},
-        "support_due": money(ledger.total_due),
-        "support_paid": money(ledger.total_paid),
-        "budget": {**money(programme.support_budget), "used": money(ledger.budget_used),
-                   "percent": ledger.budget_percent},
+        "support_due": money(support_due),
+        "support_paid": money(support_paid),
+        "budget": {**money(programme.support_budget), "used": money(support_due if programme.funding_path == "FUND"
+                                                                      else ledger.budget_used),
+                   "percent": (support_due * 100 // programme.support_budget if programme.support_budget else 0)
+                   if programme.funding_path == "FUND" else ledger.budget_percent},
         "weeks": [{"number": i + 1, "start": w.isoformat(), "end": (w + datetime.timedelta(days=6)).isoformat(),
                    "verified_days": per_week.get(w, 0)} for i, w in enumerate(ledger.weeks)],
         "attention": attention_counts(ledger, c),

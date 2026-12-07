@@ -33,6 +33,8 @@ class NotificationType(models.TextChoices):
     SUPPORT_PAYMENT_RECORDED = "SUPPORT_PAYMENT_RECORDED", "دفعة دعم من مؤسسة"
     FUND_WEEK_ACTIVATED = "FUND_WEEK_ACTIVATED", "تفعّل برنامج مدعوم"
     SUPPORTED_OPPORTUNITIES = "SUPPORTED_OPPORTUNITIES", "فرص عمل مدعومة"
+    DAILY_SUPPORT_PAID = "DAILY_SUPPORT_PAID", "حصة دعم يومية"
+    WORKER_ABSENCE = "WORKER_ABSENCE", "تسجيل غياب"
 
 
 class Notification(models.Model):

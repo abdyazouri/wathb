@@ -249,3 +249,45 @@ class ShortfallAlert(models.Model):
     amount = models.PositiveBigIntegerField(help_text="Agorot still missing.")
     created_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
+
+
+# ── daily support payments (fund.daily) ──────────────────────────────────────────
+
+class DailyPayment(models.Model):
+    """The fund's share for one business-day of a FUND programme, paid from Wathb's wallet to the business owner's
+    support wallet once every worker of that day confirmed (or was marked absent)."""
+
+    programme = models.ForeignKey("programmes.Programme", on_delete=models.PROTECT, related_name="daily_payments")
+    business = models.ForeignKey("accounts.BusinessProfile", on_delete=models.PROTECT, related_name="daily_payments")
+    work_date = models.DateField()
+    confirmed_workers = models.PositiveIntegerField(help_text="Counted (at most the business's daily capacity).")
+    rate = models.PositiveBigIntegerField(help_text="Agorot per confirmed worker-day.")
+    amount = models.PositiveBigIntegerField(help_text="Agorot.")
+    reference = models.CharField(max_length=100, help_text="The transfer reference.")
+    recorded_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-work_date", "business_id"]
+        constraints = [models.UniqueConstraint(fields=["programme", "business", "work_date"],
+                                               name="one_daily_payment_per_business_day")]
+
+
+class WorkerAbsence(models.Model):
+    """The admin marked a worker absent for a day, on the business's word: not counted, does not block the day.
+    The worker is told and can dispute (a dispute holds the business like any complaint)."""
+
+    assignment = models.OneToOneField("assignments.Assignment", on_delete=models.CASCADE, related_name="fund_absence")
+    marked_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DailyReminder(models.Model):
+    """A reminder sent once: to the worker to confirm his wage, or to the business to declare it paid."""
+
+    assignment = models.ForeignKey("assignments.Assignment", on_delete=models.CASCADE, related_name="fund_reminders")
+    kind = models.CharField(max_length=10)  # WORKER | BUSINESS
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["assignment", "kind"], name="one_daily_reminder_per_kind")]

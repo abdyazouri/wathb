@@ -315,6 +315,10 @@ def make_day(programme, business, category, worker, day, state, n, wage=DAILY_WA
                                      terms_snapshot=job.material_terms_snapshot(),
                                      accepted_at=at(day - datetime.timedelta(days=1), 12),
                                      status=AssignmentStatus.COMPLETED)
+    if state == "NOT_FINISHED":
+        task.status = AssignmentStatus.ACCEPTED
+        task.save(update_fields=["status"])
+        return task
     CompletionRecord.objects.create(assignment=task, submitted_by=worker, status="CONFIRMED", confirmed_at=at(day, 15))
     wage_status, proof, declaration_status = {
         ACK: ("VERIFIED_PAID", "WORKER_ACK", "ACKNOWLEDGED"),
@@ -336,3 +340,4 @@ def make_day(programme, business, category, worker, day, state, n, wage=DAILY_WA
             status=DisputeStatus.OPEN if state == OPEN else DisputeStatus.RESOLVED,
             resolved_at=at(day + datetime.timedelta(days=2), 13) if state == RESOLVED else None,
             resolution_notes="حُسم لصالح العامل (بيانات عرض)" if state == RESOLVED else "")
+    return task

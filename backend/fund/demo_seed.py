@@ -75,11 +75,10 @@ def seed_fund(admin=None, donor=None):
 
 def seed_donor(donor, donation, programme, admin):
     """The demo donor signs in with DEMO_DONOR_REF (set on their first donation; never emailed or printed). The
-    construction programme's 28 Nov week is activated, worked and partly paid, which (first in, first out) uses
-    part of that donation."""
+    construction programme's 28 Nov week is activated and worked, and its two days are paid day by day, which (first
+    in, first out) uses part of that donation."""
     from fund import weekly
     from fund.models import CheckTrigger, OutboxEmail
-    from programmes import ledger as L
     from programmes.management.commands.seed_org_demo import ACK, make_day
     _, code = donor
     OutboxEmail.objects.filter(donation=donation).delete()  # its random code is replaced below
@@ -97,7 +96,9 @@ def seed_donor(donor, donation, programme, admin):
             make_day(programme, business, "CONSTRUCTION", worker, day, ACK, n, wage=programme.reference_daily_wage,
                      reference=f"JP-FUND-DEMO-{n:03d}", title="يوم عمل مدعوم (عرض)")
             n += 1
-    L.record_payment(programme, DONOR_PAID_WEEK, business.pk, "FUND-DEMO-0001", admin)
+    from fund import daily
+    for i, day in enumerate((DONOR_PAID_WEEK + datetime.timedelta(days=3), DONOR_PAID_WEEK + datetime.timedelta(days=4))):
+        daily.record_payment(programme, business, day, f"FUND-DEMO-{i + 1:04d}", admin)  # paid day by day
 
 
 def seed_fund_programmes(fund):

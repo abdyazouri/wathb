@@ -212,7 +212,7 @@ def _notify_businesses(programme, week):
             title=f"برنامج مدعوم: {programme.name}",
             body=(f"تفعّل برنامج {programme.name} للأسبوع الذي يبدأ السبت {fmt.date(week)}. يمكنك تشغيل حتى "
                   f"{to_arabic_indic(m.business.capacity)} عمال يوميًا، بدعم {share_text} ₪ عن كل يوم موثّق. "
-                  "انشر فرص عمل الأسبوع من التطبيق."),
+                  "انشر فرص عمل الأسبوع من التطبيق. حصتكم تُصرف يوميًا بعد أن يؤكد كل عمالكم استلام أجورهم."),
             related_model="Programme", related_id=str(programme.pk))
 
 
@@ -235,8 +235,9 @@ def _notify_workers(category, check):
 # ── settlement ──────────────────────────────────────────────────────────────────
 
 def week_due(pw, ledger=None):
-    ledger = ledger or L.Ledger(pw.programme)
-    return sum(line.amount_due for line in ledger.week_lines(pw.week_start))
+    """What the fund owes for the week: its daily business-days that are paid or ready to pay (fund.daily)."""
+    from fund import daily
+    return daily.week_due(pw.programme, pw.week_start)
 
 
 def held(pw):
@@ -265,7 +266,8 @@ def _cover(pw, need, actor, reason):
 
 @transaction.atomic
 def settle(pw, actor=None, today=None):
-    """final_due = the week's statement lines; RELEASE what was reserved and not due (never negative)."""
+    """final_due = the week's paid and ready daily business-days; RELEASE what was reserved and not due (never
+    negative). Days that become payable later take a new reserve (reconcile_settled)."""
     if pw.status == WeekStatus.SETTLED:
         return pw
     due = week_due(pw)
@@ -318,6 +320,11 @@ def lazy(now=None):
             settle_due()
     except Exception:
         logger.exception("Lazy fund check failed; it will be retried on the next request")
+    try:
+        from fund import daily
+        daily.send_reminders(now)
+    except Exception:
+        logger.exception("Daily support reminders failed; they will be retried on the next request")
 
 
 # ── preview ─────────────────────────────────────────────────────────────────────

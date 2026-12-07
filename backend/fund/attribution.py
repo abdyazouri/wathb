@@ -1,6 +1,6 @@
 """Where each donation's money went (the donor portal).
 
-Per category, the payments recorded on FUND programme lines consume the donations' credits first in, first out:
+Per category, the fund's daily support payments (fund.daily) consume the donations' credits first in, first out:
 in the order the money reached the fund (transfer date, then donated_at, then id). Each donation gets: ILS credited
 (net of the fee), ILS used, verified days funded (amount used ÷ the line's rate) and the weeks, programmes and
 businesses it reached. The parts always add up: per category, the sum used over donations equals the payments
@@ -110,7 +110,6 @@ def load():
     """The credits and the FUND programmes' payments from the database, attributed."""
     from fund.models import EntryKind, PoolEntry
     from programmes.models import FundingPath
-    from programmes.models import SupportPayment
     credits = []
     for e in PoolEntry.objects.filter(kind=EntryKind.CREDIT, donation__isnull=False).select_related(
             "donation__transfer"):
@@ -124,8 +123,9 @@ def load():
         latest[c.donation_id] = c
     credits = [Credit(d, cat, amount, latest[d].received_on, latest[d].donated_at)
                for (d, cat), amount in net.items() if amount > 0]
-    payments = [Payment(p.pk, p.line.statement.programme.category, p.amount, p.line.rate, p.recorded_at,
-                        p.line.statement.week_start, p.line.statement.programme_id, p.line.business_id)
-                for p in SupportPayment.objects.filter(line__statement__programme__funding_path=FundingPath.FUND)
-                .select_related("line__statement__programme")]
+    from fund.models import DailyPayment
+    from programmes.ledger import week_start
+    payments = [Payment(p.pk, p.programme.category, p.amount, p.rate, p.recorded_at, week_start(p.work_date),
+                        p.programme_id, p.business_id)
+                for p in DailyPayment.objects.filter(programme__funding_path=FundingPath.FUND).select_related("programme")]
     return attribute(credits, payments)

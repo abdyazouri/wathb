@@ -120,14 +120,29 @@ def simulate_week(programme, actor, week=None, ip=None):
                                                   AssignmentStatus.COMPLETED]).values_list("worker_id", "job__work_date"):
         busy[work_date].add(worker_id)
     created_workers, by_business, n = [], [], 0
+    # A FUND programme with two businesses or more shows every daily-payment state (fund.daily): most days ready;
+    # one worker awaiting his confirmation and one marked absent at the first other business; and the business with
+    # the smallest capacity works only the first day, where a worker opens a dispute (held «موقوف لشكوى»).
+    states = {}  # (business id, date) → {worker index on that day: state}
+    held = None
+    if programme.funding_path == "FUND" and len(memberships) >= 2:
+        from programmes.management.commands.seed_org_demo import AWAITING, OPEN
+        held = min(memberships, key=lambda m: (m.business.capacity or 1, -m.business_id))
+        other = next(m for m in memberships if m is not held)
+        states[(held.business_id, dates[0])] = {0: OPEN}
+        last = (other.business.capacity or 1) - 1
+        states[(other.business_id, dates[0])] = {last: AWAITING}
+        if len(dates) > 1:
+            states[(other.business_id, dates[1])] = {last: "ABSENT"}
+    absent = []
     for m in memberships:
         per_day = m.business.capacity or 1
         cap = m.weekly_cap or programme.weekly_days_cap_per_business or per_day * len(dates)
         made = 0
         for day in dates:
-            if not m.covers(day):
+            if not m.covers(day) or (m is held and day != dates[0]):
                 continue
-            for _ in range(per_day):
+            for index in range(per_day):
                 if made >= cap:
                     break
                 worker = next((w for w in pool if w.pk not in busy[day]), None)
@@ -138,12 +153,23 @@ def simulate_week(programme, actor, week=None, ip=None):
                 if worker is None:
                     break
                 busy[day].add(worker.pk)
-                make_day(programme, m.business, programme.category or m.business.category or "OTHER", worker, day,
-                         ACK, n, wage=programme.reference_daily_wage, reference=f"JP-SIM-{programme.pk}-{day:%m%d}-{n:04d}",
-                         title="يوم عمل (محاكاة)")
+                state = states.get((m.business_id, day), {}).get(index, ACK)
+                task = make_day(programme, m.business, programme.category or m.business.category or "OTHER", worker,
+                                day, "NOT_FINISHED" if state == "ABSENT" else state, n,
+                                wage=programme.reference_daily_wage,
+                                reference=f"JP-SIM-{programme.pk}-{day:%m%d}-{n:04d}", title="يوم عمل (محاكاة)")
+                if state == "ABSENT":
+                    absent.append((programme, m.business, worker, day))
                 made += 1
                 n += 1
         by_business.append({"business_id": m.business_id, "name": m.business.legal_name, "days": made, "weekly_cap": cap})
+    if absent:
+        from assignments.models import Assignment
+        from fund import daily
+        for prog, business, worker, day in absent:
+            task = Assignment.objects.select_related("job__programme", "job__business", "worker").get(
+                job__programme=prog, job__business=business, job__work_date=day, worker=worker)
+            daily.mark_absent(task, actor)
     audit(actor, "demo_week_simulated", "Programme", programme.pk, ip=ip, week_start=str(week), days=n,
           workers_created=len(created_workers), businesses={str(b["business_id"]): b["days"] for b in by_business})
     return {"programme_id": programme.pk, "week_number": L.week_number(programme, week), "week_start": week.isoformat(),

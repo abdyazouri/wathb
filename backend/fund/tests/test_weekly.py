@@ -222,24 +222,19 @@ class SupportAndSettlementTests(WeeklyBase):
         self.assertFalse(ShortfallAlert.objects.filter(resolved_at__isnull=True).exists())
         self.assertEqual(services.balance("CONSTRUCTION"), 3_000)
 
-    def test_admin_records_fund_line_payments(self):
+    def test_fund_weeks_are_paid_day_by_day(self):
         weekly.run_check(PAST, CheckTrigger.DEMO)
         make_day(self.p, self.b, make_worker("+970599990001"), PAST + DAY, "VERIFIED_PAID", "WORKER_ACK")
         pw = ProgrammeWeek.objects.get()
         week = self.client.get(f"/api/v1/admin/fund/weeks/{pw.pk}/", **self.auth()).data
-        line = week["lines"][0]
-        self.assertEqual((line["amount_due"]["amount"], line["can_pay"]), (2_000, True))
-        url = f"/api/v1/admin/fund/statement-lines/{line['id']}/payment/"
-        self.assertEqual(self.client.post(url, {"reference": ""}, format="json", **self.auth()).status_code, 400)
-        r = self.client.post(url, {"reference": "FUND-TRF-1"}, format="json", **self.auth())
-        self.assertEqual((r.status_code, r.data["payment"]["reference"]), (201, "FUND-TRF-1"))
-        self.assertTrue(Notification.objects.filter(recipient=self.b.user,
-                                                    notification_type=NotificationType.SUPPORT_PAYMENT_RECORDED).exists())
-        self.assertEqual(self.client.post(url, {"reference": "x"}, format="json", **self.auth()).status_code, 409)
+        self.assertFalse(any(line["can_pay"] for line in week["lines"]))  # no weekly payment for FUND
+        self.assertEqual(week["due"]["amount"], 2_000)
+        r = self.client.post("/api/v1/admin/fund/daily/pay/", {"programme": self.p.pk, "business": self.b.pk,
+                                                               "date": (PAST + DAY).isoformat(), "reference": "D-1"},
+                             format="json", **self.auth())
+        self.assertEqual((r.status_code, r.data["state"]), (201, "PAID"))
         programme = self.client.get(f"/api/v1/admin/fund/programmes/{self.p.pk}/", **self.auth()).data
         self.assertEqual(programme["weeks"][0]["paid"]["amount"], 2_000)
-        worker = make_worker("+970599990002")
-        self.assertEqual(self.client.post(url, {"reference": "x"}, format="json", **self.auth(worker)).status_code, 403)
 
 
 class DemoEndpointTests(WeeklyBase):

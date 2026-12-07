@@ -457,14 +457,16 @@ def fund_line_json(programme, line):
             "payment": {"amount": ils(line.payment.amount), "reference": line.payment.reference,
                         "recorded_at": line.payment.recorded_at.isoformat(),
                         "business_status": line.payment.business_status} if line.payment else None,
-            "can_pay": line.frozen is None and line.amount_due > 0}
+            "can_pay": False}  # FUND programmes are paid day by day (daily/)
 
 
 def week_json(pw, ledger):
-    from fund import weekly
-    lines = ledger.week_lines(pw.week_start)
-    due = sum(l.amount_due for l in lines)
-    paid = sum(l.payment.amount for l in lines if l.payment)
+    from fund import daily, weekly
+    from fund.models import DailyPayment
+    end = pw.week_start + datetime.timedelta(days=6)
+    due = daily.week_due(pw.programme, pw.week_start)
+    paid = DailyPayment.objects.filter(programme=pw.programme, work_date__gte=pw.week_start,
+                                       work_date__lte=end).aggregate(s=Sum("amount"))["s"] or 0
     return {"id": pw.pk, "week_start": pw.week_start.isoformat(),
             "week_end": (pw.week_start + datetime.timedelta(days=6)).isoformat(), "status": pw.status,
             "status_display": pw.get_status_display(), "reserved": ils(pw.reserved),
@@ -515,29 +517,6 @@ class FundWeekView(FundAdminView):
                          "lines": [fund_line_json(pw.programme, l) for l in ledger.week_lines(pw.week_start)]})
 
 
-class FundPaymentView(FundAdminView):
-    """POST statement-lines/<line>/payment/ {"reference"} — the Wathb admin, acting as the fund's finance, records
-    the payment of a FUND programme's line through the institutions' payment service; the business confirms it."""
-
-    def post(self, request, line):
-        import re as _re
-        from programmes.models import FundingPath, Programme
-        match = _re.match(r"^(\d+)-(\d{8})-(\d+)$", line)
-        programme = Programme.objects.filter(pk=match.group(1), funding_path=FundingPath.FUND).first() if match else None
-        if programme is None:
-            return Response(NOT_FOUND, status=404)
-        week = datetime.datetime.strptime(match.group(2), "%Y%m%d").date()
-        try:
-            L.record_payment(programme, week, int(match.group(3)), request.data.get("reference") or "", request.user)
-        except L.PaymentError as exc:
-            code = str(exc)
-            messages = {"reference_required": "رقم العملية مطلوب.", "already_paid": "سُجّلت دفعة لهذا السطر من قبل.",
-                        "nothing_due": "لا مستحق في هذا السطر.", "no_line": "السطر غير موجود."}
-            return Response({"error": code, "detail": messages.get(code, code)},
-                            status={"no_line": 404, "already_paid": 409}.get(code, 400))
-        return Response(fund_line_json(programme, L.Ledger(programme).line(week, int(match.group(3)))), status=201)
-
-
 class SettleNowView(FundAdminView):
     """POST weeks/<id>/settle-now/ — demo service only: settle the week at once."""
 
@@ -550,3 +529,100 @@ class SettleNowView(FundAdminView):
             return Response(NOT_FOUND, status=404)
         weekly.settle(pw, request.user)
         return Response(week_json(pw, L.Ledger(pw.programme)))
+
+
+# ── daily support payments (fund.daily) ─────────────────────────────────────────
+
+def business_day_json(d):
+    from fund import daily
+    from yawmiyati.money import to_arabic_indic
+    wallet = d.business.support_wallet
+    return {
+        "key": d.key, "programme": {"id": d.programme.pk, "name": d.programme.name},
+        "business": {"id": d.business.pk, "name": d.business.legal_name, "capacity": d.business.capacity},
+        "date": d.date.isoformat(), "state": d.state,
+        "state_display": {"READY": "جاهز للدفع", "PAID": "مدفوع", "HELD": "موقوف لشكوى",
+                          "WAITING": f"ينتظر تأكيد {to_arabic_indic(len(d.blocking))} من "
+                                     f"{to_arabic_indic(len(d.workers))}"}[d.state],
+        "confirmed": d.confirmed, "counted": d.counted, "workers_total": len(d.workers),
+        "rate": ils(d.rate), "amount": ils(d.amount),
+        "wallet": {"number": wallet, "provider": d.business.support_wallet_provider} if wallet else None,
+        "payment": {"reference": d.payment.reference, "recorded_at": d.payment.recorded_at.isoformat()}
+        if d.payment else None,
+        "workers": [{"assignment_id": str(w.assignment_id), "name": w.name, "status": w.status,
+                     "status_display": daily.WORKER_LABELS[w.status],
+                     "call": {"name": w.name, "phone": w.phone} if w.call else None} for w in d.workers],
+    }
+
+
+class DailyListView(FundAdminView):
+    """GET daily/?from=YYYY-MM-DD&to=YYYY-MM-DD&programme=<id> — business-days grouped by date, newest first
+    (default: the last 21 days). Admins only: workers' phones appear only where «اتصل بالعامل» is due."""
+
+    def get(self, request):
+        from fund import daily
+        from programmes.models import FundingPath, Programme
+        today = timezone.localdate()
+        try:
+            start = datetime.date.fromisoformat(request.query_params["from"]) if request.query_params.get("from") \
+                else today - datetime.timedelta(days=21)
+            end = datetime.date.fromisoformat(request.query_params["to"]) if request.query_params.get("to") else today
+        except ValueError:
+            return Response({"detail": "التاريخ بصيغة YYYY-MM-DD."}, status=400)
+        programmes = Programme.objects.filter(funding_path=FundingPath.FUND)
+        if request.query_params.get("programme", "").isdigit():
+            programmes = programmes.filter(pk=request.query_params["programme"])
+        groups = {}
+        for d in daily.business_days(programmes, start, end):
+            groups.setdefault(d.date, []).append(business_day_json(d))
+        return Response([{"date": day.isoformat(), "days": rows} for day, rows in sorted(groups.items(), reverse=True)])
+
+
+class DailyPayView(FundAdminView):
+    """POST daily/pay/ {"programme", "business", "date", "reference"} — a READY business-day, paid from Wathb's
+    wallet to the business's support wallet; the business is told."""
+
+    def post(self, request):
+        from accounts.models import BusinessProfile
+        from fund import daily
+        from programmes.models import FundingPath, Programme
+        d = request.data
+        programme = Programme.objects.filter(pk=d.get("programme"), funding_path=FundingPath.FUND).first() \
+            if str(d.get("programme", "")).isdigit() else None
+        business = BusinessProfile.objects.filter(pk=d.get("business")).first() \
+            if str(d.get("business", "")).isdigit() else None
+        try:
+            date = datetime.date.fromisoformat(d.get("date") or "")
+        except ValueError:
+            date = None
+        if programme is None or business is None or date is None:
+            return Response(NOT_FOUND, status=404)
+        try:
+            daily.record_payment(programme, business, date, d.get("reference") or "", request.user)
+        except daily.DailyError as exc:
+            messages = {"reference_required": "رقم التحويل مطلوب.", "no_day": "لا يوم عمل لهذه المنشأة في هذا التاريخ.",
+                        "already_paid": "دُفع هذا اليوم من قبل.", "not_ready": "اليوم ليس جاهزًا للدفع بعد."}
+            return Response({"error": str(exc), "detail": messages.get(str(exc), str(exc))},
+                            status={"no_day": 404, "already_paid": 409}.get(str(exc), 400))
+        return Response(business_day_json(daily.business_day(programme, business, date)), status=201)
+
+
+class DailyAbsentView(FundAdminView):
+    """POST daily/absent/ {"assignment"} — the business says the worker did not come: not counted, does not block
+    the day; the worker is told and may dispute."""
+
+    def post(self, request):
+        from assignments.models import Assignment
+        from fund import daily
+        task = Assignment.objects.select_related("job__programme", "job__business", "worker").filter(
+            pk=request.data.get("assignment")).first() if request.data.get("assignment") else None
+        if task is None:
+            return Response(NOT_FOUND, status=404)
+        try:
+            daily.mark_absent(task, request.user)
+        except daily.DailyError as exc:
+            messages = {"not_fund": "هذه المهمة ليست في برنامج للصندوق.", "already_paid": "دُفع هذا اليوم من قبل.",
+                        "already_absent": "سُجّل غيابه من قبل."}
+            return Response({"error": str(exc), "detail": messages.get(str(exc), str(exc))}, status=400)
+        day = daily.business_day(task.job.programme, task.job.business, task.job.work_date)
+        return Response(business_day_json(day), status=201)

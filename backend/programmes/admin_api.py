@@ -194,6 +194,12 @@ class BusinessProgrammeProfileView(APIView):
                 return Response({"detail": "السعة عدد عمال وَثْب في اليوم: من ١ إلى ١٠٠٠، أو null."},
                                 status=status.HTTP_400_BAD_REQUEST)
             changes["capacity"] = capacity
+        for field, limit in (("support_wallet", 30), ("support_wallet_provider", 30)):
+            if field in request.data:
+                value = request.data.get(field) or ""
+                if not isinstance(value, str) or len(value.strip()) > limit:
+                    return Response({"detail": f"{field}: نص قصير."}, status=status.HTTP_400_BAD_REQUEST)
+                changes[field] = value.strip()
         if "public_name_consent" in request.data:
             consent = request.data.get("public_name_consent")
             if not isinstance(consent, bool):
@@ -206,10 +212,15 @@ class BusinessProgrammeProfileView(APIView):
         for k, v in changes.items():
             setattr(business, k, v)
         business.save(update_fields=list(changes))
+        hidden = {"support_wallet"}  # never in the audit log: only whether it changed
         _audit(request, "business_programme_profile_set", "BusinessProfile", business.pk,
-               before=before, after=changes)
+               before={k: v for k, v in before.items() if k not in hidden},
+               after={k: v for k, v in changes.items() if k not in hidden},
+               support_wallet_changed="support_wallet" in changes)
         return Response({"id": business.pk, "name": business.legal_name, "category": business.category,
-                         "capacity": business.capacity, "public_name_consent": business.public_name_consent})
+                         "capacity": business.capacity, "public_name_consent": business.public_name_consent,
+                         "support_wallet": business.support_wallet,
+                         "support_wallet_provider": business.support_wallet_provider})
 
 
 # ── programmes ───────────────────────────────────────────────────────────────────
