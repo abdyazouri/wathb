@@ -331,14 +331,15 @@ class ReadOnlyTests(ObserverTestBase):
         for route in api_routes():
             view_class = getattr(resolve(route).func, "cls", None)
             if view_class is None or not view_class.authentication_classes:
-                public.append(route)  # sign-in, token refresh, app config, health: no identity is used
+                public.append(route)  # sign-in (apps and institutions), token refresh, app config, health
                 continue
             for method in ("post", "put", "patch", "delete"):
                 r = getattr(api, method)(route, {}, format="json")
                 self.assertIn(r.status_code, (403, 405), f"{method.upper()} {route} → {r.status_code}")
                 checked += 1
         self.assertGreater(checked, 100)
-        self.assertTrue(all(r.startswith(("/api/v1/auth/", "/api/v1/app/", "/api/v1/health/")) for r in public), public)
+        self.assertTrue(all(r.startswith(("/api/v1/auth/", "/api/v1/org/auth/", "/api/v1/app/", "/api/v1/health/"))
+                            for r in public), public)
         writes = AuditEvent.objects.exclude(action__startswith="observer_")
         self.assertFalse(writes.filter(actor=profile.user).exists())
 

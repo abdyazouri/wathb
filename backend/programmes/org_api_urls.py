@@ -1,0 +1,17 @@
+"""/api/v1/org/ — the institution API (programmes/org_api.py). Nothing else in the API accepts these tokens."""
+from django.urls import path
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from programmes import org_api
+
+urlpatterns = [
+    path("auth/login/", org_api.OrgLoginView.as_view(), name="org-login"),
+    path("auth/refresh/", TokenRefreshView.as_view(), name="org-token-refresh"),
+    path("auth/logout/", org_api.OrgLogoutView.as_view(), name="org-logout"),
+    path("me/", org_api.OrgMeView.as_view(), name="org-me"),
+    path("programmes/<int:pk>/summary/", org_api.OrgSummaryView.as_view(), name="org-programme-summary"),
+    path("programmes/<int:pk>/businesses/", org_api.OrgBusinessesView.as_view(), name="org-programme-businesses"),
+    path("programmes/<int:pk>/days/", org_api.OrgDaysView.as_view(), name="org-programme-days"),
+    path("programmes/<int:pk>/statements/", org_api.OrgStatementsView.as_view(), name="org-programme-statements"),
+    path("statement-lines/<str:line>/payment/", org_api.OrgPaymentView.as_view(), name="org-statement-line-payment"),
+]

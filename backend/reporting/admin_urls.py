@@ -12,6 +12,7 @@ from jobs.views import AdminBusinessJobsView, AdminJobPublishView
 from moderation.views import AdminReportListView, AdminReportResolveView
 from notifications.announcements import AdminAnnouncementView
 from programmes.api import AdminSupportPaymentIssuesView, AdminSupportPaymentResolveView
+from programmes import admin_api as programmes_admin
 
 urlpatterns = [
     path("businesses/", AdminBusinessListView.as_view(), name="admin-business-list"),
@@ -35,4 +36,23 @@ urlpatterns = [
     path("support-payments/", AdminSupportPaymentIssuesView.as_view(), name="admin-support-payments"),
     path("support-payments/<int:pk>/resolve/", AdminSupportPaymentResolveView.as_view(),
          name="admin-support-payment-resolve"),
+    # Institution programmes (programmes/admin_api.py)
+    path("institutions/", programmes_admin.InstitutionListView.as_view(), name="admin-institutions"),
+    path("institutions/<int:pk>/", programmes_admin.InstitutionDetailView.as_view(), name="admin-institution"),
+    path("institutions/<int:pk>/members/", programmes_admin.MemberCreateView.as_view(),
+         name="admin-institution-members"),
+    path("institutions/<int:pk>/members/<int:mid>/new-link/", programmes_admin.MemberNewLinkView.as_view(),
+         name="admin-institution-member-new-link"),
+    path("businesses/<int:pk>/programme-profile/", programmes_admin.BusinessProgrammeProfileView.as_view(),
+         name="admin-business-programme-profile"),
+    path("programmes/", programmes_admin.ProgrammeListView.as_view(), name="admin-programmes"),
+    path("programmes/<int:pk>/", programmes_admin.ProgrammeDetailView.as_view(), name="admin-programme"),
+    path("programmes/<int:pk>/suggested-businesses/", programmes_admin.SuggestedBusinessesView.as_view(),
+         name="admin-programme-suggested-businesses"),
+    path("programmes/<int:pk>/businesses/", programmes_admin.ProgrammeBusinessesView.as_view(),
+         name="admin-programme-businesses"),
+    path("programmes/<int:pk>/businesses/<int:pb_id>/leave/", programmes_admin.ProgrammeBusinessLeaveView.as_view(),
+         name="admin-programme-business-leave"),
+    path("programmes/<int:pk>/summary/", programmes_admin.ProgrammeSummaryView.as_view(),
+         name="admin-programme-summary"),
 ] + dispute_admin_urls + funding_admin_urls
