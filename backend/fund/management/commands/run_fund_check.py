@@ -1,9 +1,11 @@
-"""run_fund_check — the fund's weekly check, for a real scheduler (cron) once the service has one.
+"""run_fund_check — the fund's scheduled work, for a real scheduler (Render Cron Job, every 15 minutes).
 
-    python manage.py run_fund_check              # the check whose time has passed, if it has not run
-    python manage.py run_fund_check --week 2026-12-12   # a given target week (a Saturday)
+    python manage.py run_fund_check              # whatever is due now; nothing when nothing is
+    python manage.py run_fund_check --week 2026-12-12   # the check of a given target week (a Saturday)
 
-Idempotent: a target week is checked once. Also settles the weeks that ended seven days ago or more.
+Each run, idempotently: the weekly check whose time (Wednesday 18:00 Asia/Gaza) has passed, if it has not run;
+the settlement of weeks that ended seven days ago or more; and the evening reminders of the daily support
+payments (each sent once). Running it often is safe: it decides itself whether anything is due.
 """
 import datetime
 
@@ -20,6 +22,10 @@ class Command(BaseCommand):
         parser.add_argument("--week", help="Target week (YYYY-MM-DD, a Saturday). Default: the check that is due.")
 
     def handle(self, *args, **options):
+        from fund import daily
+        reminders = daily.send_reminders()
+        if reminders:
+            self.stdout.write(f"Daily support reminders sent: {reminders}.")
         if options.get("week"):
             try:
                 target = datetime.date.fromisoformat(options["week"])

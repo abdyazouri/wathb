@@ -21,6 +21,7 @@ GAZA = ZoneInfo("Asia/Gaza")
 DAY = datetime.timedelta(days=1)
 PAST = tw.PAST
 D1 = PAST + DAY  # a Sunday in the activated week
+TODAY_GAZA = timezone.localdate()
 
 
 def gaza(day, hour, minute=0):
@@ -121,6 +122,18 @@ class RemindersTests(DailyBase):
         late = self.day(now=gaza(D1 + 2 * DAY, 0, 1))
         self.assertTrue(all(w.call for w in late.workers))
         self.assertEqual({w.phone for w in late.workers}, {awaiting.worker.phone, undeclared.worker.phone})
+
+    def test_the_scheduled_command_sends_them_too(self):
+        from io import StringIO
+        from unittest import mock
+        from django.core.management import call_command
+        self.work(self.worker(), status="AWAITING_ACK", proof="", day=PAST)
+        out = StringIO()
+        with mock.patch("django.utils.timezone.now", return_value=gaza(TODAY_GAZA, 20)):
+            call_command("run_fund_check", stdout=out)
+        self.assertIn("Daily support reminders sent: 1.", out.getvalue())
+        call_command("run_fund_check", stdout=StringIO())  # once
+        self.assertEqual(DailyReminder.objects.count(), 1)
 
     def test_the_call_shows_name_and_phone_to_admins_only(self):
         self.work(self.worker("سامي"), status="AWAITING_ACK", proof="", day=PAST)
