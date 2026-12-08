@@ -321,8 +321,8 @@ def reconcile_settled(actor=None):
 
 
 def lazy(now=None):
-    """On admin fund API and app-config calls: settle what is due and run a check whose time has passed. Never
-    breaks the request it runs in."""
+    """On admin fund API and app-config calls, and from the 15-minute cron: settle what is due, run a check whose
+    time has passed, send the evening reminders and retry the outbox. Never breaks the request it runs in."""
     try:
         target = due_check(now)
         if target is not None:
@@ -336,6 +336,8 @@ def lazy(now=None):
         daily.send_reminders(now)
     except Exception:
         logger.exception("Daily support reminders failed; they will be retried on the next request")
+    from fund import mailer
+    mailer.send_due()  # never raises
 
 
 # ── preview ─────────────────────────────────────────────────────────────────────

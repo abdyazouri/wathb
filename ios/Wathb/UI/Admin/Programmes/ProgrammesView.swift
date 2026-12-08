@@ -135,7 +135,7 @@ struct ProgrammeWizardView: View {
                 get: { model.institution.map { String($0.id) } ?? "" },
                 set: { id in model.institution = institutions.first { String($0.id) == id }?.ref }),
                       options: institutions.map { (String($0.id), $0.name) }, placeholder: "اختر المؤسسة")
-            if institutions.isEmpty { Note(text: "لا مؤسسات بعد. أنشئ مؤسسة من «المؤسسات» أولًا.", background: Brand.cream) }
+            if institutions.isEmpty { Note(text: "لا مؤسسات بعد. أنشئ مؤسسة من «المؤسسات» أولًا.", background: Brand.note) }
         } else if let loadError {
             MessageView(message: loadError, isError: true) { Task { await loadInstitutions() } }
         } else {
@@ -181,7 +181,7 @@ struct ProgrammeWizardView: View {
         case .failed(let message):
             MessageView(message: message, isError: true) { Task { await loadSuggestions() } }
         case .loaded:
-            if model.suggestions.isEmpty { Note(text: "لا منشآت مقترحة لهذه الفئة والفترة.", background: Brand.cream) }
+            if model.suggestions.isEmpty { Note(text: "لا منشآت مقترحة لهذه الفئة والفترة.", background: Brand.note) }
             ForEach(model.suggestions) { b in
                 Button { toggle(b.id) } label: { suggestionRow(b) }.buttonStyle(.plain)
             }
@@ -220,7 +220,7 @@ struct ProgrammeWizardView: View {
         .card()
         SectionHeading(title: "المنشآت (\(model.selected.count.arabic))")
         let chosen = model.suggestions.filter { model.selected.contains($0.id) }
-        if chosen.isEmpty { Note(text: "لم تختر منشآت. يمكنك إضافتها من صفحة البرنامج.", background: Brand.cream) }
+        if chosen.isEmpty { Note(text: "لم تختر منشآت. يمكنك إضافتها من صفحة البرنامج.", background: Brand.note) }
         ForEach(chosen) { b in
             DetailRow(label: b.name, value: "سقف \(model.weeklyCap(capacity: b.capacity).arabic) يومًا في الأسبوع")
         }

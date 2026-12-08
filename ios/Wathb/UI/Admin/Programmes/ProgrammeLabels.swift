@@ -37,7 +37,7 @@ enum ProgrammeLabels {
         switch v {
         case "RUNNING": return Brand.primary
         case "ENDED": return Brand.muted
-        default: return Color(hex: 0x8A5A00)
+        default: return Brand.amber
         }
     }
 

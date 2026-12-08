@@ -77,7 +77,7 @@ struct NewInstitutionSheet: View {
                     FormField(label: "اسم المؤسسة", text: $name)
                     MenuField(label: "النوع", selection: $kind, options: ProgrammeLabels.kinds)
                     if kind == "WATHB_FUND" {
-                        Note(text: "برامج صندوق وَثْب مسار تمويلها «صندوق وَثْب» دائمًا.", background: Brand.cream)
+                        Note(text: "برامج صندوق وَثْب مسار تمويلها «صندوق وَثْب» دائمًا.", background: Brand.note)
                     }
                     FieldError(text: error)
                     LoadingButton(title: "إنشاء المؤسسة", loading: busy) { create() }
@@ -127,11 +127,11 @@ struct InstitutionDetailView: View {
                     SectionHeading(title: "الأعضاء", trailing: AnyView(
                         Button { addingMember = true } label: { Label("عضو جديد", systemImage: "person.badge.plus") }
                             .font(.wathb(15, .medium))))
-                    if detail.members.isEmpty { Note(text: "لا أعضاء بعد.", background: Brand.cream) }
+                    if detail.members.isEmpty { Note(text: "لا أعضاء بعد.", background: Brand.note) }
                     ForEach(detail.members) { memberRow($0) }
                     SectionHeading(title: "البرامج")
                     if detail.programmes.isEmpty {
-                        Note(text: "لا برامج لهذه المؤسسة بعد. أنشئ برنامجًا من «البرامج».", background: Brand.cream)
+                        Note(text: "لا برامج لهذه المؤسسة بعد. أنشئ برنامجًا من «البرامج».", background: Brand.note)
                     }
                     ForEach(detail.programmes) { p in
                         NavigationLink { ProgrammeDetailView(id: p.id, name: p.name) } label: { ProgrammeRow(programme: p) }
@@ -182,7 +182,7 @@ struct InstitutionDetailView: View {
             Text(m.email).font(.wathb(14)).foregroundStyle(Brand.muted)
                 .environment(\.layoutDirection, .leftToRight)
             if !m.hasPassword {
-                Text("لم يعيّن كلمة المرور بعد").font(.wathb(13)).foregroundStyle(Color(hex: 0x8A5A00))
+                Text("لم يعيّن كلمة المرور بعد").font(.wathb(13)).foregroundStyle(Brand.amber)
             }
             Button { renewing = m } label: {
                 if renewBusy && renewing?.id == m.id { ProgressView() } else { Label("رابط جديد", systemImage: "link") }
@@ -284,7 +284,7 @@ struct MemberLinkSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
                         .background(Brand.field, in: RoundedRectangle(cornerRadius: 12))
-                    Note(text: "أرسل الرابط لصاحبه فقط. صالح \(link.linkValidHours.arabic) ساعة.", background: Brand.cream)
+                    Note(text: "أرسل الرابط لصاحبه فقط. صالح \(link.linkValidHours.arabic) ساعة.", background: Brand.note)
                     if let url = URL(string: link.setPasswordLink) {
                         ShareLink(item: url) { Label("مشاركة الرابط", systemImage: "square.and.arrow.up") }
                             .buttonStyle(PrimaryButtonStyle())

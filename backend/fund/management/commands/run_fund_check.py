@@ -4,8 +4,9 @@
     python manage.py run_fund_check --week 2026-12-12   # the check of a given target week (a Saturday)
 
 Each run, idempotently: the weekly check whose time (Wednesday 18:00 Asia/Gaza) has passed, if it has not run;
-the settlement of weeks that ended seven days ago or more; and the evening reminders of the daily support
-payments (each sent once). Running it often is safe: it decides itself whether anything is due.
+the settlement of weeks that ended seven days ago or more; the evening reminders of the daily support payments
+(each sent once); and the pending fund emails (retried, spaced out, five attempts at most). Running it often is
+safe: it decides itself whether anything is due.
 """
 import datetime
 
@@ -22,10 +23,13 @@ class Command(BaseCommand):
         parser.add_argument("--week", help="Target week (YYYY-MM-DD, a Saturday). Default: the check that is due.")
 
     def handle(self, *args, **options):
-        from fund import daily
+        from fund import daily, mailer
         reminders = daily.send_reminders()
         if reminders:
             self.stdout.write(f"Daily support reminders sent: {reminders}.")
+        emails = mailer.send_due()
+        if emails:
+            self.stdout.write(f"Fund emails sent: {emails}.")
         if options.get("week"):
             try:
                 target = datetime.date.fromisoformat(options["week"])

@@ -103,6 +103,30 @@ struct FundOutboxEmail: Decodable, Identifiable, Hashable {
     let kind: String
     let donationId: Int?
     let createdAt: String
+    // Sending (optional: a server before it sends none of these).
+    let status: String?
+    let statusDisplay: String?
+    let attempts: Int?
+    let sentAt: String?
+    let lastError: String?
+    let canResend: Bool?
+}
+
+/// Whether anything leaves the server now, and if not why (names the variables).
+struct OutboxSending: Decodable, Equatable {
+    let sending: Bool
+    let problem: String
+}
+
+struct TestEmailRequest: Encodable {
+    let to: String
+}
+
+/// «رسالة تجريبية»: the provider's answer in plain Arabic.
+struct TestEmailResult: Decodable, Equatable {
+    let ok: Bool
+    let message: String
+    let providerAnswer: String
 }
 
 struct FundSettingsData: Codable, Equatable {

@@ -174,8 +174,15 @@ class PoolEntry(models.Model):
         raise ValidationError("Pool entries are append-only.")
 
 
+class OutboxStatus(models.TextChoices):
+    PENDING = "PENDING", "قيد الإرسال"
+    SENT = "SENT", "أُرسلت"
+    FAILED = "FAILED", "تعذّر الإرسال"
+
+
 class OutboxEmail(models.Model):
-    """Every email the fund would send. Nothing leaves the server yet."""
+    """Every email the fund sends (fund.mailer), sent on commit and retried by the lazy run. Once sent, the reference
+    code in the stored body is masked (WTHB-••••-last4)."""
 
     to_email = models.EmailField()
     subject = models.CharField(max_length=200)
@@ -183,6 +190,11 @@ class OutboxEmail(models.Model):
     kind = models.CharField(max_length=30)
     donation = models.ForeignKey(Donation, on_delete=models.SET_NULL, null=True, blank=True, related_name="emails")
     created_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=10, choices=OutboxStatus.choices, default=OutboxStatus.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=200, blank=True, help_text="Short, in Arabic: never the body or address.")
 
     class Meta:
         ordering = ["-created_at", "-pk"]
