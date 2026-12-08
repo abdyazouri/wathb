@@ -15,7 +15,7 @@ struct FundHubView: View {
                 AdminToolRow(title: "التحويلات", subtitle: "ما وصل إلى حساب الصندوق بالشيكل",
                              icon: "arrow.left.arrow.right.circle.fill") { TransfersView() }
                 AdminToolRow(title: "الأوعية", subtitle: "رصيد كل فئة وحركاته", icon: "tray.full.fill") { PoolsView() }
-                AdminToolRow(title: "البريد الصادر", subtitle: "رسائل المتبرعين ورقمهم المرجعي",
+                AdminToolRow(title: "البريد الصادر", subtitle: "رسائل المتبرعين وحالتها، ورسالة تجريبية",
                              icon: "envelope.fill") { OutboxView() }
                 AdminToolRow(title: "الإعدادات", subtitle: "رسوم وَثْب ومهلة الفئة", icon: "gearshape.fill") {
                     FundSettingsView()
@@ -582,15 +582,33 @@ struct PoolEntriesView: View {
 
 // MARK: - «البريد الصادر»
 
+enum OutboxLabels {
+    static func color(_ status: String?) -> Color {
+        switch status {
+        case "SENT": return Brand.primary
+        case "FAILED": return Brand.error
+        default: return Brand.amber
+        }
+    }
+}
+
 struct OutboxView: View {
     @State private var items: [FundOutboxEmail]?
+    @State private var sending: OutboxSending?
     @State private var error: String?
+    @State private var testing = false
 
     var body: some View {
         FundList(items: items, error: error, empty: "لا رسائل بعد.", reload: load) { e in
-            NavigationLink { OutboxEmailView(email: e) } label: {
+            NavigationLink { OutboxEmailView(email: e) { await load() } } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(e.subject).font(.wathb(15, .medium)).multilineTextAlignment(.leading)
+                    HStack(alignment: .top) {
+                        Text(e.subject).font(.wathb(15, .medium)).multilineTextAlignment(.leading)
+                        Spacer()
+                        if let label = e.statusDisplay {
+                            StatusBadge(text: label, color: OutboxLabels.color(e.status))
+                        }
+                    }
                     Text(e.toEmail).font(.wathb(13)).foregroundStyle(Brand.muted)
                     Text(ArabicFormat.date(e.createdAt)).font(.wathb(12)).foregroundStyle(Brand.muted)
                 }
@@ -598,24 +616,39 @@ struct OutboxView: View {
             }
             .buttonStyle(.plain)
         }
+        .safeAreaInset(edge: .top) {
+            if let sending, !sending.sending {
+                Note(text: sending.problem, background: Brand.note).padding(.horizontal, 16).padding(.top, 8)
+            }
+        }
         .navigationTitle("البريد الصادر")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { testing = true } label: { Label("رسالة تجريبية", systemImage: "paperplane") }
+            }
+        }
+        .sheet(isPresented: $testing) { TestEmailSheet() }
         .task { await load() }
     }
 
     private func load() async {
         do { items = try await API.fundOutbox(); error = nil }
         catch { self.error = error.localizedDescription }
+        sending = try? await API.outboxSending()
     }
 }
 
 struct OutboxEmailView: View {
-    let email: FundOutboxEmail
+    @State var email: FundOutboxEmail
+    var onChange: () async -> Void = {}
+    @State private var busy = false
+    @State private var toast: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Note(text: "لم تُرسل أي رسالة بعد: هذا ما سيصل المتبرّع.", background: Brand.note)
+                statusSection
                 DetailRow(label: "إلى", value: email.toEmail)
                 Text(email.subject).font(.wathb(16, .bold))
                 Text(email.body).font(.wathb(15)).textSelection(.enabled)
@@ -626,6 +659,92 @@ struct OutboxEmailView: View {
         .background(Brand.background)
         .navigationTitle("رسالة")
         .navigationBarTitleDisplayMode(.inline)
+        .toast($toast)
+    }
+
+    @ViewBuilder private var statusSection: some View {
+        if let status = email.status {
+            HStack {
+                StatusBadge(text: email.statusDisplay ?? status, color: OutboxLabels.color(status))
+                Spacer()
+                if let attempts = email.attempts, attempts > 0 {
+                    Text("المحاولات: \(attempts.arabic) من ٥").font(.wathb(13)).foregroundStyle(Brand.muted)
+                }
+            }
+            if status == "SENT", let sentAt = email.sentAt {
+                Note(text: "أُرسلت في \(ArabicFormat.date(sentAt)). الرقم المرجعي محجوب هنا، ووصل المتبرّع كاملًا.",
+                     background: Brand.successContainer)
+            } else if status == "PENDING" {
+                Note(text: (email.attempts ?? 0) == 0 ? "لم تُرسل بعد."
+                     : "لم تُرسل بعد، وتُعاد المحاولة تلقائيًا (خمس محاولات في الأكثر).", background: Brand.note)
+            }
+            if let lastError = email.lastError, !lastError.isEmpty {
+                Note(text: lastError, background: Brand.errorContainer)
+            }
+            if email.canResend == true {
+                LoadingButton(title: "إرسال مرة أخرى", loading: busy) { resend() }
+            }
+        } else {
+            Note(text: "لم تُرسل أي رسالة بعد: هذا ما سيصل المتبرّع.", background: Brand.note)
+        }
+    }
+
+    private func resend() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                email = try await API.resendOutboxEmail(email.id)
+                toast = email.status == "SENT" ? "أُرسلت" : (email.lastError ?? "لم تُرسل بعد")
+                await onChange()
+            } catch { toast = error.localizedDescription }
+        }
+    }
+}
+
+/// «رسالة تجريبية»: a short email to an address the admin types; the provider's answer in plain Arabic.
+struct TestEmailSheet: View {
+    @State private var to = ""
+    @State private var busy = false
+    @State private var result: TestEmailResult?
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("رسالة قصيرة بالإنجليزية والعربية، من عنوان الصندوق، إلى العنوان الذي تكتبه. لا تُحفظ.")
+                        .font(.wathb(14)).foregroundStyle(Brand.muted)
+                    FormField(label: "إلى", text: $to, keyboard: .emailAddress, contentType: .emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    FieldError(text: error)
+                    LoadingButton(title: "إرسال", loading: busy) { send() }.disabled(to.isBlank)
+                    if let result {
+                        Note(text: result.message, background: result.ok ? Brand.successContainer : Brand.errorContainer)
+                        if !result.providerAnswer.isEmpty {
+                            DetailRow(label: "ردّ المزوّد", value: result.providerAnswer)
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            .navigationTitle("رسالة تجريبية")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إغلاق") { dismiss() } } }
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+        .presentationDetents([.medium, .large])
+    }
+
+    private func send() {
+        busy = true; error = nil; result = nil
+        Task {
+            defer { busy = false }
+            do { result = try await API.sendTestEmail(to: to.trimmed) }
+            catch { self.error = error.localizedDescription }
+        }
     }
 }
 

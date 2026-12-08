@@ -80,6 +80,7 @@ TEMPLATES = [{**TEMPLATES[0], "OPTIONS": {  # noqa: F405
 
 # ── nothing leaves the demo ─────────────────────────────────────────────────────
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+EMAIL_SENDING_ENABLED = False  # the fund's emails stay in «البريد الصادر», whatever the variables say
 JAWWAL_PAY_AUTOMATIC = False
 PAYMENT_PROVIDER = "jawwal"
 

@@ -56,6 +56,12 @@ LOGGING = {
         "level": "WARNING",
     },
     "loggers": {
+        # One line per fund email: its outbox id and status, never the address, body or code.
+        "fund.mailer": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "yawmiyati": {
             "handlers": ["console"],
             "level": "ERROR",

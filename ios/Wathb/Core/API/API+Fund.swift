@@ -37,6 +37,17 @@ extension API {
 
     static func fundOutbox() async throws -> [FundOutboxEmail] { try await fund.get("admin/fund/outbox/") }
 
+    static func outboxSending() async throws -> OutboxSending { try await fund.get("admin/fund/outbox/sending/") }
+
+    /// «إرسال مرة أخرى»: a failed email gets five new attempts, the first one now.
+    static func resendOutboxEmail(_ id: Int) async throws -> FundOutboxEmail {
+        try await fund.post("admin/fund/outbox/\(id)/resend/")
+    }
+
+    static func sendTestEmail(to: String) async throws -> TestEmailResult {
+        try await fund.post("admin/fund/outbox/test/", TestEmailRequest(to: to))
+    }
+
     static func fundSettings() async throws -> FundSettingsData { try await fund.get("admin/fund/settings/") }
 
     static func saveFundSettings(_ s: FundSettingsData) async throws -> FundSettingsData {

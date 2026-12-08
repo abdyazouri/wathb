@@ -216,3 +216,18 @@ CHUFFED_WEBHOOK_SECRET = config("CHUFFED_WEBHOOK_SECRET", default="")
 # The donor portal (/donor/) is served by this backend; the thank-you emails link to it.
 PUBLIC_BASE_URL = config("PUBLIC_BASE_URL", default="")
 DONOR_PORTAL_URL = f"{PUBLIC_BASE_URL.rstrip('/')}/donor/" if PUBLIC_BASE_URL else "/donor/"
+
+# The fund's emails (fund/mailer.py) leave through any SMTP provider, with no code change: for Resend,
+# EMAIL_HOST=smtp.resend.com, EMAIL_HOST_USER=resend and the API key as EMAIL_HOST_PASSWORD. Nothing is sent unless
+# EMAIL_SENDING_ENABLED is true. Port 587 with EMAIL_USE_TLS (the default), or 465 with EMAIL_USE_SSL.
+EMAIL_SENDING_ENABLED = config("EMAIL_SENDING_ENABLED", default=False, cast=bool)
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = config("EMAIL_HOST", default="")
+EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_SSL = config("EMAIL_USE_SSL", default=False, cast=bool)
+EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=not EMAIL_USE_SSL, cast=bool)
+EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=8, cast=int)  # the Chuffed webhook answers within 10 seconds
+DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="")  # e.g. "Wathb Fund <fund@wathb.quotefather.com>"
+FUND_REPLY_TO = config("FUND_REPLY_TO", default="")

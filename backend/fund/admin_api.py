@@ -13,10 +13,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminRole
-from fund import chuffed, services
+from fund import chuffed, mailer, services
 from fund.models import (
     FEE_ACCOUNT, ProgrammeWeek, ShortfallAlert, WeeklyCheck, WeekStatus, Campaign, CampaignKind, CampaignStatus, CategorySource, Donation, DonationSource, EntryKind,
-    OutboxEmail, PoolEntry, TransferBatch,
+    OutboxEmail, OutboxStatus, PoolEntry, TransferBatch,
 )
 from django.utils import timezone
 
@@ -302,13 +302,60 @@ class PoolsView(FundAdminView):
         })
 
 
+def outbox_json(e):
+    return {"id": e.pk, "to_email": e.to_email, "subject": e.subject, "body": e.body, "kind": e.kind,
+            "donation_id": e.donation_id, "created_at": e.created_at.isoformat(), "status": e.status,
+            "status_display": e.get_status_display(), "attempts": e.attempts,
+            "sent_at": e.sent_at.isoformat() if e.sent_at else None, "last_error": e.last_error,
+            "can_resend": e.status == OutboxStatus.FAILED and e.last_error != mailer.SUPERSEDED}
+
+
 class OutboxView(FundAdminView):
-    """GET outbox/ — every email the fund would send (nothing leaves the server yet)."""
+    """GET outbox/ — every email the fund sends, with its status (a list, as the 1.1.0 app reads it)."""
 
     def get(self, request):
-        rows = OutboxEmail.objects.all()[:200]
-        return Response([{"id": e.pk, "to_email": e.to_email, "subject": e.subject, "body": e.body, "kind": e.kind,
-                          "donation_id": e.donation_id, "created_at": e.created_at.isoformat()} for e in rows])
+        return Response([outbox_json(e) for e in OutboxEmail.objects.all()[:200]])
+
+
+class OutboxSendingView(FundAdminView):
+    """GET outbox/sending/ — whether anything leaves now, and if not why (an Arabic sentence naming the variables)."""
+
+    def get(self, request):
+        return Response({"sending": mailer.problem() is None, "problem": mailer.problem() or ""})
+
+
+class OutboxResendView(FundAdminView):
+    """POST outbox/<id>/resend/ — «إرسال مرة أخرى» for a failed email: five new attempts, the first one now."""
+
+    def post(self, request, pk):
+        email = OutboxEmail.objects.filter(pk=pk).first()
+        if email is None:
+            return Response(NOT_FOUND, status=404)
+        if not outbox_json(email)["can_resend"]:
+            return Response({"detail": "تُعاد فقط رسالة تعذّر إرسالها."}, status=400)
+        try:
+            email = mailer.resend(email)
+        except mailer.NotConfigured as exc:
+            return Response({"detail": str(exc)}, status=400)
+        services.audit(request.user, "fund_email_resent", "OutboxEmail", email.pk, status=email.status)
+        return Response(outbox_json(email))
+
+
+class OutboxTestView(FundAdminView):
+    """POST outbox/test/ {"to"} — «رسالة تجريبية»: a short email to the admin's address; the provider's answer in
+    plain Arabic. The address is not stored or logged."""
+
+    def post(self, request):
+        from django.core.exceptions import ValidationError
+        from django.core.validators import validate_email
+        to = str(request.data.get("to") or "").strip()
+        try:
+            validate_email(to)
+        except ValidationError:
+            return Response({"detail": "اكتب عنوان بريد صحيحًا."}, status=400)
+        ok, message, answer = mailer.send_test(to)
+        services.audit(request.user, "fund_test_email", "OutboxEmail", "", ok=ok)
+        return Response({"ok": ok, "message": message, "provider_answer": answer})
 
 
 class FundSettingsView(FundAdminView):

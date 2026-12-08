@@ -282,11 +282,20 @@ def outbox_thanks(donation, code, renewed=False):
         intro_ar = (f"شكرًا لتبرعك بمبلغ {amount} لصندوق وَثْب. يدفع جزءًا من أجر اليومية لعمال في غزة، "
                     "عبر منشآت صغيرة، وعن الأيام التي أكّدها العامل فقط.")
     body = (f"Dear {first},\n\n{intro_en}\n\nYour reference code: {code}\n"
-            f"Use it to follow where your donation goes: {portal}\n\n— The Wathb Fund\n\n"
+            f"Follow where your donation goes: {portal}\n"
+            "To sign in, open the link and enter this email and your reference code.\n\n— The Wathb Fund\n\n"
             f"────────\n\n{donation.donor.first_name or 'عزيزنا'}،\n\n{intro_ar}\n\n"
-            f"رقمك المرجعي: {code}\nتابع به أين يذهب تبرعك: {portal}\n\n— صندوق وَثْب")
-    return OutboxEmail.objects.create(to_email=donation.donor.email, subject=subject, body=body,
-                                      kind="reference_renewed" if renewed else "donation_thanks", donation=donation)
+            f"رقمك المرجعي: {code}\nتابع أين يذهب تبرعك: {portal}\n"
+            "للدخول افتح الرابط واكتب عنوان بريدك هذا ورقمك المرجعي.\n\n— صندوق وَثْب")
+    return _queued(OutboxEmail.objects.create(to_email=donation.donor.email, subject=subject, body=body,
+                                              kind="reference_renewed" if renewed else "donation_thanks",
+                                              donation=donation))
+
+
+def _queued(email):
+    from fund import mailer
+    mailer.queue(email)
+    return email
 
 
 def outbox_fallback(donation):
@@ -296,5 +305,6 @@ def outbox_fallback(donation):
             "money now.\n\n— The Wathb Fund\n\n────────\n\n"
             f"{donation.donor.first_name or 'عزيزنا'}،\n\nلم تختر فئة لتبرعك، فذهب بعد "
             f"{fund_settings().fallback_days} يومًا إلى «{ar}»، حيث تحتاج برامج الصندوق المال أكثر الآن.\n\n— صندوق وَثْب")
-    return OutboxEmail.objects.create(to_email=donation.donor.email, kind="category_fallback", donation=donation,
-                                      subject="Your donation's category / فئة تبرعك", body=body)
+    return _queued(OutboxEmail.objects.create(to_email=donation.donor.email, kind="category_fallback",
+                                              donation=donation, subject="Your donation's category / فئة تبرعك",
+                                              body=body))
