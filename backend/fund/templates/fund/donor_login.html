@@ -1,0 +1,16 @@
+{% extends "fund/base.html" %}
+{% block meta %}<meta name="robots" content="noindex, nofollow"><link rel="manifest" href="/donor/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="{{ t.fund }}">{% endblock %}
+{% block title %}{{ t.portal }} · {{ t.fund }}{% endblock %}
+{% block heading %}{{ t.portal }}{% endblock %}
+{% block content %}
+<h1>{{ t.sign_in }}</h1>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="card">{% csrf_token %}
+  <label>{{ t.email }}<input type="email" name="email" value="{{ email }}" autocomplete="email" required dir="ltr"></label>
+  <label>{{ t.code }}<input name="code" autocomplete="off" autocapitalize="characters" required dir="ltr" placeholder="WTHB-XXXX-XXXX">
+    <span class="muted">{{ t.code_hint }}</span></label>
+  <button class="btn" type="submit">{{ t.sign_in }}</button>
+</form>
+<p class="muted">{{ t.privacy }}</p>
+{% endblock %}

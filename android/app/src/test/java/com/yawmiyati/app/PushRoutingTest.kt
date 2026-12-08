@@ -23,6 +23,18 @@ class PushRoutingTest {
         assertEquals(Screen.BusinessNotifications.route, route("BUSINESS", "WageObligation", id = ""))
     }
 
+    @Test fun businessOpensSupportPaymentsListWithOrWithoutId() {
+        assertEquals(Screen.SupportPayments.route, route("BUSINESS", "SupportPayment", id = "12"))
+        assertEquals(Screen.SupportPayments.route, route("BUSINESS", "SupportPayment", id = ""))
+        assertEquals("support_payments", Screen.SupportPayments.route)
+    }
+
+    @Test fun supportPaymentPushIsOnlyForBusiness() {
+        assertEquals(Screen.WorkerNotifications.route, route("WORKER", "SupportPayment", id = "12"))
+        assertEquals(Screen.AdminVerification.route, route("ADMIN", "SupportPayment", id = "12"))
+        assertNull(route(null, "SupportPayment", id = "12"))
+    }
+
     @Test fun adminOpensHomeAndSignedOutOpensNothing() {
         assertEquals(Screen.AdminVerification.route, route("ADMIN", "JobListing"))
         assertNull(route(null, "JobListing"))

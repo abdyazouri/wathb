@@ -14,6 +14,8 @@ final class Session {
     var notice: String?
     /// WhatsApp support number from app/config/; empty hides the button.
     var supportWhatsapp = ""
+    /// The server is the demo service (app config demo_mode): «محاكاة أسبوع (عرض)» appears.
+    var demoMode = false
     /// An admin reset the password: «اختر كلمة مرور جديدة» replaces the home screen until it is done.
     var mustChangePassword = false
     /// The account has not accepted the current consent: it replaces the home screen until accepted.
@@ -97,6 +99,9 @@ final class Session {
     }
 
     func loadConfig() async {
-        if let config = try? await API.config() { supportWhatsapp = config.supportWhatsapp ?? "" }
+        if let config = try? await API.config() {
+            supportWhatsapp = config.supportWhatsapp ?? ""
+            demoMode = config.demoMode ?? false
+        }
     }
 }

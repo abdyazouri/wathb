@@ -34,6 +34,8 @@ INSTALLED_APPS = [
     "audit",
     "reporting",
     "observers",
+    "programmes",
+    "fund",
     "moderation",
 ]
 
@@ -46,6 +48,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "observers.middleware.ObserverAccessMiddleware",
+    "programmes.middleware.InstitutionAccessMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -87,6 +90,7 @@ AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = [
     "accounts.backends.PhoneAuthBackend",
     "observers.backends.ObserverEmailBackend",
+    "programmes.backends.InstitutionEmailBackend",
 ]
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -149,6 +153,8 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
     "USER_ID_FIELD": "id",
     "USER_ID_CLAIM": "user_id",
+    # INSTITUTION users' refresh tokens live 24 hours (programmes.tokens); other roles as above.
+    "TOKEN_REFRESH_SERIALIZER": "programmes.tokens.RoleAwareTokenRefreshSerializer",
 }
 
 SPECTACULAR_SETTINGS = {
@@ -198,3 +204,15 @@ SUPPORT_WHATSAPP = config("SUPPORT_WHATSAPP", default="+970000000000")
 OBSERVER_BASE_URL = config("OBSERVER_BASE_URL", default="https://wathb-api2.onrender.com")
 OBSERVER_LINK_TIMEOUT_SECONDS = 48 * 3600   # one-time set-password link
 OBSERVER_SESSION_SECONDS = 4 * 3600         # observers sign in again after 4 hours
+
+# «حساب المؤسسة» (programmes app, /org/). Members sign in like observers (same link lifetime and
+# session length). Phones on an institution's list are kept only as HMAC-SHA256 with this key.
+ELIGIBILITY_HASH_KEY = config("ELIGIBILITY_HASH_KEY", default="")
+
+# صندوق وَثْب (fund app). Donor reference codes are kept only as HMAC-SHA256 with DONOR_REF_HASH_KEY; Chuffed signs
+# its webhook with CHUFFED_WEBHOOK_SECRET (the signing secret set on the campaign's webhook). Both empty: refused.
+DONOR_REF_HASH_KEY = config("DONOR_REF_HASH_KEY", default="")
+CHUFFED_WEBHOOK_SECRET = config("CHUFFED_WEBHOOK_SECRET", default="")
+# The donor portal (/donor/) is served by this backend; the thank-you emails link to it.
+PUBLIC_BASE_URL = config("PUBLIC_BASE_URL", default="")
+DONOR_PORTAL_URL = f"{PUBLIC_BASE_URL.rstrip('/')}/donor/" if PUBLIC_BASE_URL else "/donor/"

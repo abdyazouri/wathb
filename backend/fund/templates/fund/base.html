@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+{% block meta %}{% endblock %}
+<title>{% block title %}{{ t.fund }}{% endblock %}</title>
+<link rel="stylesheet" href="/org/assets/fonts.css">
+<link rel="apple-touch-icon" href="/donor/assets/apple-touch-icon.png">
+<meta name="theme-color" content="#006D6B">
+<style>
+  :root { --bg: #F5F6F4; --card: #FFFFFF; --line: #E1E6E5; --fg: #1B2626; --muted: #4A5857; --primary: #006D6B;
+          --gold: #F4B432; --soft: #E3F2F1; --warn-bg: #FEF3D7; --warn: #6B4A00; --err-bg: #FCE8E6; --err: #8A1F11; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.6; font-size: 16px;
+         font-family: {% if lang == "ar" %}"IBM Plex Sans Arabic", {% endif %}"IBM Plex Sans", system-ui, sans-serif;
+         padding-bottom: env(safe-area-inset-bottom); }
+  a { color: var(--primary); }
+  .demo { background: var(--gold); text-align: center; font-weight: 700; font-size: 14px; padding: 6px 16px;
+          font-family: "IBM Plex Sans Arabic", system-ui, sans-serif; }
+  header { background: var(--primary); color: #fff; padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top)); }
+  header .in { max-width: 760px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  header b { font-size: 18px; } header a, header button { color: #fff; font: inherit; font-size: 14px; background: none;
+          border: 1px solid rgba(255,255,255,.6); border-radius: 10px; padding: 6px 12px; min-height: 40px; text-decoration: none; cursor: pointer; }
+  header nav { display: flex; gap: 8px; align-items: center; } header form { margin: 0; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 24px; margin: 8px 0; } h2 { font-size: 19px; margin: 22px 0 10px; } h3 { font-size: 16px; margin: 0 0 6px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; border-radius: 12px;
+         border: 1px solid var(--primary); background: var(--primary); color: #fff; font: inherit; font-weight: 600;
+         text-decoration: none; cursor: pointer; }
+  .btn.ghost { background: #fff; color: var(--primary); }
+  label { display: grid; gap: 4px; margin-bottom: 12px; color: var(--muted); font-size: 14px; }
+  input, select { font: inherit; color: var(--fg); min-height: 48px; padding: 0 12px; border: 1px solid #B9C3C2; border-radius: 12px; background: #fff; width: 100%; }
+  .err { background: var(--err-bg); color: var(--err); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+  .note { background: var(--warn-bg); color: var(--warn); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+  ul.tl { list-style: none; margin: 10px 0 0; padding: 0; } ul.tl li { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0; }
+  ul.tl .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; margin-top: 7px; border: 2px solid var(--line); }
+  ul.tl li.done .dot { background: var(--primary); border-color: var(--primary); } ul.tl li:not(.done) { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; } td, th { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: start; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; } .row span:first-child { color: var(--muted); }
+  .badge { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 600; background: var(--soft); color: var(--primary); }
+  .choice { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: #fff; color: var(--fg); }
+  .choice input { width: auto; min-height: auto; }
+  footer { max-width: 760px; margin: 0 auto; padding: 16px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+{% if demo_mode %}<div class="demo" lang="ar" dir="rtl">{{ demo_banner }}</div>{% endif %}
+<header><div class="in">
+  <b>{% block heading %}{{ t.fund }}{% endblock %}</b>
+  <nav>
+    <a href="?lang={{ t.other_lang }}" lang="{{ t.other_lang }}">{{ t.other_lang_name }}</a>
+    {% block nav %}{% endblock %}
+  </nav>
+</div></header>
+<main>{% block content %}{% endblock %}</main>
+<footer>{{ t.money_path }}</footer>
+</body>
+</html>

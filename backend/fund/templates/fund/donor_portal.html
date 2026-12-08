@@ -1,0 +1,39 @@
+{% extends "fund/base.html" %}
+{% block meta %}<meta name="robots" content="noindex, nofollow"><link rel="manifest" href="/donor/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="{{ t.fund }}">{% endblock %}
+{% block title %}{{ t.portal }} · {{ t.fund }}{% endblock %}
+{% block heading %}{{ t.portal }}{% endblock %}
+{% block nav %}<form method="post" action="{% url 'fund-donor:logout' %}">{% csrf_token %}<button type="submit">{{ t.sign_out }}</button></form>{% endblock %}
+{% block content %}
+<h1>{{ t.running }}</h1>
+<p class="muted">{{ t.running_intro }}</p>
+{% if running %}
+<div class="card"><table>
+<tr><th>{{ t.running }}</th><th>{{ t.category }}</th><th>{{ t.last_week }}</th></tr>
+{% for p in running %}<tr><td>{{ p.name }}</td><td>{{ p.category_label }}</td><td>{% if p.last_week %}{{ p.last_week }}{% else %}<span class="muted">{{ t.waiting }}</span>{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="note">{{ t.none_running }}</p>{% endif %}
+
+<h2>{{ t.your_impact }}</h2>
+{% for d in donations %}
+<section class="card">
+  <div class="row"><h3 dir="ltr">{{ d.amount }}</h3><span class="badge">{% if d.category %}{{ d.category_label }}{% else %}{{ t.no_category }}{% endif %}</span></div>
+  <div class="row"><span>{{ d.campaign }}</span><span>{{ d.date }}</span></div>
+  <div class="row"><span>{{ t.reference }}</span><span dir="ltr">{{ d.reference }}</span></div>
+  {% if d.can_change %}<p><a href="{% url 'fund-donor:choose' %}?donation={{ d.id }}">{% if d.category %}{{ t.change }}{% else %}{{ t.choose }}{% endif %}</a></p>{% endif %}
+  <ul class="tl">
+    {% for s in d.timeline %}<li class="{% if s.done %}done{% endif %}"><span class="dot"></span><span>{{ s.label }}{% if s.detail %}<span class="muted">: {{ s.detail }}</span>{% endif %}</span></li>{% endfor %}
+  </ul>
+  {% if d.credited %}
+  <div class="row"><span>{{ t.credited }}</span><span>{{ d.credited_text }}</span></div>
+  <div class="row"><span>{{ t.used }}</span><span>{{ d.used_text }}</span></div>
+  <div class="row"><span>{{ t.days_funded }}</span><span>{{ d.days_text }}</span></div>
+  {% endif %}
+  {% if d.weeks %}
+  <table>{% for w in d.weeks %}<tr><td>{{ t.week_of }} {{ w.start }}</td><td>{{ w.amount }}</td><td>{{ w.days }}</td></tr>{% endfor %}</table>
+  <p class="muted">{{ t.reached }}: {{ d.programmes|join:t.sep }}{% if d.businesses %} — {{ d.businesses|join:t.sep }}{% endif %}</p>
+  {% endif %}
+</section>
+{% endfor %}
+<p class="muted">{{ t.privacy }}</p>
+{% endblock %}

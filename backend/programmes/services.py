@@ -1,0 +1,297 @@
+"""Programme rules shared by the admin commands, the API and the /org/ pages. Every change is audited."""
+import csv
+import datetime
+import hashlib
+import hmac
+import io
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from accounts.models import Role, User
+from accounts.utils import normalize_phone
+from programmes.models import (
+    EligibleWorker, Institution, InstitutionMember, Programme, ProgrammeBusiness, assign_pseudonym_and_save,
+)
+
+INSTITUTION_PHONE_PREFIX = "org-"
+
+
+def audit(actor, action, model_name, object_id, ip=None, **details):
+    from audit.models import AuditEvent
+    AuditEvent.objects.create(actor=actor, action=action, model_name=model_name, object_id=str(object_id or ""),
+                              details=details, ip_address=ip)
+
+
+# ── phone fingerprints ───────────────────────────────────────────────────────────
+
+def phone_hash(raw_phone):
+    """HMAC-SHA256 of the normalised number (+970…) with ELIGIBILITY_HASH_KEY. Raises ValueError for a
+    number that is not a Palestinian mobile, ImproperlyConfigured when the key is not set."""
+    key = settings.ELIGIBILITY_HASH_KEY
+    if not key:
+        raise ImproperlyConfigured("ELIGIBILITY_HASH_KEY is not set.")
+    phone = normalize_phone(raw_phone)
+    return hmac.new(key.encode(), phone.encode(), hashlib.sha256).hexdigest()
+
+
+# ── institutions and members ─────────────────────────────────────────────────────
+
+def create_institution(*, name, kind, notes="", actor=None):
+    institution = Institution.objects.create(name=name, kind=kind, notes=notes)
+    audit(actor, "institution_created", "Institution", institution.pk, name=name, kind=kind)
+    return institution
+
+
+@transaction.atomic
+def create_member(*, institution, name, email, role, language="ar", actor=None):
+    """Returns (member, one-time set-password link). No password is ever set or shown."""
+    email = email.strip().lower()
+    if User.objects.filter(email__iexact=email).exists():
+        raise ValueError(f"An account with {email} already exists.")
+    user = User(phone=INSTITUTION_PHONE_PREFIX + uuid.uuid4().hex[:11], email=email, role=Role.INSTITUTION,
+                is_verified=False, is_staff=False)
+    user.set_unusable_password()
+    user.save()
+    member = InstitutionMember.objects.create(user=user, institution=institution, role=role, display_name=name,
+                                              language=language)
+    audit(actor, "institution_member_created", "InstitutionMember", member.pk,
+          institution_id=institution.pk, role=role)
+    from programmes.tokens import new_link
+    return member, new_link(member)
+
+
+@transaction.atomic
+def create_programme(*, actor=None, **fields):
+    programme = Programme(**fields)
+    programme.full_clean()
+    programme.save()
+    audit(actor, "programme_created", "Programme", programme.pk, institution_id=programme.institution_id,
+          name=programme.name, start_date=str(programme.start_date), end_date=str(programme.end_date),
+          support_per_day=programme.support_per_day, support_cap_per_day=programme.support_cap_per_day,
+          support_budget=programme.support_budget,
+          weekly_days_cap_per_business=programme.weekly_days_cap_per_business)
+    return programme
+
+
+# ── businesses ───────────────────────────────────────────────────────────────────
+
+def overlapping_membership(business, start, end, programme_end=None, exclude_pk=None):
+    """Another programme membership of this business whose days overlap [start, end]."""
+    for m in ProgrammeBusiness.objects.filter(business=business).exclude(pk=exclude_pk).select_related("programme"):
+        if m.first_day <= end and start <= m.last_day:
+            return m
+    return None
+
+
+@transaction.atomic
+def add_business(programme, business, joined_on=None, actor=None):
+    joined_on = joined_on or max(timezone.localdate(), programme.start_date)
+    if business.verification_status != "APPROVED":
+        raise ValueError("Only verified businesses can join a programme.")
+    if not programme.start_date <= joined_on <= programme.end_date:
+        raise ValueError("The joining date must be within the programme.")
+    clash = overlapping_membership(business, max(joined_on, programme.start_date), programme.end_date)
+    if clash:
+        raise ValueError(f"This business is already in «{clash.programme.name}» in that period.")
+    weekly_cap = business.capacity * programme.operating_days_per_week if business.capacity else None
+    membership = ProgrammeBusiness.objects.create(programme=programme, business=business, joined_on=joined_on,
+                                                  weekly_cap=weekly_cap)
+    audit(actor, "programme_business_added", "ProgrammeBusiness", membership.pk,
+          programme_id=programme.pk, business_id=business.pk, joined_on=str(joined_on), weekly_cap=weekly_cap)
+    relink_open_jobs(business, actor, reason="business_joined")
+    return membership
+
+
+@transaction.atomic
+def leave_business(membership, left_on, actor=None, ip=None):
+    """The business leaves on left_on. Its opportunities in the programme dated after that day lose the support,
+    unless a worker has been accepted: those stay supported until their task ends."""
+    membership.left_on = left_on
+    membership.save(update_fields=["left_on"])
+    audit(actor, "programme_business_left", "ProgrammeBusiness", membership.pk, ip=ip,
+          programme_id=membership.programme_id, business_id=membership.business_id, left_on=str(left_on))
+    from assignments.models import AssignmentStatus
+    from jobs.models import ApplicationStatus, JobListing
+    accepted = (Q(applications__status=ApplicationStatus.ACCEPTED)
+                | Q(assignments__status__in=[AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE,
+                                             AssignmentStatus.COMPLETED]))
+    jobs = (JobListing.objects.filter(business=membership.business, programme=membership.programme,
+                                      work_date__gt=left_on).exclude(accepted).distinct())
+    for job in jobs:
+        _set_job_programme(job, None, actor, reason="business_left")
+    return membership
+
+
+def _set_job_programme(job, programme, actor, reason):
+    previous = job.programme_id
+    job.programme = programme
+    job.save(update_fields=["programme"])
+    if programme is not None:
+        audit(actor, "job_programme_linked", "JobListing", job.pk, programme_id=programme.pk, reason=reason,
+              previous_programme_id=previous)
+    else:
+        audit(actor, "job_programme_unlinked", "JobListing", job.pk, programme_id=previous, reason=reason)
+
+
+def relink_open_jobs(business, actor=None, reason=""):
+    """Published opportunities of the business with no application yet follow its programme memberships: linked
+    when their work date falls inside a programme, unlinked otherwise. Opportunities with applicants stay as they
+    are. Every change is audited."""
+    from jobs.models import JobListing, JobListingStatus
+    changed = 0
+    for job in JobListing.objects.filter(business=business, status=JobListingStatus.PUBLISHED,
+                                         applications__isnull=True).select_related("business"):
+        programme = programme_for(business, job.work_date)
+        if job.programme_id != (programme.pk if programme else None):
+            _set_job_programme(job, programme, actor, reason)
+            changed += 1
+    return changed
+
+
+def programme_for(business, work_date):
+    """The programme a business's work opportunity on work_date belongs to, or None. A FUND programme supports
+    only its operating days in the weeks the fund's weekly check activated (fund.ProgrammeWeek)."""
+    for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme"):
+        if m.covers(work_date):
+            from programmes.models import FundingPath
+            if m.programme.funding_path == FundingPath.FUND:
+                from fund.models import ProgrammeWeek
+                from programmes.ledger import week_start
+                start = week_start(work_date)
+                if (work_date - start).days >= m.programme.operating_days_per_week:
+                    return None  # only the operating days (the first N from Saturday), which the reserve covers
+                if not ProgrammeWeek.objects.filter(programme=m.programme, week_start=start).exists():
+                    return None
+            return m.programme
+    return None
+
+
+# ── eligible workers ─────────────────────────────────────────────────────────────
+
+def is_eligible(worker, programme_id):
+    return EligibleWorker.objects.filter(programme_id=programme_id, worker=worker, via_task=False).exists()
+
+
+def eligible_programme_ids(worker):
+    return set(EligibleWorker.objects.filter(worker=worker, via_task=False).values_list("programme_id", flat=True))
+
+
+def ensure_pseudonym(programme, worker):
+    """OPEN programmes: a worker gets a pseudonym («عامل N», random and fixed within the programme, as on the
+    list) at their first accepted task. The row is marked via_task: it never makes anyone eligible and is not
+    counted as listed. Returns the new row, or None when the worker already has one."""
+    if EligibleWorker.objects.filter(programme=programme, worker=worker).exists():
+        return None
+    try:
+        fingerprint = phone_hash(worker.phone)
+    except (ValueError, ImproperlyConfigured):
+        fingerprint = hashlib.sha256(f"wathb-worker:{worker.pk}".encode()).hexdigest()  # no phone involved
+    eligible = EligibleWorker.objects.filter(programme=programme, phone_hash=fingerprint, worker__isnull=True).first()
+    if eligible is not None:  # on the list, not linked yet
+        eligible.worker, eligible.matched_at = worker, timezone.now()
+        eligible.save(update_fields=["worker", "matched_at"])
+    else:
+        eligible = assign_pseudonym_and_save(EligibleWorker(programme=programme, worker=worker, phone_hash=fingerprint,
+                                                            matched_at=timezone.now(), via_task=True))
+    audit(None, "programme_pseudonym_assigned", "EligibleWorker", eligible.pk, programme_id=programme.pk,
+          via_task=eligible.via_task)
+    return eligible
+
+
+class ImportResult:
+    def __init__(self):
+        self.added_matched = 0
+        self.added_unregistered = 0
+        self.already_listed = 0
+        self.invalid_rows = []  # row numbers only: a phone is never echoed back
+
+    @property
+    def summary(self):
+        return {"matched": self.added_matched, "not_registered_yet": self.added_unregistered,
+                "already_listed": self.already_listed, "invalid_rows": self.invalid_rows}
+
+
+@transaction.atomic
+def import_workers(programme, csv_text, actor=None, ip=None):
+    """CSV with the columns phone and ref. Each number is matched to a registered worker or kept only as
+    its HMAC fingerprint. Phones are never stored, logged or returned."""
+    result = ImportResult()
+    reader = csv.DictReader(io.StringIO(csv_text.lstrip("﻿")))
+    fields = {(f or "").strip().lower() for f in (reader.fieldnames or [])}
+    if "phone" not in fields:
+        raise ValueError("The CSV needs a «phone» column (and optionally «ref»).")
+    for number, row in enumerate(reader, start=2):
+        row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        try:
+            fingerprint = phone_hash(row.get("phone", ""))
+            phone = normalize_phone(row.get("phone", ""))
+        except ValueError:
+            result.invalid_rows.append(number)
+            continue
+        worker = User.objects.filter(phone=phone, role=Role.WORKER, deleted_at__isnull=True).first()
+        existing = EligibleWorker.objects.filter(Q(phone_hash=fingerprint) | Q(worker=worker) if worker else
+                                                 Q(phone_hash=fingerprint), programme=programme).first()
+        if existing is not None and existing.via_task:
+            # Had a pseudonym from an OPEN programme's task: now on the list, same pseudonym.
+            existing.via_task, existing.reference = False, row.get("ref", "")[:100]
+            existing.save(update_fields=["via_task", "reference"])
+            result.added_matched += 1
+            continue
+        if existing is not None:
+            result.already_listed += 1
+            continue
+        eligible = EligibleWorker(programme=programme, worker=worker, reference=row.get("ref", "")[:100],
+                                  phone_hash=fingerprint, matched_at=timezone.now() if worker else None)
+        assign_pseudonym_and_save(eligible)
+        if worker:
+            result.added_matched += 1
+        else:
+            result.added_unregistered += 1
+    audit(actor, "eligible_workers_imported", "Programme", programme.pk, ip=ip, **result.summary)
+    return result
+
+
+def match_new_worker(user):
+    """A worker who registers with a number on a programme list is linked to it (programmes.signals)."""
+    if user.role != Role.WORKER or not settings.ELIGIBILITY_HASH_KEY:
+        return 0
+    try:
+        fingerprint = phone_hash(user.phone)
+    except (ValueError, ImproperlyConfigured):
+        return 0
+    matched = 0
+    for eligible in EligibleWorker.objects.filter(phone_hash=fingerprint, worker__isnull=True):
+        if EligibleWorker.objects.filter(programme_id=eligible.programme_id, worker=user).exists():
+            continue
+        eligible.worker = user
+        eligible.matched_at = timezone.now()
+        eligible.save(update_fields=["worker", "matched_at"])
+        audit(None, "eligible_worker_matched", "EligibleWorker", eligible.pk, programme_id=eligible.programme_id)
+        matched += 1
+    return matched
+
+
+def programmes_for_member(member):
+    return Programme.objects.filter(institution=member.institution).order_by("-start_date", "name")
+
+
+def worker_programme_filter(worker):
+    """Q for work opportunities a worker may see: not in a programme, in an OPEN programme, or in a LIST
+    programme they are on the list of."""
+    from programmes.models import Eligibility
+    return (Q(programme__isnull=True) | Q(programme__eligibility=Eligibility.OPEN)
+            | Q(programme_id__in=eligible_programme_ids(worker)))
+
+
+def supported_note(job):
+    """The line the worker apps show on a supported opportunity of an OPEN programme, else None."""
+    from programmes.models import Eligibility
+    programme = job.programme
+    if programme is None or programme.eligibility != Eligibility.OPEN:
+        return None
+    return f"هذه الفرصة مدعومة من {programme.institution.name}."

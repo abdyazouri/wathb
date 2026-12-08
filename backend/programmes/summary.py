@@ -1,0 +1,65 @@
+"""One programme's numbers for the APIs (admin and institution): exactly the /org/ dashboard's, from the ledger.
+
+Amounts are {"amount": agorot (integer), "display": «٢٠٨٠ ₪» as in the apps}. Workers appear
+only as counts here; nothing personal is included.
+"""
+import datetime
+from collections import Counter
+
+from programmes import ledger as L
+from programmes.models import BusinessConfirmation, ProgrammeBusiness
+from yawmiyati.money import format_money
+
+
+def money(agorot):
+    return {"amount": agorot, "display": format_money(agorot)}
+
+
+def attention_counts(ledger, counts):
+    """What the dashboard's «يحتاج انتباهك» lists, as numbers."""
+    lines = list(ledger.lines.values())
+    return {
+        "open_disputes": counts.open_dispute,
+        "unpaid_lines": sum(1 for l in lines if l.frozen is None and l.amount_due > 0
+                            and l.week + datetime.timedelta(days=6) < ledger.today),
+        "unconfirmed_payments": sum(1 for l in lines if l.payment and l.payment.business_status == BusinessConfirmation.PENDING),
+        "not_received": sum(1 for l in lines if l.payment and l.payment.business_status == BusinessConfirmation.NOT_RECEIVED),
+        "awaiting_ack": counts.awaiting_ack,
+        "budget_percent": ledger.budget_percent,
+    }
+
+
+def summary(programme, ledger=None):
+    ledger = ledger or L.Ledger(programme)
+    c = L.count(ledger.days)
+    stats = L.eligible_stats(programme, ledger.days)
+    per_week = Counter(d.week for d in ledger.days if d.kind == L.VERIFIED)
+    now_week = L.current_week(programme, ledger.today)
+    support_due, support_paid = ledger.total_due, ledger.total_paid
+    if programme.funding_path == "FUND":  # the fund pays day by day (fund.daily)
+        from fund import daily
+        t = daily.totals(programme)
+        support_due, support_paid = t["due"], t["paid"]
+    return {
+        "programme_id": programme.pk,
+        "stage": programme.stage,
+        "week_number": L.week_number(programme, now_week),
+        "weeks_total": len(ledger.weeks),
+        "days": {"total": c.total, "verified": c.verified, "other_proof": c.other_proof,
+                 "other_by_proof": dict(sorted(c.other_by_proof.items())), "pending": c.pending,
+                 "awaiting_ack": c.awaiting_ack, "open_dispute": c.open_dispute},
+        "wages_paid": money(c.wages_paid),
+        "workers": {"listed": stats["listed"], "worked": stats["worked"], "min_days": stats["min_days"],
+                    "max_days": stats["max_days"]},
+        "businesses": {"active": len({d.business_id for d in ledger.days}),
+                       "participating": ProgrammeBusiness.objects.filter(programme=programme).count()},
+        "support_due": money(support_due),
+        "support_paid": money(support_paid),
+        "budget": {**money(programme.support_budget), "used": money(support_due if programme.funding_path == "FUND"
+                                                                      else ledger.budget_used),
+                   "percent": (support_due * 100 // programme.support_budget if programme.support_budget else 0)
+                   if programme.funding_path == "FUND" else ledger.budget_percent},
+        "weeks": [{"number": i + 1, "start": w.isoformat(), "end": (w + datetime.timedelta(days=6)).isoformat(),
+                   "verified_days": per_week.get(w, 0)} for i, w in enumerate(ledger.weeks)],
+        "attention": attention_counts(ledger, c),
+    }

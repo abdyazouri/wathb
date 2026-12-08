@@ -16,6 +16,8 @@ object PushRouting {
             else -> Screen.WorkerNotifications.route
         }
         "BUSINESS" -> when {
+            // «دفعات الدعم» is a list: it opens with or without the payment's id.
+            target.relatedModel == "SupportPayment" -> Screen.SupportPayments.route
             target.relatedId.isBlank() -> Screen.BusinessNotifications.route
             target.relatedModel == "JobListing" -> Screen.JobApplications.createRoute(target.relatedId)
             target.relatedModel == "WageObligation" -> Screen.WagePayment.createRoute(target.relatedId)

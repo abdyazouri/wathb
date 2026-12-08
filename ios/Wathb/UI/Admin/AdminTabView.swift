@@ -178,6 +178,8 @@ struct BusinessVerifySheet: View {
                         try await API.resetBusinessPassword(business.id)
                     }
                     .padding(.top, 4)
+                    Divider().padding(.vertical, 4)
+                    BusinessProgrammeProfileSection(business: business)
 
                     if business.verificationStatus == "APPROVED" {
                         // Already approved: its jobs come first; suspending stays folded away.

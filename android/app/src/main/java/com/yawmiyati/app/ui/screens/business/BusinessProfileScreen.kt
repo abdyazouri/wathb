@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,6 +62,7 @@ fun BusinessProfileScreen(
     onBack: () -> Unit,
     onLogout: (() -> Unit)? = null,
     onOpenBlocked: (() -> Unit)? = null,
+    onOpenSupportPayments: (() -> Unit)? = null,
     viewModel: BusinessProfileViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
@@ -245,6 +247,14 @@ fun BusinessProfileScreen(
                             enabled = saveState !is BusinessProfileSaveState.Saving,
                         ) {
                             Text(if (saveState is BusinessProfileSaveState.Saving) "جارٍ الحفظ..." else "حفظ")
+                        }
+
+                        if (onOpenSupportPayments != null) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = onOpenSupportPayments, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Filled.Payments, null, modifier = Modifier.padding(end = 8.dp))
+                                Text("دفعات الدعم")
+                            }
                         }
     
                         if (onLogout != null) {

@@ -1,0 +1,20 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.businesses }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.businesses }}</h1>
+<div class="frame card" style="padding:0">
+<table>
+  <thead><tr><th scope="col">{{ t.business }}</th><th scope="col">{{ t.category }}</th><th scope="col">{{ t.verified_days }}</th><th scope="col">{{ t.other_days }}</th><th scope="col">{{ t.pending_days }}</th><th scope="col">{{ t.wages_paid }}</th><th scope="col">{{ t.support_due }}</th><th scope="col">{{ t.disputes }}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.name }}</td><td>{{ r.category }}</td><td>{{ r.verified }}</td><td>{{ r.other }}</td><td>{{ r.pending }}</td><td>{{ r.wages }}</td><td>{{ r.due }}</td><td>{{ r.disputes }}</td></tr>
+  {% empty %}<tr><td colspan="8">{{ t.empty }}</td></tr>{% endfor %}
+  {% if rows %}<tr class="total"><td>{{ t.total }}</td><td></td><td>{{ total.verified }}</td><td>{{ total.other }}</td><td>{{ total.pending }}</td><td>{{ total.wages }}</td><td>{{ total.due }}</td><td>{{ total.disputes }}</td></tr>{% endif %}
+  </tbody>
+</table>
+</div>
+<div class="two">
+  <section class="card"><h2>{{ t.how_approved_title }}</h2><p class="note">{{ t.how_approved }}</p></section>
+  <section class="card"><h2>{{ t.what_counts_title }}</h2><p class="note">{{ t.what_counts }}</p></section>
+</div>
+{% endblock %}

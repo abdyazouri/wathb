@@ -1,0 +1,109 @@
+"""Part 5 API (the business's support payments, the admin's «لم أستلمها» items) and part 6 commands."""
+import datetime
+import tempfile
+from io import StringIO
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import override_settings
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework.test import APITestCase
+
+from accounts.models import Role, User
+from audit.models import AuditEvent
+from programmes import ledger as L
+from programmes import services
+from programmes.models import EligibleWorker, Institution, InstitutionMember, MemberRole, Programme, ProgrammeBusiness
+from programmes.tests.helpers import (
+    HASH_KEY, make_business, make_day, make_member, make_programme, make_worker, saturday_on_or_before,
+)
+
+
+@override_settings(ELIGIBILITY_HASH_KEY=HASH_KEY)
+class SupportPaymentApiTests(APITestCase):
+
+    def setUp(self):
+        start = saturday_on_or_before(timezone.localdate()) - datetime.timedelta(days=7)
+        self.programme = make_programme(start=start)
+        self.biz_user, self.biz = make_business("+970599400001")
+        self.other_user, _ = make_business("+970599400002")
+        services.add_business(self.programme, self.biz, start)
+        make_day(self.programme, self.biz, make_worker("+970599400003"), start, "VERIFIED_PAID", "WORKER_ACK")
+        finance = make_member(self.programme, MemberRole.FINANCE, email="f@example.org")
+        self.payment = L.record_payment(self.programme, start, self.biz.pk, "TRX-9", finance.user)
+        self.admin = User.objects.create_user("+970599400009", "P@ss1234", role=Role.ADMIN, is_staff=True)
+
+    def test_business_lists_and_confirms(self):
+        self.client.force_authenticate(user=self.biz_user)
+        rows = self.client.get(reverse("support-payment-list")).data
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual((row["institution"], row["week_number"], row["amount"], row["amount_display"],
+                          row["reference"], row["status"]), ("جمعية الأمل", 1, 2500, "٢٥ ₪", "TRX-9", "PENDING"))
+        r = self.client.post(reverse("support-payment-confirm", args=[self.payment.pk]))
+        self.assertEqual((r.status_code, r.data["status"]), (200, "CONFIRMED"))
+        self.assertEqual(self.client.post(reverse("support-payment-not-received", args=[self.payment.pk])).status_code, 409)
+
+    def test_other_business_and_worker_cannot(self):
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(self.client.get(reverse("support-payment-list")).data, [])
+        self.assertEqual(self.client.post(reverse("support-payment-confirm", args=[self.payment.pk])).status_code, 404)
+        self.client.force_authenticate(user=make_worker("+970599400004"))
+        self.assertEqual(self.client.get(reverse("support-payment-list")).status_code, 403)
+
+    def test_not_received_opens_an_admin_item(self):
+        self.client.force_authenticate(user=self.biz_user)
+        self.client.post(reverse("support-payment-not-received", args=[self.payment.pk]))
+        self.client.force_authenticate(user=self.admin)
+        items = self.client.get(reverse("admin-support-payments")).data
+        self.assertEqual([i["id"] for i in items], [str(self.payment.pk)])
+        r = self.client.post(reverse("admin-support-payment-resolve", args=[self.payment.pk]), {"notes": "تواصلنا"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(AuditEvent.objects.filter(action="support_payment_issue_resolved").exists())
+        self.client.force_authenticate(user=self.biz_user)
+        self.assertEqual(self.client.get(reverse("admin-support-payments")).status_code, 403)
+
+
+@override_settings(ELIGIBILITY_HASH_KEY=HASH_KEY)
+class CommandTests(APITestCase):
+
+    def cmd(self, *args):
+        out = StringIO()
+        call_command(*args, stdout=out)
+        return out.getvalue()
+
+    def test_full_setup_is_audited_and_prints_no_password(self):
+        self.cmd("create_institution", "--name", "جمعية", "--kind", "NGO")
+        institution = Institution.objects.get()
+        today = timezone.localdate()
+        self.cmd("create_programme", "--institution", str(institution.pk), "--name", "برنامج", "--start", today.isoformat(),
+                 "--end", (today + datetime.timedelta(days=27)).isoformat(), "--reference-wage", "5000",
+                 "--support-per-day", "2500", "--support-cap", "3000", "--budget", "100000", "--weekly-cap", "5",
+                 "--method", "تعويض أسبوعي")
+        programme = Programme.objects.get()
+        self.assertEqual((programme.support_rate, programme.weekly_days_cap_per_business), (2500, 5))
+        out = self.cmd("create_institution_member", "--institution", str(institution.pk), "--name", "م",
+                       "--email", "m@example.org", "--role", "MANAGER")
+        self.assertIn("/org/set-password/", out)
+        self.assertNotIn("password:", out.lower())
+        self.assertFalse(InstitutionMember.objects.get().user.has_usable_password())
+        _, business = make_business("+970599410001")
+        self.cmd("add_programme_business", "--programme", str(programme.pk), "--business", str(business.pk))
+        self.assertTrue(ProgrammeBusiness.objects.filter(programme=programme, business=business).exists())
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as f:
+            f.write("phone,ref\n0599410002,R1\n")
+        out = self.cmd("import_eligible_workers", "--programme", str(programme.pk), "--csv", f.name)
+        self.assertNotIn("0599410002", out)
+        self.assertEqual(EligibleWorker.objects.count(), 1)
+        actions = set(AuditEvent.objects.values_list("action", flat=True))
+        self.assertTrue({"institution_created", "programme_created", "institution_member_created",
+                         "programme_business_added", "eligible_workers_imported"} <= actions)
+
+    def test_bad_programme_refused(self):
+        institution = Institution.objects.create(name="x")
+        today = timezone.localdate()
+        with self.assertRaises(CommandError):
+            self.cmd("create_programme", "--institution", str(institution.pk), "--name", "ب", "--start", today.isoformat(),
+                     "--end", (today - datetime.timedelta(days=1)).isoformat(), "--reference-wage", "1",
+                     "--support-per-day", "1", "--support-cap", "1", "--budget", "1", "--method", "m")

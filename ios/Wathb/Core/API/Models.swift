@@ -300,6 +300,14 @@ struct AdminBusiness: Decodable, Identifiable, Hashable {
     let verificationStatus: String
     let verifiedAt: String?
     let suspensionReason: String?
+    /// For institution programmes; set by the admin only.
+    let category: String?
+    let capacity: Int?
+    /// The donor portal may show the business's name.
+    let publicNameConsent: Bool?
+    /// «محفظة استلام الدعم»: where the Wathb Fund pays the business its daily share (admins only).
+    let supportWallet: String?
+    let supportWalletProvider: String?
 }
 
 /// action: approve / reject / suspend; reason required for the last two.
@@ -401,6 +409,28 @@ struct AdminReport: Decodable, Identifiable, Hashable {
 
 struct ReportResolveRequest: Encodable { let action: String; let note: String }
 
+// MARK: - Support payments (programmes)
+
+/// One row of «دفعات الدعم»: a weekly payment an institution recorded for this business.
+struct SupportPayment: Decodable, Identifiable, Hashable {
+    let id: String
+    let institution: String
+    let programme: String?
+    let weekNumber: Int
+    let weekStart: String
+    let weekEnd: String
+    let verifiedDays: Int?
+    /// agorot
+    let amount: Int
+    let amountDisplay: String
+    let reference: String?
+    /// PENDING / CONFIRMED / NOT_RECEIVED
+    let status: String
+    let statusDisplay: String
+    let recordedAt: String?
+    let respondedAt: String?
+}
+
 // MARK: - Notifications
 
 struct AppNotification: Decodable, Identifiable, Hashable {
@@ -415,7 +445,11 @@ struct AppNotification: Decodable, Identifiable, Hashable {
 
 // MARK: - App config
 
-struct AppConfig: Decodable { let supportWhatsapp: String? }
+struct AppConfig: Decodable {
+    let supportWhatsapp: String?
+    /// true on the demo service only (wathb.onrender.com).
+    let demoMode: Bool?
+}
 
 struct Empty: Decodable {}
 

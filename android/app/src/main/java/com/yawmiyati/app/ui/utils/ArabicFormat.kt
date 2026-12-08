@@ -32,6 +32,24 @@ fun formatArabicDate(isoDate: String): String {
     }
 }
 
+/**
+ * A short span of days: "٥ – ١١ ديسمبر" in one month, "٢٨ نوفمبر – ٤ ديسمبر" across months,
+ * full dates across years. Inputs are "YYYY-MM-DD" (or ISO datetimes).
+ */
+fun formatArabicDayRange(startIso: String, endIso: String): String {
+    return try {
+        val (sy, sm, sd) = startIso.take(10).split("-").map { it.toInt() }
+        val (ey, em, ed) = endIso.take(10).split("-").map { it.toInt() }
+        when {
+            sy != ey -> "${formatArabicDate(startIso)} – ${formatArabicDate(endIso)}"
+            sm != em -> "${sd.toArabic()} ${MONTH_NAMES[sm - 1]} – ${ed.toArabic()} ${MONTH_NAMES[em - 1]}"
+            else -> "${sd.toArabic()} – ${ed.toArabic()} ${MONTH_NAMES[em - 1]}"
+        }
+    } catch (e: Exception) {
+        "${formatArabicDate(startIso)} – ${formatArabicDate(endIso)}"
+    }
+}
+
 /** 12-hour clock: "07:00:00" → "٧:٠٠ صباحًا", "13:30" → "١:٣٠ مساءً", "00:15" → "١٢:١٥ صباحًا". */
 fun formatArabicTime(isoTime: String): String {
     return try {

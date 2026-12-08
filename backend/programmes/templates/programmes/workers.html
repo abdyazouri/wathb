@@ -1,0 +1,34 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.workers }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.workers }}</h1>
+<p class="meta">{{ workers_line }}</p>
+{% if upload.error %}<div class="err" role="alert">{{ upload.error }}</div>{% endif %}
+{% if upload.result %}<div class="ok" role="status">{{ upload.result }}{% if upload.invalid %}<br>{{ upload.invalid }}{% endif %}</div>{% endif %}
+<div class="two" style="margin-bottom:16px">
+  <section class="card"><h2>{{ t.names_hidden_title }}</h2><p class="note">{{ t.names_hidden }}</p>
+    <button class="btn" type="button" disabled aria-disabled="true">{{ t.show_names }}</button></section>
+  <section class="card"><h2>{{ t.distribution_title }}</h2><p class="note">{{ distribution }}</p></section>
+</div>
+{% if can_upload %}
+<section class="card" aria-labelledby="up-h">
+  <h2 id="up-h">{{ t.upload_title }}</h2>
+  <p class="note">{{ t.upload_hint }}</p>
+  <form method="post" enctype="multipart/form-data" class="filters">{% csrf_token %}
+    <label for="file">{{ t.upload_file }}<input id="file" type="file" name="file" accept=".csv,text/csv" required></label>
+    <button class="btn" type="submit">{{ t.upload }}</button>
+  </form>
+</section>
+{% endif %}
+<div class="frame card" style="padding:0">
+<table>
+  <thead><tr><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.work_days }}</th><th scope="col">{{ t.of_them_verified }}</th><th scope="col">{{ t.businesses_count }}</th><th scope="col">{{ t.last_day }}</th>{% if can_upload %}<th scope="col">{{ t.list_status }}</th><th scope="col">{{ t.ref }}</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.label }}</td><td>{{ r.days }}</td><td>{{ r.verified }}</td><td>{{ r.businesses }}</td><td>{{ r.last }}</td>{% if can_upload %}<td>{{ r.status }}</td><td dir="ltr">{{ r.ref }}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="7">{{ t.empty }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="foot">{{ t.privacy_line }}</p>
+{% endblock %}

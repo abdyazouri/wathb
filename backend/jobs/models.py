@@ -101,6 +101,10 @@ class JobListing(models.Model):
     )
     thumbnail_url = models.URLField(max_length=500, blank=True, default="")
     is_funded = models.BooleanField(default=False)
+    # Set when a business in an institution programme publishes it for a day within the programme
+    # (programmes.services.attach_programme): a supported opportunity, open only to the programme's list.
+    programme = models.ForeignKey("programmes.Programme", on_delete=models.PROTECT, null=True, blank=True,
+                                  related_name="jobs")
     published_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)

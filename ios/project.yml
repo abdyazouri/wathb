@@ -6,7 +6,15 @@ options:
     iOS: "17.0"
   developmentLanguage: ar
   createIntermediateGroups: true
+# Demo: the «وَثْب تجريبي» test build against the demo server (Release-like, installs next to the real app).
+configs:
+  Debug: debug
+  Release: release
+  Demo: release
 settings:
+  configs:
+    Demo:
+      API_BASE_URL: "https:/$()/wathb.onrender.com/api/v1/"
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.1"
@@ -23,7 +31,14 @@ targets:
         excludes:
           - "Resources/Assets.xcassets"
     settings:
+      configs:
+        Demo:
+          PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app.demo
+          APP_DISPLAY_NAME: "وَثْب تجريبي"
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEMO
+          ENABLE_TESTABILITY: YES  # the unit tests run hosted in the Demo app
       base:
+        APP_DISPLAY_NAME: "وَثْب"
         PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app
         PRODUCT_NAME: Wathb
         TARGETED_DEVICE_FAMILY: "1"
@@ -35,7 +50,7 @@ targets:
       properties:
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar]
-        CFBundleDisplayName: "وَثْب"
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ApiBaseUrl: $(API_BASE_URL)
@@ -54,3 +69,31 @@ targets:
           - thmanyahsans_bold.otf
           - thmanyahsans_black.otf
         LSApplicationQueriesSchemes: [whatsapp]
+  WathbTests:
+    # Unit tests of view-model logic (run on the connected iPhone: xcodebuild test -configuration Debug).
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WathbTests
+    dependencies:
+      - target: Wathb
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Wathb.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Wathb"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Wathb:
+    build:
+      targets:
+        Wathb: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - WathbTests
+    archive:
+      config: Release

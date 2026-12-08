@@ -41,6 +41,7 @@ import com.yawmiyati.app.ui.screens.business.BusinessMainScreen
 import com.yawmiyati.app.ui.screens.business.BusinessProfileScreen
 import com.yawmiyati.app.ui.screens.business.JobApplicationsScreen
 import com.yawmiyati.app.ui.screens.business.JobCreateScreen
+import com.yawmiyati.app.ui.screens.business.SupportPaymentsScreen
 import com.yawmiyati.app.ui.screens.worker.JobDetailScreen
 import com.yawmiyati.app.ui.screens.worker.WorkerAssignmentDetailScreen
 import com.yawmiyati.app.ui.screens.worker.WorkerMainScreen
@@ -329,6 +330,7 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                 },
                 onOpenPayment = { wageId -> navController.navigate(Screen.WagePayment.createRoute(wageId)) },
                 onOpenBlocked = { navController.navigate(Screen.Blocked.route) },
+                onOpenSupportPayments = { navController.navigate(Screen.SupportPayments.route) },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
@@ -343,6 +345,7 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                 onNavigate = { model, id ->
                     when (model) {
                         "JobListing" -> navController.navigate(Screen.JobApplications.createRoute(id))
+                        "SupportPayment" -> navController.navigate(Screen.SupportPayments.route)
                         else -> {}
                     }
                 }
@@ -357,12 +360,17 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
             BusinessProfileScreen(
                 onBack    = { navController.popBackStack() },
                 onLogout  = { authVm.logout(); navigateToLogin() },
-                onOpenBlocked = { navController.navigate(Screen.Blocked.route) }
+                onOpenBlocked = { navController.navigate(Screen.Blocked.route) },
+                onOpenSupportPayments = { navController.navigate(Screen.SupportPayments.route) }
             )
         }
 
         composable(Screen.Blocked.route) {
             BlockedListScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Screen.SupportPayments.route) {
+            SupportPaymentsScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Screen.JobCreate.route) {

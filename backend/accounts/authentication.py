@@ -44,4 +44,6 @@ class AppJWTAuthentication(JWTAuthentication):
         user = super().get_user(validated_token)
         if user.role == Role.OBSERVER:
             raise PermissionDenied("هذا الحساب للقراءة فقط عبر لوحة المتابعة.")
+        if user.role == Role.INSTITUTION:
+            raise PermissionDenied("هذا الحساب يعمل على صفحات حساب المؤسسة فقط.")
         return user

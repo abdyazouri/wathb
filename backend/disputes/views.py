@@ -32,7 +32,10 @@ class DisputeListCreateView(generics.ListCreateAPIView):
             return Dispute.objects.filter(
                 Q(raised_by=user) | Q(assignment__job__business__user=user)
             ).distinct().select_related("raised_by", "assigned_to", "wage_obligation")
-        return Dispute.objects.filter(raised_by=user).select_related("raised_by", "assigned_to", "wage_obligation")
+        # A worker sees the disputes they raised and those the business raised about their tasks.
+        return Dispute.objects.filter(
+            Q(raised_by=user) | Q(assignment__worker=user)
+        ).distinct().select_related("raised_by", "assigned_to", "wage_obligation")
 
     def perform_create(self, serializer):
         """The dispute, its opening event and its audit entry are saved together, or not at all."""
@@ -63,7 +66,7 @@ class DisputeDetailView(generics.RetrieveAPIView):
             return Dispute.objects.filter(
                 Q(raised_by=user) | Q(assignment__job__business__user=user)
             ).distinct()
-        return Dispute.objects.filter(raised_by=user)
+        return Dispute.objects.filter(Q(raised_by=user) | Q(assignment__worker=user)).distinct()
 
 
 class DisputeEventListView(generics.ListAPIView):
@@ -80,12 +83,15 @@ class DisputeEventListView(generics.ListAPIView):
             ).filter(
                 Q(dispute__raised_by=user) | Q(dispute__assignment__job__business__user=user)
             ).distinct()
-        return DisputeEvent.objects.filter(dispute__pk=self.kwargs["pk"], dispute__raised_by=user)
+        return DisputeEvent.objects.filter(dispute__pk=self.kwargs["pk"]).filter(
+            Q(dispute__raised_by=user) | Q(dispute__assignment__worker=user)
+        ).distinct()
 
 
 class AdminDisputeAssignView(APIView):
     permission_classes = [IsAdminRole]
 
+    @transaction.atomic
     def post(self, request, pk):
         try:
             dispute = Dispute.objects.get(pk=pk)
@@ -105,6 +111,8 @@ class AdminDisputeAssignView(APIView):
             action="assigned",
             notes="أُسند النزاع إلى مشرف للمراجعة.",
         )
+        _log_audit(request.user, "dispute_assigned", "Dispute", str(dispute.pk),
+                   {"assigned_to": str(request.user.pk), "status": DisputeStatus.IN_REVIEW})
         return Response(DisputeSerializer(dispute, context={"request": request}).data)
 
 
@@ -140,6 +148,15 @@ class AdminDisputeResolveView(APIView):
         if not resolution_notes:
             return Response({"detail": "يجب كتابة ملاحظات الحل."}, status=status.HTTP_400_BAD_REQUEST)
 
+        outcome = request.data.get("outcome") or None
+        if outcome is not None:
+            if outcome not in OUTCOMES:
+                return Response({"detail": "النتيجة غير صالحة. الخيارات: worker أو business."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if not _is_work_not_done(dispute):
+                return Response({"detail": "النتيجة (outcome) تخص نزاع «لم يتم العمل» فقط."},
+                                status=status.HTTP_400_BAD_REQUEST)
+
         dispute.status = DisputeStatus.RESOLVED
         dispute.resolved_at = timezone.now()
         dispute.resolution_notes = resolution_notes
@@ -152,9 +169,47 @@ class AdminDisputeResolveView(APIView):
             notes=resolution_notes[:500],
         )
 
-        _log_audit(request.user, "dispute_resolved", "Dispute", str(dispute.pk), {"notes": resolution_notes[:200]})
+        _log_audit(request.user, "dispute_resolved", "Dispute", str(dispute.pk),
+                   {"notes": resolution_notes[:200], "outcome": outcome})
+        if outcome == "worker":
+            _work_done_after_all(dispute, request.user)
         _notify_dispute_resolved(dispute, resolution_notes)
         return Response(DisputeSerializer(dispute, context={"request": request}).data)
+
+
+# «لم يتم العمل» (assignments CompletionDisputeView): the business disputed the worker's wage request.
+WORK_NOT_DONE_CATEGORIES = ("WORKER_NO_SHOW", "WORK_INCOMPLETE")
+OUTCOMES = ("worker", "business")
+
+
+def _is_work_not_done(dispute):
+    from assignments.models import CompletionStatus
+    record = getattr(dispute.assignment, "completion_record", None)
+    return (dispute.category in WORK_NOT_DONE_CATEGORIES and dispute.wage_obligation_id is None
+            and record is not None and record.status == CompletionStatus.DISPUTED)
+
+
+def _work_done_after_all(dispute, admin):
+    """Resolved for the worker: the work counts as done. The completion is confirmed, the task is
+    completed and the wage becomes due with the terms frozen when the worker accepted (never the
+    current job terms), exactly as when the business confirms."""
+    from assignments.models import AssignmentStatus, CompletionRecord, CompletionStatus
+    from assignments.views import _create_wage_obligation
+    from wages.models import WageObligation
+
+    assignment = dispute.assignment
+    record = CompletionRecord.objects.select_for_update().get(assignment=assignment)
+    record.status = CompletionStatus.CONFIRMED
+    record.confirmed_by = admin
+    record.confirmed_at = timezone.now()
+    record.save(update_fields=["status", "confirmed_by", "confirmed_at"])
+    assignment.status = AssignmentStatus.COMPLETED
+    assignment.save(update_fields=["status"])
+    _create_wage_obligation(assignment)
+    wage = WageObligation.objects.get(assignment=assignment)
+    _log_audit(admin, "dispute_wage_created", "WageObligation", str(wage.pk), {
+        "dispute_id": str(dispute.pk), "amount": wage.amount, "assignment_id": str(assignment.pk),
+    })
 
 
 def _notify_dispute_resolved(dispute, notes):

@@ -1,0 +1,31 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.days }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.days }}</h1>
+<p class="meta">{{ month_line }}</p>
+<div class="chips" role="group" aria-label="{{ t.proof }}">
+  {% for f in filters %}<a class="chip" href="{{ f.url }}" aria-current="{% if f.current %}true{% else %}false{% endif %}">{{ f.label }}</a>{% endfor %}
+</div>
+<form method="get" class="filters">
+  {% if chosen != "all" %}<input type="hidden" name="filter" value="{{ chosen }}">{% endif %}
+  <label for="week">{{ t.week }}<select id="week" name="week"><option value="">{{ t.all_weeks }}</option>{% for w in weeks %}<option value="{{ w.value }}"{% if w.selected %} selected{% endif %}>{{ w.label }}</option>{% endfor %}</select></label>
+  <label for="business">{{ t.business }}<select id="business" name="business"><option value="">{{ t.all_businesses }}</option>{% for b in businesses %}<option value="{{ b.value }}"{% if b.selected %} selected{% endif %}>{{ b.label }}</option>{% endfor %}</select></label>
+  <button class="btn" type="submit">{{ t.show }}</button>
+</form>
+<div class="frame card" style="padding:0">
+<table>
+  <thead><tr><th scope="col">{{ t.date }}</th><th scope="col">{{ t.business }}</th><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.wage }}</th><th scope="col">{{ t.support_share }}</th><th scope="col">{{ t.proof }}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.date }}</td><td>{{ r.business }}</td><td>{{ r.worker }}</td><td>{{ r.wage }}</td><td>{{ r.support }}</td><td><span class="badge {{ r.badge.cls }}">{{ r.badge.text }}</span></td></tr>
+  {% empty %}<tr><td colspan="6">{{ t.empty }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="pager">
+  {% if prev_url %}<a class="btn ghost" href="{{ prev_url }}">{{ t.prev }}</a>{% else %}<span></span>{% endif %}
+  <span class="note">{{ page_line }}</span>
+  {% if next_url %}<a class="btn ghost" href="{{ next_url }}">{{ t.next }}</a>{% else %}<span></span>{% endif %}
+</div>
+<p class="foot">{{ t.wage_note }}</p>
+{% endblock %}

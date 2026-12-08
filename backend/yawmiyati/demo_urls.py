@@ -1,0 +1,18 @@
+"""URLs of the isolated demo service (yawmiyati.settings.demo): the /org/ pages and the mobile API for the iPhone
+demo build. Django admin and the observer pages do not exist here."""
+from django.urls import include, path
+
+from fund import views as fund_views
+from programmes import demo
+
+urlpatterns = [
+    path("", demo.root, name="demo-root"),
+    path("robots.txt", demo.robots, name="robots"),
+    path("api/v1/", include("yawmiyati.api_urls")),
+    path("org/", include("programmes.urls")),
+    path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
+    path("donor/", include("fund.donor_urls")),
+]
+
+handler404 = "yawmiyati.error_views.not_found"
+handler500 = "yawmiyati.error_views.server_error"

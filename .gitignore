@@ -7,6 +7,8 @@ __pycache__/
 *.pyd
 *.so
 db.sqlite3
+demo.sqlite3
+demo.sqlite3-*
 .env
 .env.*
 !.env.example

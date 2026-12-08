@@ -21,9 +21,23 @@ from jobs.serializers import (
 logger = logging.getLogger(__name__)
 
 
-def _worker_jobs(worker):
-    """Published work opportunities a worker may see and apply to: his side (test or real), no blocked business."""
+PROGRAMME_LIST_ONLY = "هذه الفرصة ضمن برنامج دعم، والتقديم لها لمن في قائمة البرنامج فقط."
+
+
+def _worker_jobs_any_programme(worker):
+    """Published work opportunities on the worker's side (test or real), no blocked business."""
     return exclude_blocked_jobs(jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), worker), worker)
+
+
+def _worker_jobs(worker):
+    """What a worker may see and apply to: also, a supported opportunity (institution programme) only if
+    the worker is on that programme's list."""
+    from programmes.services import worker_programme_filter
+    return _worker_jobs_any_programme(worker).filter(worker_programme_filter(worker))
+
+
+def _programme_list_only(worker, pk):
+    return _worker_jobs_any_programme(worker).filter(pk=pk, programme__isnull=False).exists()
 
 
 class JobListView(generics.ListCreateAPIView):
@@ -33,7 +47,7 @@ class JobListView(generics.ListCreateAPIView):
     def get_queryset(self):
         user = self.request.user
         if user.role == Role.WORKER:
-            qs = _worker_jobs(user).select_related("business")
+            qs = _worker_jobs(user).select_related("business", "programme__institution")
         elif user.role == Role.BUSINESS:
             qs = JobListing.objects.filter(business__user=user).select_related("business")
         elif user.role == Role.ADMIN:
@@ -82,12 +96,21 @@ class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
             return JobListing.objects.all()
         return _worker_jobs(user)
 
+    def retrieve(self, request, *args, **kwargs):
+        if request.user.role == Role.WORKER and not self.get_queryset().filter(pk=kwargs.get("pk")).exists() \
+                and _programme_list_only(request.user, kwargs.get("pk")):
+            return Response({"error": "programme_list_only", "detail": PROGRAMME_LIST_ONLY},
+                            status=status.HTTP_404_NOT_FOUND)
+        return super().retrieve(request, *args, **kwargs)
+
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
         instance = self.get_object()
         write_ser = JobListingCreateSerializer(instance, data=request.data, partial=partial)
         write_ser.is_valid(raise_exception=True)
         instance = write_ser.save(version=instance.version + 1)
+        if instance.status == JobListingStatus.PUBLISHED:
+            _refresh_programme(instance, request.user)
         return Response(JobListingSerializer(instance).data)
 
     def perform_destroy(self, instance):
@@ -147,6 +170,7 @@ class JobPublishView(APIView):
         job.status = JobListingStatus.PUBLISHED
         job.published_at = timezone.now()
         job.save(update_fields=["status", "published_at"])
+        _refresh_programme(job, request.user)
         return Response(JobListingSerializer(job).data)
 
 
@@ -259,6 +283,7 @@ class AdminJobPublishView(APIView):
         job.status = JobListingStatus.PUBLISHED
         job.published_at = timezone.now()
         job.save(update_fields=["status", "published_at"])
+        _refresh_programme(job, request.user)
         _admin_audit(request, "job_published_by_admin", job, on_behalf_of_business=business.pk,
                      previous_status=previous, version=job.version, reason=str(request.data.get("reason", ""))[:300])
         from notifications.models import NotificationType
@@ -390,21 +415,23 @@ class JobApplicationListView(generics.ListAPIView):
             job = JobListing.objects.get(pk=self.kwargs["pk"], business__user=self.request.user)
         except JobListing.DoesNotExist:
             return JobApplication.objects.none()
-        month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        # «الأقل أيامًا هذا الشهر» first: paid days the worker confirmed (VERIFIED_PAID), by work date in
+        # this Gaza month. Not the optional attendance button, which many never press.
+        month_start = timezone.localdate().replace(day=1)
         return (
             exclude_blocked_applicants(JobApplication.objects.filter(job=job), self.request.user)
             .select_related("worker", "worker__worker_profile")
             .annotate(
-                attended_this_month=Count(
-                    "worker__assignments__attendance_records",
+                paid_days_this_month=Count(
+                    "worker__assignments",
                     filter=Q(
-                        worker__assignments__attendance_records__status="CONFIRMED",
-                        worker__assignments__attendance_records__work_date__gte=month_start.date(),
+                        worker__assignments__wage_obligation__status="VERIFIED_PAID",
+                        worker__assignments__job__work_date__gte=month_start,
                     ),
                     distinct=True,
                 )
             )
-            .order_by("attended_this_month", "applied_at")
+            .order_by("paid_days_this_month", "applied_at")
         )
 
 
@@ -437,6 +464,9 @@ class JobApplyView(APIView):
         try:
             job = _worker_jobs(request.user).get(pk=pk)
         except JobListing.DoesNotExist:
+            if _programme_list_only(request.user, pk):
+                return Response({"error": "programme_list_only", "detail": PROGRAMME_LIST_ONLY},
+                                status=status.HTTP_400_BAD_REQUEST)
             return Response({"detail": "فرصة العمل غير موجودة أو غير متاحة."}, status=status.HTTP_404_NOT_FOUND)
 
         if JobApplication.objects.filter(job=job, worker=request.user).exists():
@@ -567,3 +597,14 @@ def _notify_worker(worker, notification_type, job):
             )
     except Exception:
         logger.exception("Job notification %s not created for job %s", notification_type, job.pk)
+
+
+def _refresh_programme(job, actor):
+    """A published opportunity of a business in an institution programme, for a day within it, is a
+    supported one (programmes). Checked again if a published opportunity's date is edited."""
+    from programmes.services import programme_for, audit
+    programme = programme_for(job.business, job.work_date)
+    if job.programme_id != (programme.pk if programme else None):
+        job.programme = programme
+        job.save(update_fields=["programme"])
+        audit(actor, "job_programme_set", "JobListing", job.pk, programme_id=programme.pk if programme else None)

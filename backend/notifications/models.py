@@ -30,6 +30,11 @@ class NotificationType(models.TextChoices):
     JOB_CREATED_BY_ADMIN = "JOB_CREATED_BY_ADMIN", "وظيفة أضافها المشرف نيابة عنك"
     JOB_PUBLISHED_BY_ADMIN = "JOB_PUBLISHED_BY_ADMIN", "وظيفة نشرها المشرف نيابة عنك"
     ADMIN_ANNOUNCEMENT = "ADMIN_ANNOUNCEMENT", "إشعار من الإدارة"
+    SUPPORT_PAYMENT_RECORDED = "SUPPORT_PAYMENT_RECORDED", "دفعة دعم من مؤسسة"
+    FUND_WEEK_ACTIVATED = "FUND_WEEK_ACTIVATED", "تفعّل برنامج مدعوم"
+    SUPPORTED_OPPORTUNITIES = "SUPPORTED_OPPORTUNITIES", "فرص عمل مدعومة"
+    DAILY_SUPPORT_PAID = "DAILY_SUPPORT_PAID", "حصة دعم يومية"
+    WORKER_ABSENCE = "WORKER_ABSENCE", "تسجيل غياب"
 
 
 class Notification(models.Model):

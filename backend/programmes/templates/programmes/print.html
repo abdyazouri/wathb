@@ -1,0 +1,23 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}<style>
+  @page { size: A4; margin: 18mm; }
+  body { background: #fff; }
+  .sheet { max-width: 180mm; margin: 0 auto; padding: 16px; }
+  .sheet header { border-bottom: 3px solid #006D6B; padding-bottom: 8px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; }
+  .sheet header .logo { width: 44px; height: 44px; background: #006D6B; border-radius: 10px; display: grid; place-items: center; }
+  .sheet header .logo img { width: 34px; height: 34px; }
+  .noprint { margin: 12px 0; }
+  @media print { .noprint { display: none; } .frame { border: 0; } th, td { padding: 6px 4px; } }
+</style>{% endblock %}
+{% block body %}
+<div class="sheet">
+  <header><span class="logo"><img src="{% url 'programmes:asset' 'wathb-mark-on-dark.svg' %}" alt=""></span>
+    <div><h1>{{ title }}</h1><div class="note">{{ member.institution.name }} · {{ programme.name }} · {{ period }}</div></div></header>
+  <p class="noprint"><button class="btn" type="button" onclick="window.print()">{{ t.print }}</button></p>
+  {% include "programmes/_report_table.html" with rows=rows %}
+  <p class="note" style="margin-top:12px">{{ t.verified_day_def }}</p>
+  <p class="note">{{ t.never }}</p>
+  <p class="note">{{ t.updated }}: {{ now }} {{ now_time }}</p>
+</div>
+{% endblock %}

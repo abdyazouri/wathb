@@ -1,0 +1,32 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.dashboard }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.dashboard }}</h1>
+<p class="meta">{{ week_line }} · {{ t.updated }}: {{ now }} {{ now_time }}</p>
+<p class="def">{{ t.verified_day_def }}</p>
+<div class="cards">
+  {% for c in cards %}
+  <div class="card stat">
+    <div class="l">{{ c.label }}</div>
+    <div class="v">{{ c.value }}</div>
+    {% if "bar" in c %}<div class="bar{% if c.warn %} warn{% endif %}" role="img" aria-label="{{ c.value }}"><span style="width: {{ c.bar }}%"></span></div>{% endif %}
+    {% if c.sub %}<div class="s">{{ c.sub }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+<section class="card" aria-labelledby="chart-h">
+  <h2 id="chart-h">{{ t.chart_title }}</h2>
+  <div class="chart">
+    {% for col in chart %}
+    <div class="col" title="{{ col.title }}"><span class="val">{{ col.value }}</span><span class="b" style="height: {{ col.height }}%"></span><span class="lab">{{ col.label }}</span></div>
+    {% endfor %}
+  </div>
+</section>
+<section class="card" aria-labelledby="att-h">
+  <h2 id="att-h">{{ t.attention }}</h2>
+  {% if attention %}
+  <ul class="att">{% for text, url in attention %}<li><a href="{{ url }}">{{ text }}</a></li>{% endfor %}</ul>
+  {% else %}<p class="note">{{ t.attention_none }}</p>{% endif %}
+</section>
+<p class="foot">{{ t.privacy_line }}</p>
+{% endblock %}

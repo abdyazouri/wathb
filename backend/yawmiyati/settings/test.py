@@ -33,3 +33,7 @@ PASSWORD_HASHERS = [
 ]
 
 MEDIA_ROOT = "/tmp/yawmiyati_test_media/"
+
+# The fund: test-only keys (fund tests override them where it matters).
+DONOR_REF_HASH_KEY = "test-donor-reference-key"
+CHUFFED_WEBHOOK_SECRET = "test-chuffed-secret"
