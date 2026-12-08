@@ -73,6 +73,7 @@ class DonationSource(models.TextChoices):
     WEBHOOK = "WEBHOOK", "Chuffed (فوري)"
     CSV = "CSV", "ملف Chuffed"
     DEMO = "DEMO", "محاكاة"
+    DIRECT = "DIRECT", "مباشر إلى محفظة الصندوق"
 
 
 class CategorySource(models.TextChoices):
@@ -89,13 +90,15 @@ class TransferBatch(models.Model):
     bank_reference = models.CharField(max_length=100)
     recorded_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    direct = models.BooleanField(default=False, help_text="One direct donation (no Chuffed): its wallet transfer.")
 
     class Meta:
         ordering = ["-received_on", "-created_at"]
 
 
 class Donation(models.Model):
-    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="donations")
+    campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, null=True, blank=True, related_name="donations",
+                                 help_text="Empty for a direct donation.")
     chuffed_donation_id = models.CharField(max_length=64, null=True, blank=True, unique=True)
     source = models.CharField(max_length=10, choices=DonationSource.choices)
     amount = models.PositiveBigIntegerField(help_text="As given, minor units of `currency`.")
@@ -114,9 +117,19 @@ class Donation(models.Model):
                                  related_name="donations")
     ils_received = models.PositiveBigIntegerField(null=True, blank=True, help_text="Agorot: its share of the batch.")
     created_at = models.DateTimeField(auto_now_add=True)
+    # A direct donation (source DIRECT): the fee the admin entered (none by default), and its reversal: a mistake
+    # before use is cancelled by reversing entries, never deleted.
+    direct_fee = models.PositiveBigIntegerField(default=0, help_text="Agorot; direct donations only.")
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    reversal_reason = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["-donated_at"]
+
+    @property
+    def is_direct(self):
+        return self.source == DonationSource.DIRECT
 
     @property
     def state(self):
@@ -142,6 +155,7 @@ class EntryKind(models.TextChoices):
     FEE = "FEE", "رسوم وَثْب"
     RESERVE = "RESERVE", "حجز لبرنامج"
     RELEASE = "RELEASE", "إعادة"
+    REVERSAL = "REVERSAL", "قيد عكسي"
 
 
 FEE_ACCOUNT = "FEE"
@@ -149,7 +163,8 @@ FEE_ACCOUNT = "FEE"
 
 class PoolEntry(models.Model):
     """Append-only. account: a JobCategory value, or FEE. amount is signed (agorot): CREDIT and RELEASE add,
-    RESERVE subtracts; FEE entries are positive on the FEE account."""
+    RESERVE subtracts; FEE entries are positive on the FEE account; REVERSAL cancels a direct donation recorded by
+    mistake (the negative of what it put on each account)."""
 
     account = models.CharField(max_length=20, db_index=True)
     kind = models.CharField(max_length=10, choices=EntryKind.choices)

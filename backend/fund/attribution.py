@@ -108,11 +108,12 @@ def attribute(credits, payments):
 
 def load():
     """The credits and the FUND programmes' payments from the database, attributed."""
-    from fund.models import EntryKind, PoolEntry
+    from fund.models import FEE_ACCOUNT, EntryKind, PoolEntry
     from programmes.models import FundingPath
     credits = []
-    for e in PoolEntry.objects.filter(kind=EntryKind.CREDIT, donation__isnull=False).select_related(
-            "donation__transfer"):
+    # A reversed direct donation nets to zero on its category and drops out.
+    for e in PoolEntry.objects.filter(kind__in=[EntryKind.CREDIT, EntryKind.REVERSAL], donation__isnull=False).exclude(
+            account=FEE_ACCOUNT).select_related("donation__transfer"):
         credits.append(Credit(e.donation_id, e.account, e.amount, e.donation.transfer.received_on,
                               e.donation.donated_at))
     # A donor's category change moves the credit (fund.donor): keep the latest net credit per donation.

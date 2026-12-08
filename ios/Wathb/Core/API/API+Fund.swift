@@ -27,6 +27,19 @@ extension API {
         try await fund.post("admin/fund/donations/\(id)/new-reference/")
     }
 
+    static func directDonationOptions() async throws -> DirectDonationOptions {
+        try await fund.get("admin/fund/donations/direct/")
+    }
+
+    static func recordDirectDonation(_ r: DirectDonationRequest) async throws -> FundDonation {
+        try await fund.post("admin/fund/donations/direct/", r)
+    }
+
+    /// A direct donation recorded by mistake, before use: reversing entries, never a deletion.
+    static func reverseDonation(_ id: Int, reason: String) async throws -> FundDonation {
+        try await fund.post("admin/fund/donations/\(id)/reverse/", ReverseRequest(reason: reason))
+    }
+
     static func fundTransfers() async throws -> [FundTransfer] { try await fund.get("admin/fund/transfers/") }
 
     static func recordTransfer(_ r: TransferCreateRequest) async throws -> FundTransfer {
