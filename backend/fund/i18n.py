@@ -13,6 +13,9 @@ TEXT = {
         "most_needed": "Where it's most needed", "save": "Save", "locked": "This donation is already in use.",
         "err_unknown_category": "Please choose one of the kinds of work listed.",
         "err_no_programme": "No fund programme is waiting for money right now. Please choose a kind of work.",
+        "your_donations": "Your donations",
+        "no_programmes_yet": ("No programme is open yet. Your donation is safe, and you can choose a kind of "
+                              "work once the first programme opens."),
         "err_generic": "That did not work. Please try again.",
         "running": "Running programmes", "running_intro": "Fund programmes running today; yours first.",
         "last_week": "Last funded week", "waiting": "Waiting for funding", "none_running": "No fund programme is running today.",
@@ -37,6 +40,8 @@ TEXT = {
         "most_needed": "حيث الحاجة أكبر", "save": "حفظ", "locked": "هذا التبرع قيد الاستعمال.",
         "err_unknown_category": "اختر نوعًا من أنواع العمل المعروضة.",
         "err_no_programme": "لا برنامج في الصندوق ينتظر مالًا الآن. اختر نوع العمل بنفسك.",
+        "your_donations": "تبرعاتك",
+        "no_programmes_yet": "لا برامج مفتوحة بعد. تبرعك محفوظ، وتستطيع اختيار نوع العمل حين يُفتح أول برنامج.",
         "err_generic": "لم ينجح ذلك. حاول مرة أخرى.",
         "running": "البرامج الجارية", "running_intro": "برامج الصندوق الجارية اليوم، وبرامج فئاتك أولًا.",
         "last_week": "آخر أسبوع مُوّل", "waiting": "بانتظار التمويل", "none_running": "لا برنامج للصندوق يجري اليوم.",

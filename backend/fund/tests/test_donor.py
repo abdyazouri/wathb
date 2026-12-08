@@ -126,6 +126,24 @@ class ChooserTests(DonorTestBase):
         r = self.client.post("/donor/choose/", {"donation": self.donation.pk, "category": "CONSTRUCTION"})
         self.assertEqual(self.client.get(f"/donor/choose/?donation={self.donation.pk}").status_code, 302)
 
+    def test_the_link_back_to_the_donations_has_its_text(self):
+        self.sign_in()
+        self.assertContains(self.client.get("/donor/choose/"), '>Your donations</a>')
+        self.assertContains(self.client.get("/donor/choose/?lang=ar"), '>تبرعاتك</a>')
+
+    def test_no_programme_yet_no_form_but_a_sentence(self):
+        Programme.objects.filter(funding_path=FundingPath.FUND).update(end_date=TODAY - DAY)
+        self.sign_in()
+        for lang, sentence, link in (
+                ("en", "No programme is open yet. Your donation is safe, and you can choose a kind of work once the "
+                       "first programme opens.", "Your donations"),
+                ("ar", "لا برامج مفتوحة بعد. تبرعك محفوظ، وتستطيع اختيار نوع العمل حين يُفتح أول برنامج.", "تبرعاتك")):
+            page = self.client.get(f"/donor/choose/?lang={lang}").content.decode()
+            self.assertIn(sentence, page)
+            self.assertIn(f'href="/donor/">{link}</a>', page)
+            self.assertNotIn('<form method="post"', page)
+            self.assertNotIn('name="category"', page)
+
     def test_chooser_errors_are_sentences(self):
         self.sign_in()
         page = self.client.post("/donor/choose/", {"donation": self.unassigned.pk, "category": "SPACE"}).content.decode()

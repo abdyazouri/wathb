@@ -4,6 +4,9 @@
 {% block heading %}{{ t.portal }}{% endblock %}
 {% block content %}
 <h1>{{ t.choose }}</h1>
+{% if not options %}
+<p class="card">{{ t.no_programmes_yet }}</p>
+{% else %}
 <p>{{ t.choose_intro }}</p>
 {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
 {% for d in rows %}
@@ -18,5 +21,6 @@
   <button class="btn" type="submit">{{ t.save }}</button>
 </form>
 {% endfor %}
+{% endif %}
 <a class="btn ghost" href="{% url 'fund-donor:portal' %}">{{ t.your_donations }}</a>
 {% endblock %}
