@@ -59,14 +59,14 @@ struct FundList<Item: Identifiable, Row: View>: View {
 enum FundLabels {
     static func state(_ s: String) -> (String, Color) {
         switch s {
-        case "IN_TRANSIT": return ("في الطريق", Color(hex: 0x8A5A00))
+        case "IN_TRANSIT": return ("في الطريق", Brand.amber)
         case "UNASSIGNED": return ("وصل، بلا فئة", Brand.secondary)
         default: return ("وصل", Brand.primary)
         }
     }
 
     static func campaignStatus(_ s: String) -> Color {
-        s == "LIVE" ? Brand.primary : (s == "CLOSED" ? Brand.muted : Color(hex: 0x8A5A00))
+        s == "LIVE" ? Brand.primary : (s == "CLOSED" ? Brand.muted : Brand.amber)
     }
 
     static let statuses: [(String, String)] = [("DRAFT", "مسودة"), ("LIVE", "جارية"), ("CLOSED", "مغلقة")]
@@ -334,7 +334,7 @@ struct SimulateDonationSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Note(text: "على الخادم التجريبي فقط: تبرع موقّع يمرّ بمعالج Chuffed الحقيقي.", background: Brand.cream)
+                    Note(text: "على الخادم التجريبي فقط: تبرع موقّع يمرّ بمعالج Chuffed الحقيقي.", background: Brand.note)
                     FormField(label: "البريد", text: $email, keyboard: .emailAddress)
                     FormField(label: "الاسم الأول", text: $name)
                     MenuField(label: "العملة", selection: $currency, options: FundLabels.currencies.map { ($0, $0) })
@@ -511,7 +511,7 @@ struct PoolsView: View {
                              background: Brand.error.opacity(0.12), foreground: Brand.error)
                     }
                     SectionHeading(title: "الأوعية حسب الفئة")
-                    if pools.categories.isEmpty { Note(text: "لا رصيد في أي فئة بعد.", background: Brand.cream) }
+                    if pools.categories.isEmpty { Note(text: "لا رصيد في أي فئة بعد.", background: Brand.note) }
                     ForEach(pools.categories) { pool in
                         NavigationLink { PoolEntriesView(pool: pool) } label: {
                             HStack {
@@ -615,7 +615,7 @@ struct OutboxEmailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Note(text: "لم تُرسل أي رسالة بعد: هذا ما سيصل المتبرّع.", background: Brand.cream)
+                Note(text: "لم تُرسل أي رسالة بعد: هذا ما سيصل المتبرّع.", background: Brand.note)
                 DetailRow(label: "إلى", value: email.toEmail)
                 Text(email.subject).font(.wathb(16, .bold))
                 Text(email.body).font(.wathb(15)).textSelection(.enabled)

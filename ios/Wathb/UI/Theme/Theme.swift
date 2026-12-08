@@ -20,6 +20,7 @@ enum Brand {
     static let deepTeal = Color(hex: 0x006D6B)
     static let teal = Color(hex: 0x0EA5A3)
     static let gold = Color(hex: 0xF4B432)
+    /// Fixed Warm Cream: only behind fixed dark text. Behind .primary text use `note`.
     static let cream = Color(hex: 0xFEF3D7)
 
     static let primary = Color(light: 0x006D6B, dark: 0x0EA5A3)
@@ -34,6 +35,10 @@ enum Brand {
     static let errorContainer = Color(light: 0xF9DEDC, dark: 0x601410)
     static let successContainer = Color(light: 0xD7F3F2, dark: 0x0B3F3E)
     static let warningContainer = Color(light: 0xFDEAB0, dark: 0x4A3A10)
+    /// Cream note boxes behind .primary text (19:1 light, 12.7:1 dark).
+    static let note = Color(light: 0xFEF3D7, dark: 0x3A3220)
+    /// Amber status text and badges: «waiting» states (5.0:1 light in a badge, 6.1:1 dark).
+    static let amber = Color(light: 0x8A5A00, dark: 0xF4B432)
 }
 
 enum FontWeightName: String {

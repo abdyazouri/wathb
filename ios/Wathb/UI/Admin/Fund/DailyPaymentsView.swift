@@ -53,7 +53,7 @@ struct DailyPaymentsView: View {
         case "READY": return Brand.primary
         case "PAID": return Brand.muted
         case "HELD": return Brand.error
-        default: return Color(hex: 0x8A5A00)
+        default: return Brand.amber
         }
     }
 
