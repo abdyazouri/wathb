@@ -76,6 +76,8 @@ def choose_category(donation, choice, uses):
     from fund.models import CategorySource
     if not can_change(donation, uses):
         raise services.FundError("already_used")
+    if donation.reversed_at:
+        raise services.FundError("reversed")
     source = CategorySource.DONOR
     if choice == MOST_NEEDED:
         choice, source = services.neediest_category(), CategorySource.FALLBACK
@@ -126,9 +128,15 @@ def business_names(lang):
 
 def timeline(donation, use):
     """[(key, done, date or None)]: received on Chuffed → in transit → in the Gaza fund → being paid as wages →
-    fully used."""
+    fully used. A direct donation: arrived directly in the Gaza fund → being paid as wages → fully used."""
     received = donation.transfer is not None
     used = use.used if use else 0
+    if donation.is_direct:
+        return [
+            ("direct", True, donation.transfer.received_on),
+            ("wages", used > 0, None),
+            ("used", bool(use and use.fully_used), None),
+        ]
     return [
         ("chuffed", True, donation.donated_at.date()),
         ("transit", True, None),
@@ -148,7 +156,9 @@ def donation_card(donation, uses, lang, names):
     programmes = dict(Programme.objects.filter(pk__in=use.programme_ids if use else []).values_list("pk", "name"))
     return {
         "id": donation.pk, "amount": services.minor_display(donation.amount, donation.currency),
-        "date": donation.donated_at.date(), "campaign": donation.campaign.title_ar if lang == "ar" else donation.campaign.title_en,
+        "date": donation.donated_at.date(), "direct": donation.is_direct,
+        "campaign": (None if donation.campaign is None
+                     else donation.campaign.title_ar if lang == "ar" else donation.campaign.title_en),
         "category": donation.category, "category_label": category_label(donation.category, lang) if donation.category else "",
         "can_change": can_change(donation, uses), "in_transit": donation.transfer is None,
         "ils_received": donation.ils_received, "credited": use.credited if use else 0, "used": use.used if use else 0,
@@ -167,7 +177,7 @@ def running_programmes(donor, lang):
     from django.utils import timezone
     from programmes.models import FundingPath, Programme
     today = timezone.localdate()
-    mine = {d.category for d in Donation.objects.filter(donor=donor).exclude(category="")}
+    mine = {d.category for d in Donation.objects.filter(donor=donor, reversed_at__isnull=True).exclude(category="")}
     rows = []
     for p in Programme.objects.filter(funding_path=FundingPath.FUND, start_date__lte=today, end_date__gte=today):
         last = ProgrammeWeek.objects.filter(programme=p, week_start__lte=today).order_by("-week_start").first()
@@ -178,7 +188,8 @@ def running_programmes(donor, lang):
 
 
 def donor_donations(donor):
-    return list(Donation.objects.filter(donor=donor).select_related("campaign", "transfer").order_by("-donated_at"))
+    return list(Donation.objects.filter(donor=donor, reversed_at__isnull=True).select_related("campaign", "transfer")
+                .order_by("-donated_at"))
 
 
 def load_uses():

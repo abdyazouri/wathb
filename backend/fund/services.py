@@ -21,7 +21,8 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from fund.models import (
-    FEE_ACCOUNT, CategorySource, Donation, Donor, EntryKind, FundSettings, OutboxEmail, PoolEntry, TransferBatch,
+    FEE_ACCOUNT, CategorySource, Donation, DonationSource, Donor, EntryKind, FundSettings, OutboxEmail, PoolEntry,
+    TransferBatch,
 )
 
 logger = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ def reference_hash(code):
 
 
 def find_by_reference(code):
-    return Donation.objects.filter(reference_hash=reference_hash(code)).first()
+    return Donation.objects.filter(reference_hash=reference_hash(code), reversed_at__isnull=True).first()
 
 
 def issue_reference(donation, actor=None, kind="donation_thanks"):
@@ -156,9 +157,10 @@ def append_entry(account, kind, amount, donation=None, programme=None, note="", 
 
 def credit(donation, actor=None, reason=""):
     """A received donation with a category enters its pool once: CREDIT net of the fee, and FEE."""
-    if donation.ils_received is None or not donation.category or donation.entries.exists():
+    if donation.ils_received is None or not donation.category or donation.reversed_at or donation.entries.exists():
         return None
-    fee = donation.ils_received * fund_settings().fee_percent // 100
+    # A direct donation: only the fee the admin entered.
+    fee = donation.direct_fee if donation.is_direct else donation.ils_received * fund_settings().fee_percent // 100
     net = donation.ils_received - fee
     entry = append_entry(donation.category, EntryKind.CREDIT, net, donation=donation, note=reason)
     if fee:
@@ -169,7 +171,8 @@ def credit(donation, actor=None, reason=""):
 
 
 def unassigned_total():
-    return Donation.objects.filter(transfer__isnull=False, category="").aggregate(s=Sum("ils_received"))["s"] or 0
+    return (Donation.objects.filter(transfer__isnull=False, category="", reversed_at__isnull=True)
+            .aggregate(s=Sum("ils_received"))["s"] or 0)
 
 
 def in_transit():
@@ -212,12 +215,99 @@ def record_transfer(received_on, ils_received, bank_reference, donations, actor=
 def set_category(donation, category, source, actor=None):
     if category not in categories().values:
         raise FundError("unknown_category")
+    if donation.reversed_at:
+        raise FundError("reversed")
     if donation.entries.exists():
         raise FundError("already_in_pool")
     donation.category, donation.category_source = category, source
     donation.save(update_fields=["category", "category_source"])
     audit(actor, "fund_category_set", "Donation", donation.pk, category=category, source=source)
     credit(donation, actor, reason=f"category_{source.lower()}")
+    return donation
+
+
+# ── direct donations (money that reached the fund's wallet without Chuffed) ─────────
+
+def _currency(code):
+    code = (code or "").strip().upper()
+    return code if len(code) == 3 and code.isalpha() else None
+
+
+@transaction.atomic
+def record_direct(*, ils_received, received_on, email, wallet_reference, first_name="", category="",
+                  original_amount=None, original_currency="", fee=0, actor=None):
+    """A donation received at once: its own one-donation transfer (direct), no Chuffed and no campaign. Its credit
+    goes into the category's pool (a category with a fund programme), or waits for the donor's choice. The donor
+    gets the usual thank-you email with a reference code. Returns the donation."""
+    from fund import donor as D
+    if not isinstance(ils_received, int) or isinstance(ils_received, bool) or ils_received <= 0:
+        raise FundError("ils_required")
+    reference = (wallet_reference or "").strip()[:100]
+    if not reference:
+        raise FundError("wallet_reference_required")
+    if received_on > timezone.localdate():
+        raise FundError("future_date")
+    if not isinstance(fee, int) or isinstance(fee, bool) or not 0 <= fee < ils_received:
+        raise FundError("bad_fee")
+    if category and category not in D.choosable_categories():
+        raise FundError("category_without_programme")
+    if (original_amount is None) != (not original_currency):
+        raise FundError("original_amount_and_currency")
+    currency = "ILS"
+    if original_amount is not None:
+        currency = _currency(original_currency)
+        if (currency is None or not isinstance(original_amount, int) or isinstance(original_amount, bool)
+                or original_amount <= 0):
+            raise FundError("original_amount_and_currency")
+    if TransferBatch.objects.filter(direct=True, bank_reference=reference).exists():
+        raise FundError("duplicate_wallet_reference")
+    donor = donor_for(email, first_name)
+    batch = TransferBatch.objects.create(received_on=received_on, ils_received=ils_received, bank_reference=reference,
+                                         recorded_by=actor, direct=True)
+    moment = (timezone.now() if received_on == timezone.localdate()
+              else timezone.make_aware(datetime.datetime.combine(received_on, datetime.time(12))))
+    donation = Donation.objects.create(
+        campaign=None, source=DonationSource.DIRECT, amount=original_amount or ils_received, currency=currency,
+        donated_at=moment, donor=donor, transfer=batch, ils_received=ils_received, direct_fee=fee)
+    audit(actor, "fund_direct_donation_recorded", "Donation", donation.pk, ils_received=ils_received, fee=fee,
+          received_on=str(received_on), category=category, original_currency=currency if original_amount else "")
+    if category:
+        set_category(donation, category, CategorySource.ADMIN, actor)
+    issue_reference(donation, actor)
+    return donation
+
+
+@transaction.atomic
+def reverse_direct(donation, reason, actor=None):
+    """A direct donation recorded by mistake, before it is used: the negative of what it put on each account
+    (REVERSAL), its reference code stops working and an unsent thank-you is not sent. Nothing is deleted."""
+    from fund import attribution
+    from fund.models import OutboxEmail, OutboxStatus
+    donation = Donation.objects.select_for_update().get(pk=donation.pk)
+    if not donation.is_direct:
+        raise FundError("not_direct")
+    if donation.reversed_at:
+        raise FundError("reversed")
+    reason = (reason or "").strip()[:200]
+    if not reason:
+        raise FundError("reason_required")
+    use = attribution.load()[0].get(donation.pk)
+    if use and use.used:
+        raise FundError("already_used")
+    totals = defaultdict(int)
+    for account, amount in PoolEntry.objects.filter(donation=donation).values_list("account", "amount"):
+        totals[account] += amount
+    for account, amount in sorted(totals.items()):
+        if amount:
+            append_entry(account, EntryKind.REVERSAL, -amount, donation=donation, note=f"reversal: {reason}")
+    donation.reversed_at, donation.reversed_by, donation.reversal_reason = timezone.now(), actor, reason
+    donation.save(update_fields=["reversed_at", "reversed_by", "reversal_reason"])
+    from fund import mailer
+    for email in OutboxEmail.objects.filter(donation=donation, status=OutboxStatus.PENDING):
+        email.status, email.last_error, email.body = OutboxStatus.FAILED, "أُلغي التبرع بقيد عكسي.", mailer.mask(email.body)
+        email.save(update_fields=["status", "last_error", "body"])
+    audit(actor, "fund_direct_donation_reversed", "Donation", donation.pk, ils_received=donation.ils_received,
+          reversed={k: -v for k, v in totals.items() if v}, reason=reason)
     return donation
 
 
@@ -243,7 +333,8 @@ def apply_fallbacks(today=None):
     from yawmiyati.lazy import run_item
     today = today or timezone.localdate()
     cutoff = today - datetime.timedelta(days=fund_settings().fallback_days)
-    due = list(Donation.objects.filter(transfer__isnull=False, category="", transfer__received_on__lte=cutoff))
+    due = list(Donation.objects.filter(transfer__isnull=False, category="", transfer__received_on__lte=cutoff,
+                                       reversed_at__isnull=True))
     if not due:
         return 0
     category = neediest_category()

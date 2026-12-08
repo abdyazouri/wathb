@@ -87,18 +87,19 @@ def donor_page(view):
 def display_card(card, fmt, t):
     """The donation card with every number and date as text for the language."""
     labels = {"chuffed": t["tl_chuffed"], "transit": t["tl_transit"], "fund": t["tl_fund"], "wages": t["tl_wages"],
-              "used": t["tl_used"]}
+              "used": t["tl_used"], "direct": t["tl_direct"]}
     steps = []
     for key, done, day in card["timeline"]:
         detail = ""
         if key == "chuffed":
             detail = fmt.date(day)
-        elif key == "fund" and done:
+        elif key in ("fund", "direct") and done:
             detail = f"{fmt.date(day)}{t['sep']}{fmt.money(card['ils_received'] or 0)}"
         elif key == "wages" and done:
             detail = f"{fmt.money(card['used'])}{t['sep']}{fmt.n(card['days_funded'])} {t['days_funded'].lower()}"
         steps.append({"label": labels[key], "done": done, "detail": detail})
     return {**card, "date": fmt.date(card["date"]), "timeline": steps,
+            "campaign": card["campaign"] or t["direct_donation"],
             "credited_text": fmt.money(card["credited"]), "used_text": fmt.money(card["used"]),
             "days_text": fmt.n(card["days_funded"]),
             "weeks": [{"start": fmt.date(w["start"]), "amount": fmt.money(w["amount"]), "days": fmt.n(w["days"])}

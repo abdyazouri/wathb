@@ -48,6 +48,16 @@ struct FundDonation: Decodable, Identifiable, Hashable {
     let transferId: Int?
     let ilsReceived: FundAmount?
     let hasReference: Bool
+    // Direct donations (optional: a server before them sends none of these). campaignId is 0 for a direct one.
+    let direct: Bool?
+    let walletReference: String?
+    let fee: FundAmount?
+    let reversed: Bool?
+    let reversalReason: String?
+    let canReverse: Bool?
+
+    var isDirect: Bool { direct == true }
+    var isReversed: Bool { reversed == true }
 }
 
 struct FundTransfer: Decodable, Identifiable, Hashable {
@@ -56,6 +66,33 @@ struct FundTransfer: Decodable, Identifiable, Hashable {
     let ilsReceived: FundAmount
     let bankReference: String
     let donationsCount: Int
+    let direct: Bool?
+}
+
+struct FundCategoryOption: Decodable, Hashable {
+    let value: String
+    let label: String
+}
+
+struct DirectDonationOptions: Decodable {
+    let categories: [FundCategoryOption]
+}
+
+/// «تسجيل تبرع مباشر»: money that reached the fund's wallet without Chuffed.
+struct DirectDonationRequest: Encodable {
+    let ilsReceived: Int
+    let receivedOn: String
+    let email: String
+    let firstName: String
+    let category: String
+    let walletReference: String
+    let originalAmount: Int?
+    let originalCurrency: String?
+    let fee: Int
+}
+
+struct ReverseRequest: Encodable {
+    let reason: String
 }
 
 struct FundPoolEntry: Decodable, Identifiable, Hashable {

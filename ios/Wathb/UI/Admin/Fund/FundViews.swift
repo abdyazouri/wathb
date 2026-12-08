@@ -187,6 +187,7 @@ struct DonationsView: View {
     @State private var error: String?
     @State private var selected: FundDonation?
     @State private var simulating = false
+    @State private var recordingDirect = false
     @State private var toast: String?
     private var session: Session { .shared }
 
@@ -202,6 +203,9 @@ struct DonationsView: View {
         .navigationTitle("التبرعات")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { recordingDirect = true } label: { Label("تسجيل تبرع مباشر", systemImage: "plus") }
+            }
             if session.demoMode {
                 ToolbarItem(placement: .primaryAction) {
                     Button { simulating = true } label: { Label("محاكاة تبرع", systemImage: "sparkles") }
@@ -209,6 +213,9 @@ struct DonationsView: View {
             }
         }
         .task(id: state) { await load() }
+        .sheet(isPresented: $recordingDirect) {
+            DirectDonationSheet { message in toast = message; Task { await load() } }
+        }
         .sheet(item: $selected) { d in
             DonationSheet(donation: d) { message in toast = message; Task { await load() } }
         }
@@ -219,11 +226,12 @@ struct DonationsView: View {
     }
 
     private func row(_ d: FundDonation) -> some View {
-        let (label, color) = FundLabels.state(d.state)
+        let (label, color) = d.isReversed ? ("أُلغي بقيد عكسي", Brand.muted) : FundLabels.state(d.state)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top) {
                 Text(d.donor.firstName.isEmpty ? d.donor.email : d.donor.firstName).font(.wathb(16, .medium))
                 Spacer()
+                if d.isDirect { StatusBadge(text: "مباشر", color: Brand.tertiary) }
                 StatusBadge(text: label, color: color)
             }
             HStack {
@@ -249,6 +257,8 @@ struct DonationSheet: View {
     @State private var category: String
     @State private var busy = false
     @State private var confirmRenew = false
+    @State private var reversing = false
+    @State private var reason = ""
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
 
@@ -271,19 +281,41 @@ struct DonationSheet: View {
                     if let ils = donation.ilsReceived { DetailRow(label: "الواصل بالشيكل", value: ils.display) }
                     DetailRow(label: "الحالة", value: FundLabels.state(donation.state).0)
                     DetailRow(label: "المصدر", value: donation.sourceDisplay)
+                    if donation.isDirect {
+                        if let ref = donation.walletReference, !ref.isEmpty { DetailRow(label: "رقم التحويل", value: ref) }
+                        if let fee = donation.fee { DetailRow(label: "رسوم وَثْب", value: fee.display) }
+                    }
                     DetailRow(label: "التاريخ", value: ArabicFormat.date(donation.donatedAt))
+                    if donation.isReversed {
+                        Note(text: "أُلغي بقيد عكسي: \(donation.reversalReason ?? ""). بقي في السجل، ورقمه المرجعي متوقف.",
+                             background: Brand.errorContainer)
+                    }
                     Divider().padding(.vertical, 4)
                     MenuField(label: "الفئة", selection: $category, options: ProgrammeLabels.categories,
-                              placeholder: "بلا فئة", disabled: inPool)
-                    if inPool {
+                              placeholder: "بلا فئة", disabled: inPool || donation.isReversed)
+                    if donation.isReversed {
+                        EmptyView()
+                    } else if inPool {
                         Text("دخل التبرع وعاء فئته، فلا تتغيّر.").font(.wathb(13)).foregroundStyle(Brand.muted)
                     } else {
                         LoadingButton(title: "حفظ الفئة", loading: busy) { saveCategory() }
                             .disabled(category.isEmpty || category == donation.category)
                     }
-                    Button("رقم مرجعي جديد") { confirmRenew = true }
-                        .buttonStyle(OutlineButtonStyle()).disabled(busy).padding(.top, 6)
-                    Text("يُرسل إلى «البريد الصادر»، والرقم السابق يتوقف.").font(.wathb(12)).foregroundStyle(Brand.muted)
+                    if !donation.isReversed {
+                        Button("رقم مرجعي جديد") { confirmRenew = true }
+                            .buttonStyle(OutlineButtonStyle()).disabled(busy).padding(.top, 6)
+                        Text("يُرسل إلى «البريد الصادر»، والرقم السابق يتوقف.").font(.wathb(12)).foregroundStyle(Brand.muted)
+                    }
+                    if donation.isDirect && !donation.isReversed {
+                        if donation.canReverse == true {
+                            Button("إلغاء بقيد عكسي") { reversing = true }
+                                .font(.wathb(15, .medium)).foregroundStyle(Brand.error).padding(.top, 6)
+                            Text("لخطأ في التسجيل قبل أي استعمال: قيد يعكس ما دخل الوعاء، ولا يُحذف شيء. ثم سجّله صحيحًا.")
+                                .font(.wathb(12)).foregroundStyle(Brand.muted)
+                        } else if donation.canReverse == false {
+                            Text("استُعمل في الأجور، فلا يُعدّل ولا يُلغى.").font(.wathb(12)).foregroundStyle(Brand.muted)
+                        }
+                    }
                     FieldError(text: error)
                 }
                 .padding(20)
@@ -295,8 +327,23 @@ struct DonationSheet: View {
                 Button("إصدار") { renew() }
                 Button("تراجع", role: .cancel) {}
             } message: { Text("يصل المتبرّع رقمٌ جديد، والرقم السابق يتوقف.") }
+            .alert("إلغاء بقيد عكسي", isPresented: $reversing) {
+                TextField("السبب", text: $reason)
+                Button("إلغاء التبرع", role: .destructive) { reverse() }
+                Button("تراجع", role: .cancel) {}
+            } message: { Text("يبقى التبرع في السجل، ويُعكس ما دخل الوعاء، ويتوقف رقمه المرجعي.") }
         }
         .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private func reverse() {
+        guard !reason.isBlank else { error = "اكتب سبب الإلغاء."; return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do { _ = try await API.reverseDonation(donation.id, reason: reason.trimmed); onDone("أُلغي بقيد عكسي"); dismiss() }
+            catch { self.error = error.localizedDescription }
+        }
     }
 
     private func saveCategory() {
@@ -314,6 +361,99 @@ struct DonationSheet: View {
             defer { busy = false }
             do { _ = try await API.newDonationReference(donation.id); onDone("أُرسل رقم جديد إلى «البريد الصادر»"); dismiss() }
             catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// «تسجيل تبرع مباشر»: money that reached the fund's wallet without Chuffed. Received at once; the donor gets
+/// the usual thank-you email with a reference code.
+struct DirectDonationSheet: View {
+    let onDone: (String) -> Void
+    @State private var shekels = ""
+    @State private var date = Date()
+    @State private var email = ""
+    @State private var name = ""
+    @State private var category = ""
+    @State private var reference = ""
+    @State private var withOriginal = false
+    @State private var original = ""
+    @State private var currency = "USD"
+    @State private var fee = ""
+    @State private var categories: [FundCategoryOption]?
+    @State private var busy = false
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    private var ready: Bool {
+        (Shekels.agorot(shekels) ?? 0) > 0 && email.contains("@") && !reference.isBlank
+            && (!withOriginal || (Shekels.agorot(original) ?? 0) > 0)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("مال وصل إلى محفظة الصندوق دون Chuffed. يُسجَّل واصلًا فورًا، ويصل المتبرّع رسالة الشكر برقمه المرجعي.")
+                        .font(.wathb(14)).foregroundStyle(Brand.muted)
+                    ShekelField(label: "المبلغ الواصل إلى المحفظة", text: $shekels)
+                    DatePicker("تاريخ الوصول", selection: $date, in: ...Date(), displayedComponents: .date)
+                        .font(.wathb(16))
+                    FormField(label: "رقم التحويل إلى المحفظة", text: $reference)
+                    FormField(label: "بريد المتبرّع", text: $email, keyboard: .emailAddress, contentType: .emailAddress)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    FormField(label: "الاسم الأول (اختياري)", text: $name)
+                    if let categories {
+                        MenuField(label: "الفئة (اختياري)", selection: $category,
+                                  options: [("", "يختارها المتبرّع")] + categories.map { ($0.value, $0.label) })
+                        if categories.isEmpty {
+                            Text("لا برامج صندوق الآن: تنتظر الفئة اختيار المتبرّع.").font(.wathb(12))
+                                .foregroundStyle(Brand.muted)
+                        }
+                    }
+                    Toggle("المبلغ الأصلي بعملة أخرى", isOn: $withOriginal).font(.wathb(16)).tint(Brand.primary)
+                    if withOriginal {
+                        MenuField(label: "العملة", selection: $currency,
+                                  options: FundLabels.currencies.filter { $0 != "ILS" }.map { ($0, $0) })
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("المبلغ الأصلي (\(currency))").font(.wathb(14, .medium)).foregroundStyle(Brand.muted)
+                            TextField("٠", text: $original).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                                .font(.wathb(17)).fieldBox()
+                        }
+                    }
+                    ShekelField(label: "رسوم وَثْب (اختياري، لا رسوم إن تُركت)", text: $fee)
+                    FieldError(text: error)
+                    LoadingButton(title: "تسجيل التبرع", loading: busy) { record() }.disabled(!ready)
+                }
+                .padding(20)
+            }
+            .navigationTitle("تسجيل تبرع مباشر")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+        .task {
+            do { categories = try await API.directDonationOptions().categories }
+            catch { self.error = error.localizedDescription; categories = [] }
+        }
+    }
+
+    private func record() {
+        guard let agorot = Shekels.agorot(shekels) else { return }
+        let feeAgorot = fee.isBlank ? 0 : (Shekels.agorot(fee) ?? -1)
+        guard feeAgorot >= 0 else { error = "اكتب الرسوم رقمًا، أو اتركها."; return }
+        busy = true
+        error = nil
+        Task {
+            defer { busy = false }
+            do {
+                let d = try await API.recordDirectDonation(DirectDonationRequest(
+                    ilsReceived: agorot, receivedOn: APIDate.string(date), email: email.trimmed.lowercased(),
+                    firstName: name.trimmed, category: category, walletReference: reference.trimmed,
+                    originalAmount: withOriginal ? Shekels.agorot(original) : nil,
+                    originalCurrency: withOriginal ? currency : nil, fee: feeAgorot))
+                onDone("سُجّل تبرع مباشر \(d.ilsReceived?.display ?? ""). رسالة الشكر في «البريد الصادر».")
+                dismiss()
+            } catch { self.error = error.localizedDescription }
         }
     }
 }
@@ -389,8 +529,12 @@ struct TransfersView: View {
                     Spacer()
                     Text(ArabicFormat.date(t.receivedOn)).font(.wathb(13)).foregroundStyle(Brand.muted)
                 }
-                Text("الحوالة: \(t.bankReference)").font(.wathb(14))
-                Text("\(t.donationsCount.arabic) تبرعًا").font(.wathb(13)).foregroundStyle(Brand.muted)
+                if t.direct == true {
+                    Text("تبرع مباشر إلى المحفظة: \(t.bankReference)").font(.wathb(14))
+                } else {
+                    Text("الحوالة: \(t.bankReference)").font(.wathb(14))
+                    Text("\(t.donationsCount.arabic) تبرعًا").font(.wathb(13)).foregroundStyle(Brand.muted)
+                }
             }
             .card()
         }

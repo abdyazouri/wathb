@@ -36,6 +36,17 @@ ERRORS = {
     "already_in_pool": "دخل هذا التبرع وعاءه من قبل، ولا تتغيّر فئته.",
     "donor_email_required": "بريد المتبرّع مطلوب.",
     "csv_columns": "الملف يحتاج الأعمدة ID و Email و Donation (تصدير Donation Data من Chuffed).",
+    "wallet_reference_required": "اكتب رقم التحويل إلى المحفظة.",
+    "duplicate_wallet_reference": "رقم التحويل هذا مسجّل لتبرع مباشر من قبل.",
+    "future_date": "تاريخ الوصول لا يكون في المستقبل.",
+    "bad_fee": "الرسوم أغورات، من صفر إلى أقل من المبلغ.",
+    "category_without_programme": "اختر فئة لها برنامج صندوق، أو اتركها للمتبرّع.",
+    "original_amount_and_currency": "المبلغ الأصلي وعملته معًا (رمز من ثلاثة أحرف)، أو اتركهما.",
+    "not_direct": "يُلغى بقيد عكسي التبرع المباشر فقط.",
+    "reversed": "أُلغي هذا التبرع بقيد عكسي.",
+    "reason_required": "اكتب سبب الإلغاء.",
+    "already_used": "استُعمل من هذا التبرع شيء في الأجور، فلا يُلغى.",
+    "pool_below_zero": "المال محجوز لبرامج هذا الأسبوع، فلا يُلغى الآن.",
 }
 # Demo only: rough rates to the campaign currency for simulated donations (Chuffed sends the real converted amount).
 DEMO_RATES_TO_USD = {"USD": 1.0, "GBP": 1.27, "EUR": 1.08, "AUD": 0.66, "CAD": 0.73, "ILS": 0.27}
@@ -78,11 +89,24 @@ def campaign_json(c, raised=None, count=None):
             "donations_count": count or 0, "raised": foreign(raised or 0, c.currency)}
 
 
-def donation_json(d):
-    return {"id": d.pk, "campaign_id": d.campaign_id, "campaign": d.campaign.title_ar,
+def donation_json(d, uses=None):
+    """uses: fund.attribution's (when given, "can_reverse" says whether a direct donation can still be reversed).
+    A direct donation has no campaign: campaign_id 0 and «تبرع مباشر» (the 1.1.0 app requires both)."""
+    used = (uses.get(d.pk).used if uses and uses.get(d.pk) else 0) if uses is not None else None
+    return {"id": d.pk, "campaign_id": d.campaign_id or 0,
+            "campaign": d.campaign.title_ar if d.campaign else "تبرع مباشر",
             "chuffed_donation_id": d.chuffed_donation_id, "source": d.source, "source_display": d.get_source_display(),
+            "direct": d.is_direct, "wallet_reference": d.transfer.bank_reference if d.is_direct and d.transfer else "",
+            "fee": ils(d.direct_fee) if d.is_direct else None,
+            "recorded_by": (d.transfer.recorded_by.phone if d.is_direct and d.transfer and d.transfer.recorded_by
+                            else None),
+            "reversed": d.reversed_at is not None,
+            "reversed_at": d.reversed_at.isoformat() if d.reversed_at else None, "reversal_reason": d.reversal_reason,
+            "used": ils(used) if used is not None else None,
+            "can_reverse": bool(d.is_direct and not d.reversed_at and used == 0) if used is not None else None,
             "amount": foreign(d.amount, d.currency),
-            "converted": foreign(d.converted_amount, d.campaign.currency) if d.converted_amount is not None else None,
+            "converted": (foreign(d.converted_amount, d.campaign.currency)
+                          if d.converted_amount is not None and d.campaign else None),
             "donated_at": d.donated_at.isoformat(),
             "donor": {"email": d.donor.email, "first_name": d.donor.first_name, "language": d.donor.language},
             "category": d.category, "category_display": category_label(d.category),
@@ -97,7 +121,7 @@ def transfer_json(t):
     ids = list(t.donations.values_list("pk", flat=True))
     return {"id": t.pk, "received_on": t.received_on.isoformat(), "ils_received": ils(t.ils_received),
             "bank_reference": t.bank_reference, "donations_count": len(ids), "donation_ids": ids,
-            "created_at": t.created_at.isoformat()}
+            "created_at": t.created_at.isoformat(), "direct": t.direct}
 
 
 def entry_json(e):
@@ -176,8 +200,9 @@ class DonationListView(FundAdminView):
     """GET donations/?campaign=&category=&state=in_transit|received|unassigned"""
 
     def get(self, request):
+        from fund import attribution
         services.apply_fallbacks()
-        rows = Donation.objects.select_related("donor", "campaign")
+        rows = Donation.objects.select_related("donor", "campaign", "transfer__recorded_by")
         q = request.query_params
         if q.get("campaign", "").isdigit():
             rows = rows.filter(campaign_id=q["campaign"])
@@ -189,8 +214,11 @@ class DonationListView(FundAdminView):
         elif state == "received":
             rows = rows.filter(transfer__isnull=False)
         elif state == "unassigned":
-            rows = rows.filter(transfer__isnull=False, category="")
-        return Response([donation_json(d) for d in rows[:500]])
+            rows = rows.filter(transfer__isnull=False, category="", reversed_at__isnull=True)
+        if q.get("source") in DonationSource.values:
+            rows = rows.filter(source=q["source"])
+        uses = attribution.load()[0]
+        return Response([donation_json(d, uses) for d in rows[:500]])
 
 
 class DonationCategoryView(FundAdminView):
@@ -214,9 +242,56 @@ class DonationNewReferenceView(FundAdminView):
         donation = Donation.objects.select_related("donor", "campaign").filter(pk=pk).first()
         if donation is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        if donation.reversed_at:
+            return _error("reversed")
         services.issue_reference(donation, request.user, kind="reference_renewed")
         email = donation.emails.order_by("-pk").first()
         return Response({**donation_json(donation), "outbox_email_id": email.pk if email else None})
+
+
+class DirectDonationView(FundAdminView):
+    """GET donations/direct/ — the categories a direct donation can go to (those with a fund programme).
+    POST donations/direct/ {"ils_received" (agorot), "received_on", "email", "first_name"?, "category"?,
+    "wallet_reference", "original_amount" (minor units)? + "original_currency"?, "fee" (agorot, default 0)} —
+    money that reached the fund's wallet without Chuffed: received at once, thanked with a reference code."""
+
+    def get(self, request):
+        from fund import donor as D
+        return Response({"categories": [{"value": c, "label": category_label(c)} for c in D.choosable_categories()]})
+
+    def post(self, request):
+        d = request.data
+        try:
+            received_on = datetime.date.fromisoformat(str(d.get("received_on") or ""))
+        except ValueError:
+            return Response({"detail": "تاريخ الوصول بصيغة YYYY-MM-DD."}, status=400)
+        try:
+            donation = services.record_direct(
+                ils_received=d.get("ils_received"), received_on=received_on, email=d.get("email") or "",
+                first_name=d.get("first_name") or "", category=d.get("category") or "",
+                wallet_reference=d.get("wallet_reference") or "", original_amount=d.get("original_amount"),
+                original_currency=d.get("original_currency") or "", fee=d.get("fee", 0), actor=request.user)
+        except services.FundError as exc:
+            return _error(str(exc))
+        from fund import attribution
+        return Response(donation_json(donation, attribution.load()[0]), status=status.HTTP_201_CREATED)
+
+
+class DonationReverseView(FundAdminView):
+    """POST donations/<id>/reverse/ {"reason"} — a direct donation recorded by mistake, before use: reversing
+    entries, never a deletion."""
+
+    def post(self, request, pk):
+        donation = Donation.objects.filter(pk=pk).first()
+        if donation is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            donation = services.reverse_direct(donation, request.data.get("reason") or "", request.user)
+        except services.FundError as exc:
+            return _error(str(exc), status.HTTP_409_CONFLICT if str(exc) in ("already_used", "pool_below_zero") else 400)
+        from fund import attribution
+        donation = Donation.objects.select_related("donor", "campaign", "transfer__recorded_by").get(pk=donation.pk)
+        return Response(donation_json(donation, attribution.load()[0]))
 
 
 class DonationImportView(FundAdminView):
@@ -290,7 +365,7 @@ class PoolsView(FundAdminView):
         return Response({
             "categories": result,
             "unassigned": ils(services.unassigned_total()),
-            "unassigned_count": Donation.objects.filter(transfer__isnull=False, category="").count(),
+            "unassigned_count": Donation.objects.filter(transfer__isnull=False, category="", reversed_at__isnull=True).count(),
             "in_transit": {"count": transit["count"],
                            "by_currency": [foreign(v, k) for k, v in sorted(transit["by_currency"].items())]},
             "fees": ils(services.balance(FEE_ACCOUNT)),
