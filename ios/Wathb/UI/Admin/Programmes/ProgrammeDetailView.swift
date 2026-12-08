@@ -106,7 +106,7 @@ struct ProgrammeDetailView: View {
         SectionHeading(title: "المنشآت", trailing: AnyView(
             Button { adding = true } label: { Label("إضافة", systemImage: "plus") }.font(.wathb(15, .medium))))
         let list = p.businesses ?? []
-        if list.isEmpty { Note(text: "لا منشآت في البرنامج بعد.", background: Brand.cream) }
+        if list.isEmpty { Note(text: "لا منشآت في البرنامج بعد.", background: Brand.note) }
         ForEach(list) { m in
             VStack(alignment: .leading, spacing: 4) {
                 Text(m.name).font(.wathb(16, .medium))
@@ -239,7 +239,7 @@ struct ProgrammeEditSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if started {
-                        Note(text: "بدأ البرنامج: يمكن فقط تأخير تاريخ النهاية أو زيادة الميزانية.", background: Brand.cream)
+                        Note(text: "بدأ البرنامج: يمكن فقط تأخير تاريخ النهاية أو زيادة الميزانية.", background: Brand.note)
                     }
                     FormField(label: "اسم البرنامج", text: $name).disabled(started).opacity(started ? 0.5 : 1)
                     MenuField(label: "فئة فرص العمل", selection: $category, options: ProgrammeLabels.categories,

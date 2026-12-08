@@ -47,10 +47,10 @@ struct FundCheckView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let preview {
                     Note(text: "يجري الفحص كل أربعاء الساعة \(preview.checkTime.arabicDigits) بتوقيت غزة للأسبوع الذي يبدأ \(FundWeekLabels.saturday(preview.targetWeek)).",
-                         background: Brand.cream)
+                         background: Brand.note)
                     runSection(preview)
                     SectionHeading(title: "لو جرى الفحص الآن")
-                    if preview.categories.isEmpty { Note(text: "لا برامج صندوق تنتظر هذا الأسبوع.", background: Brand.cream) }
+                    if preview.categories.isEmpty { Note(text: "لا برامج صندوق تنتظر هذا الأسبوع.", background: Brand.note) }
                     ForEach(preview.categories) { category($0) }
                     SectionHeading(title: "الفحوص السابقة")
                     if let history {
@@ -181,7 +181,7 @@ struct FundProgrammeSection: View {
             SectionHeading(title: "صندوق وَثْب")
             if let s = status {
                 HStack {
-                    StatusBadge(text: stateLabel(s), color: s.state == "ACTIVE" ? Brand.primary : Color(hex: 0x8A5A00))
+                    StatusBadge(text: stateLabel(s), color: s.state == "ACTIVE" ? Brand.primary : Brand.amber)
                     Spacer()
                     Text("انتظر \(s.checksWaited.arabic) فحصًا").font(.wathb(13)).foregroundStyle(Brand.muted)
                 }
@@ -197,7 +197,7 @@ struct FundProgrammeSection: View {
                     Text("رصيد وعاء الفئة الآن \(s.categoryBalance.display)").font(.wathb(13)).foregroundStyle(Brand.muted)
                 }
                 .card()
-                if s.weeks.isEmpty { Note(text: "لم يُفعَّل البرنامج لأي أسبوع بعد.", background: Brand.cream) }
+                if s.weeks.isEmpty { Note(text: "لم يُفعَّل البرنامج لأي أسبوع بعد.", background: Brand.note) }
                 ForEach(s.weeks) { w in
                     NavigationLink { FundWeekView(weekId: w.id) } label: { weekRow(w) }.buttonStyle(.plain)
                 }
@@ -269,7 +269,7 @@ struct FundWeekView: View {
                     Text("حصة الصندوق تُصرف يوميًا لكل منشأة بعد أن يؤكد كل عمالها استلام أجورهم.")
                         .font(.wathb(12)).foregroundStyle(Brand.muted)
                     SectionHeading(title: "الكشف")
-                    if w.lines.isEmpty { Note(text: "لا أيام موثّقة في هذا الأسبوع بعد.", background: Brand.cream) }
+                    if w.lines.isEmpty { Note(text: "لا أيام موثّقة في هذا الأسبوع بعد.", background: Brand.note) }
                     ForEach(w.lines) { line($0) }
                     if session.demoMode && w.status == "ACTIVE" {
                         LoadingButton(title: "إقفال الأسبوع الآن", loading: settling, color: Brand.secondary) { settle() }
