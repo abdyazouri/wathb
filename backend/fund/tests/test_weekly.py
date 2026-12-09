@@ -128,6 +128,9 @@ class CheckTests(WeeklyBase):
         business_notes = Notification.objects.filter(notification_type=NotificationType.FUND_WEEK_ACTIVATED)
         self.assertEqual(business_notes.count(), 2)
         self.assertIn("يمكنك تشغيل حتى", business_notes.first().body)
+        from yawmiyati.money import workers_count
+        for note in business_notes:  # «حتى عامل واحد يوميًا», «حتى عاملَين يوميًا», «حتى ٣ عمال يوميًا» …
+            self.assertIn(f"حتى {workers_count(note.recipient.business_profile.capacity)} يوميًا", note.body)
         self.assertIn("انشر فرص عمل الأسبوع من التطبيق.", business_notes.first().body)
         worker_notes = Notification.objects.filter(notification_type=NotificationType.SUPPORTED_OPPORTUNITIES)
         self.assertEqual([n.body for n in worker_notes], ["فرص عمل مدعومة في بناء وترميم هذا الأسبوع."])

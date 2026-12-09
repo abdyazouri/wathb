@@ -25,6 +25,7 @@ from fund.models import (
     CheckTrigger, EntryKind, ProgrammeQueue, ProgrammeWeek, ShortfallAlert, WeeklyCheck, WeekStatus,
 )
 from programmes import ledger as L
+from yawmiyati.money import workers_count
 
 logger = logging.getLogger(__name__)
 GAZA = ZoneInfo("Asia/Gaza")
@@ -211,7 +212,7 @@ def _notify_businesses(programme, week):
             recipient=m.business.user, notification_type=NotificationType.FUND_WEEK_ACTIVATED,
             title=f"برنامج مدعوم: {programme.name}",
             body=(f"تفعّل برنامج {programme.name} للأسبوع الذي يبدأ السبت {fmt.date(week)}. يمكنك تشغيل حتى "
-                  f"{to_arabic_indic(m.business.capacity)} عمال يوميًا، بدعم {share_text} ₪ عن كل يوم موثّق. "
+                  f"{workers_count(m.business.capacity)} يوميًا، بدعم {share_text} ₪ عن كل يوم موثّق. "
                   f"انشر فرص عمل الأسبوع من التطبيق. {supported_days_text(programme)} "
                   "حصتكم تُصرف يوميًا بعد أن يؤكد كل عمالكم استلام أجورهم."),
             related_model="Programme", related_id=str(programme.pk))

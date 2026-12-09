@@ -55,6 +55,15 @@ struct SmsSummary: Decodable {
     let canConnectWebhook: Bool
     let account: Account
     let last7Days: Counts
+    /// Phone codes against the global cap (absent from a server before it).
+    let phoneCodes: PhoneCodes?
+
+    struct PhoneCodes: Decodable {
+        let lastHour: Int
+        let last24h: Int
+        let hourlyCap: Int
+        let dailyCap: Int
+    }
 }
 
 struct SmsMessageInfo: Decodable, Identifiable {

@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminRole
 from programmes.services import audit
-from sms import hotsms, monitor, outbox, texts
+from sms import codes, hotsms, monitor, outbox, texts
 from sms.models import DeliveryStatus, SmsAccount, SmsMessage, SmsPurpose, SmsState
 
 DLR_PATH = "/hooks/hotsms/dlr/"
@@ -92,6 +92,7 @@ class SummaryView(SmsAdminView):
             "wage_reminders": settings.SMS_WAGE_REMINDERS_ENABLED,
             "low_credit_threshold": settings.SMS_LOW_CREDIT_THRESHOLD,
             "can_connect_webhook": not _connect_problem(),
+            "phone_codes": codes.global_usage(),
             "account": account_json(account),
             "last_7_days": {
                 "states": [{"state": s, "display": s.label, "count": by_state.get(s.value, 0)} for s in SmsState],

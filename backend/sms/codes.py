@@ -2,11 +2,14 @@
 
 - Six ASCII digits from secrets; kept only as salted_hmac(code, phone, purpose), compared in constant time.
 - Ten minutes; five wrong attempts kill the code; a new code for the same phone and purpose cancels the older ones.
-- Limits from the database (PhoneCode rows, one advisory lock per phone): 60 seconds between two codes for the same
+- Limits from the database (PhoneCode rows, under one advisory lock): 60 seconds between two codes for the same
   phone and purpose, 3 per phone an hour and 6 a day, 10 per client IP an hour (its first X-Forwarded-For value can
   be spoofed: the per-phone limits are the real protection). A code whose SMS certainly did not go out (FAILED: the
   request never reached HotSMS or HotSMS refused it, as sms.outbox classifies it; or SKIPPED_TEST) does not count
   toward the per-phone limits; one that went out or is UNKNOWN does. The per-IP limit counts every code.
+- A global cap over all phones (SMS_OTP_HOURLY_CAP, SMS_OTP_DAILY_CAP, rolling), counted like the per-phone limits
+  (a silent reset code sends nothing and does not count): reached, the answer is 503 «busy», HotSMS is not called,
+  and the admins get one notification a day.
 - The SMS goes at once (the user is waiting), through sms.outbox with the stored text masked. A test account never
   gets one.
 - A right code gives a phone_token (django.core.signing, 15 minutes, single use: PhoneCode.token_used_at).
@@ -48,21 +51,22 @@ MESSAGES = {
     "ip": "طلبات كثيرة من هذه الشبكة. حاول بعد ساعة.",
     "send_failed": "تعذّر إرسال الرسالة الآن. اطلب رمزًا جديدًا.",
     "test_account": "لا تُرسل رسائل نصية إلى حسابات الاختبار.",
+    "busy": "الخدمة مشغولة الآن، جرّب بعد قليل.",
     "no_code": "لا رمز صالح لهذا الرقم. اطلب رمزًا جديدًا.",
     "wrong": "الرمز غير صحيح.",
     "expired": "انتهت صلاحية الرمز. اطلب رمزًا جديدًا.",
     "locked": "أخطأت في الرمز خمس مرات. اطلب رمزًا جديدًا.",
     "token": "انتهت صلاحية التحقق من الرقم. أكّد رقمك برمز جديد.",
 }
-STATUS = {"disabled": 503, "cooldown": 429, "hourly": 429, "daily": 429, "ip": 429, "send_failed": 502}
+STATUS = {"disabled": 503, "busy": 503, "cooldown": 429, "hourly": 429, "daily": 429, "ip": 429, "send_failed": 502}
 
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="sms-code")
 
 
 class CodeError(Exception):
-    def __init__(self, code, retry_after=None, attempts_left=None):
+    def __init__(self, code, retry_after=None, attempts_left=None, cap=None):
         super().__init__(code)
-        self.code, self.retry_after, self.attempts_left = code, retry_after, attempts_left
+        self.code, self.retry_after, self.attempts_left, self.cap = code, retry_after, attempts_left, cap
 
     @property
     def detail(self):
@@ -101,9 +105,9 @@ def new_code():
     return f"{secrets.randbelow(10 ** 6):06d}"
 
 
-def _lock(phone):
-    """One code request per phone at a time (the limits are read and written in the same transaction)."""
-    key = int.from_bytes(hashlib.sha256(f"phone-code:{phone}".encode()).digest()[:8], "big", signed=True)
+def _lock():
+    """One code request at a time (the limits, the global cap included, are read and written in one transaction)."""
+    key = int.from_bytes(hashlib.sha256(b"phone-codes").digest()[:8], "big", signed=True)
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [key])
 
@@ -138,6 +142,20 @@ def check_limits(phone, purpose, ip, now):
     if ip and PhoneCode.objects.filter(ip_address=ip, created_at__gt=now - datetime.timedelta(hours=1)).count() \
             >= PER_IP_HOUR:
         raise CodeError("ip", retry_after=3600)
+    usage = global_usage(now)
+    if usage["last_hour"] >= settings.SMS_OTP_HOURLY_CAP:
+        raise CodeError("busy", cap="hourly")
+    if usage["last_24h"] >= settings.SMS_OTP_DAILY_CAP:
+        raise CodeError("busy", cap="daily")
+
+
+def global_usage(now=None):
+    """The codes that count toward the global cap: in the last hour and the last 24 hours."""
+    now = now or timezone.now()
+    rows = counted(PhoneCode.objects.filter(silent=False))
+    return {"last_hour": rows.filter(created_at__gt=now - datetime.timedelta(hours=1)).count(),
+            "last_24h": rows.filter(created_at__gt=now - datetime.timedelta(days=1)).count(),
+            "hourly_cap": settings.SMS_OTP_HOURLY_CAP, "daily_cap": settings.SMS_OTP_DAILY_CAP}
 
 
 def audit(action, code, ip=None, actor=None, **details):
@@ -152,13 +170,20 @@ def issue(phone, purpose, ip=None, user=None, send=True, background=False):
     answer's timing does not tell whether one was sent. Raises CodeError."""
     now = timezone.now()
     code = new_code()
-    with transaction.atomic():
-        _lock(phone)
-        check_limits(phone, purpose, ip, now)
-        PhoneCode.objects.filter(phone=phone, purpose=purpose, consumed_at__isnull=True,
-                                 cancelled_at__isnull=True).update(cancelled_at=now)
-        row = PhoneCode.objects.create(phone=phone, purpose=purpose, user=user, code_hash=code_hash(code, phone, purpose),
-                                       expires_at=now + TTL, ip_address=ip, created_at=now)
+    try:
+        with transaction.atomic():
+            _lock()
+            check_limits(phone, purpose, ip, now)
+            PhoneCode.objects.filter(phone=phone, purpose=purpose, consumed_at__isnull=True,
+                                     cancelled_at__isnull=True).update(cancelled_at=now)
+            row = PhoneCode.objects.create(phone=phone, purpose=purpose, user=user,
+                                           code_hash=code_hash(code, phone, purpose), expires_at=now + TTL,
+                                           ip_address=ip, created_at=now, silent=not send)
+    except CodeError as exc:
+        if exc.code == "busy":  # outside the rolled-back transaction
+            from sms import monitor
+            monitor.otp_cap_alert(exc.cap, now)
+        raise
     if not send:
         return row
     if background:

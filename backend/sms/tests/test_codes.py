@@ -254,6 +254,81 @@ class SendAndVerifyTests(CodeBase):
         self.assertNotIn(self.last_code(), "\n".join(logs.output))
 
 
+@override_settings(SMS_OTP_HOURLY_CAP=3, SMS_OTP_DAILY_CAP=5)
+class GlobalCapTests(CodeBase):
+    """All codes across all phones: a rolling hour and day, counted like the per-phone limits."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user("0599000222", PASSWORD, role=Role.ADMIN, is_verified=True)
+
+    def alerts(self):
+        return Notification.objects.filter(recipient=self.admin, notification_type=NotificationType.SMS_ALERT)
+
+    def test_the_hourly_cap(self):
+        for i in range(3):
+            self.assertEqual(self.send(phone=f"05991000{i:02d}", ip=f"10.0.1.{i}").status_code, 200)
+        calls = self.sms_sent()
+        r = self.send(phone="0599100099", ip="10.0.1.99")
+        self.assertEqual((r.status_code, r.data["error"]), (503, "busy"))
+        self.assertEqual(r.data["detail"], "الخدمة مشغولة الآن، جرّب بعد قليل.")
+        self.assertEqual(self.sms_sent(), calls)  # HotSMS not called
+        self.assertEqual(PhoneCode.objects.count(), 3)  # nothing written
+        self.assertEqual(self.send(phone="0599100099", ip="10.0.1.99", minutes=61).status_code, 200)
+
+    def test_the_daily_cap(self):
+        for i in range(5):
+            self.assertEqual(self.send(phone=f"05991000{i:02d}", ip=f"10.0.1.{i}", minutes=61 * i).status_code, 200)
+        r = self.send(phone="0599100099", ip="10.0.1.99", minutes=61 * 5)
+        self.assertEqual((r.status_code, r.data["error"]), (503, "busy"))
+        self.assertEqual(self.send(phone="0599100099", ip="10.0.1.99", hours=24, minutes=1).status_code, 200)
+
+    def test_what_counts(self):
+        import requests
+        self.fake.answers["POST /messages/send"] = [self.refused_answer(), requests.exceptions.ReadTimeout(),
+                                                    sent("1"), sent("2"), sent("3")]
+        self.assertEqual(self.send(phone="0599100001", ip="10.0.2.1").status_code, 502)  # refused: does not count
+        self.assertEqual(self.send(phone="0599100002", ip="10.0.2.2").status_code, 502)  # UNKNOWN: counts
+        codes.issue("+970599100003", CodePurpose.RESET_PASSWORD, send=False)  # silent, no SMS: does not count
+        self.assertEqual(codes.global_usage()["last_hour"], 1)
+        self.assertEqual(self.send(phone="0599100004", ip="10.0.2.4").status_code, 200)
+        self.assertEqual(self.send(phone="0599100005", ip="10.0.2.5").status_code, 200)
+        self.assertEqual(self.send(phone="0599100006", ip="10.0.2.6").data["error"], "busy")
+
+    def refused_answer(self):
+        return FakeResponse(401, {"status": False, "code": 1004, "message": "x", "data": {}})
+
+    def test_reset_and_my_number_answer_busy_too(self):
+        for i in range(3):
+            self.send(phone=f"05991000{i:02d}", ip=f"10.0.1.{i}")
+        worker("0599000777")
+        r = self.send(phone="0599000777", purpose=CodePurpose.RESET_PASSWORD, ip="10.0.3.1")
+        self.assertEqual((r.status_code, r.data["error"]), (503, "busy"))
+        self.assertEqual(self.sms_sent(), 3)
+
+    def test_the_admins_are_told_once_a_day(self):
+        for i in range(3):
+            self.send(phone=f"05991000{i:02d}", ip=f"10.0.1.{i}")
+        for i in range(3):
+            self.send(phone=f"05991001{i:02d}", ip=f"10.0.4.{i}", seconds=i)
+        self.assertEqual(self.alerts().count(), 1)
+        self.assertIn("بلغت رموز التحقق الحد", self.alerts().get().body)
+        for i in range(3):
+            self.send(phone=f"05991002{i:02d}", ip=f"10.0.5.{i}", hours=24, minutes=i)
+        self.send(phone="0599100299", ip="10.0.5.99", hours=24, minutes=10)
+        self.assertEqual(self.alerts().count(), 2)  # a new day
+
+    def test_the_admin_summary_shows_the_counts(self):
+        self.send()
+        token = RefreshToken.for_user(self.admin).access_token
+        with mock.patch("sms.hotsms.requests.request", side_effect=FakeHotSMS({
+                "GET /credits": FakeResponse(200, {"status": True, "code": 1001, "message": "", "data": {"credits": 9}}),
+                "GET /webhooks/dlr": FakeResponse(200, {"status": True, "code": 1001, "message": "",
+                                                        "data": {"state": "active"}})})):
+            d = self.client.get("/api/v1/admin/sms/summary/", HTTP_AUTHORIZATION=f"Bearer {token}").data
+        self.assertEqual(d["phone_codes"], {"last_hour": 1, "last_24h": 1, "hourly_cap": 3, "daily_cap": 5})
+
+
 class TokenTests(CodeBase):
     def token(self, purpose=CodePurpose.REGISTER):
         self.send(purpose=purpose)

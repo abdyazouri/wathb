@@ -85,8 +85,10 @@ class SendCodeView(PublicView):
             user = resettable_user(phone)
             try:
                 codes.issue(phone, purpose, ip=ip, user=user, send=user is not None, background=True)
-            except codes.CodeError:
-                pass  # limits too: never tell whether the number is registered
+            except codes.CodeError as exc:
+                if exc.code == "busy":  # the global cap says nothing about this number
+                    return _error(exc)
+                # the per-phone and per-IP limits stay silent: never tell whether the number is registered
             return _sent(RESET_SENT)
         if User.objects.filter(phone=phone).exists():
             return _bad("phone", "رقم الهاتف هذا مسجّل مسبقاً.")

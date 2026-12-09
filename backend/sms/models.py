@@ -99,6 +99,7 @@ class SmsAccount(models.Model):
     check_error = models.CharField(max_length=200, blank=True)
     low_credit_alerted_on = models.DateField(null=True, blank=True)
     webhook_alerted_on = models.DateField(null=True, blank=True)
+    otp_cap_alerted_on = models.DateField(null=True, blank=True)
 
     @classmethod
     def get(cls):
@@ -125,6 +126,7 @@ class PhoneCode(models.Model):
     consumed_at = models.DateTimeField(null=True, blank=True, help_text="When the right code was entered.")
     cancelled_at = models.DateTimeField(null=True, blank=True, help_text="A newer code replaced it.")
     token_used_at = models.DateTimeField(null=True, blank=True)
+    silent = models.BooleanField(default=False, help_text="A reset code for a number that gets no SMS (sms.codes).")
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     sms = models.ForeignKey(SmsMessage, on_delete=models.SET_NULL, null=True, blank=True, related_name="phone_codes")

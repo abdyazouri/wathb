@@ -83,6 +83,12 @@ struct SmsView: View {
             Text("المرسل: \(s.sender)").font(.wathb(12)).foregroundStyle(Brand.muted)
             Text(s.wageReminders ? "تذكيرات الأجور بالرسائل النصية: تعمل" : "تذكيرات الأجور بالرسائل النصية: متوقفة")
                 .font(.wathb(12)).foregroundStyle(Brand.muted)
+            if let c = s.phoneCodes {
+                let full = c.last24h >= c.dailyCap || c.lastHour >= c.hourlyCap
+                Text("رموز التحقق آخر ٢٤ ساعة: \(c.last24h.arabic) من \(c.dailyCap.arabic)، وآخر ساعة: \(c.lastHour.arabic) من \(c.hourlyCap.arabic)")
+                    .font(.wathb(12, full ? .medium : .regular))
+                    .foregroundStyle(full ? Brand.error : Brand.muted)
+            }
         }
         .card()
     }
