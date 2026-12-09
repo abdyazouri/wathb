@@ -148,7 +148,8 @@ struct RegisterView: View {
                                let token = try await API.verifyCode(phone: number, purpose: CodePurpose.register, code: code)
                                phoneToken = (number, token)
                                submit()
-                           })
+                           },
+                           onSkip: { submit() })
         }
     }
 

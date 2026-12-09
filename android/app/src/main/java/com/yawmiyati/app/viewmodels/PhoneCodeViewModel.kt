@@ -17,6 +17,17 @@ const val PHONE_CODE_LENGTH = 6
 /** What the code field keeps of what was typed or pasted: digits only (Arabic-Indic → 0–9), at most 6. */
 fun sanitizePhoneCode(input: String): String = input.toAsciiDigits().take(PHONE_CODE_LENGTH)
 
+/** «المتابعة دون تأكيد الرقم» appears after this long on the code step without a verification. */
+const val SKIP_VERIFICATION_AFTER_MILLIS = 120_000L
+
+/**
+ * Registration may go on without a code only when the server does not require one
+ * (phone_verification_required false) AND either sending a code failed or the user has
+ * waited 2 minutes on the code step. Same rule as iOS.
+ */
+fun canSkipVerification(required: Boolean, sendFailed: Boolean, elapsedMillis: Long): Boolean =
+    !required && (sendFailed || elapsedMillis >= SKIP_VERIFICATION_AFTER_MILLIS)
+
 /** Wait before «إعادة إرسال الرمز» when the server does not say (it sends resend_after: 60). */
 private const val DEFAULT_RESEND_SECONDS = 60
 /** A phone_token lasts 15 minutes; stop reusing it a little before. */
@@ -34,8 +45,12 @@ data class PhoneCodeState(
     val busy: Boolean = false,
     /** A code was sent (or one is still on its way): show the code field. */
     val codeSent: Boolean = false,
-    /** When «إعادة إرسال الرمز» is allowed again. */
+    /** When «إعادة إرسال الرمز» is allowed again; null = now (e.g. after send_failed). */
     val resendAtMillis: Long? = null,
+    /** The last send-code request failed (any error); cleared by a successful send. */
+    val sendFailed: Boolean = false,
+    /** When the code step opened (for «المتابعة دون تأكيد الرقم» after 2 minutes); null off the step. */
+    val codeStepSinceMillis: Long? = null,
     /** The server's Arabic detail (wrong / expired code, too many tries, sending failed …). */
     val error: String? = null,
     /** The server's detail after sending, e.g. «إذا كان الرقم مسجلاً سيصله رمز.». */
@@ -85,7 +100,7 @@ class PhoneCodeViewModel(
             when (val r = repository.verifyCode(trimmed, purpose, code)) {
                 is PhoneCodeResult.Success -> {
                     _state.value = _state.value.copy(
-                        busy = false, codeSent = false, error = null, notice = null,
+                        busy = false, codeSent = false, codeStepSinceMillis = null, error = null, notice = null,
                         phoneToken = r.data, tokenPhone = trimmed,
                         tokenExpiresAtMillis = clock() + DEFAULT_TOKEN_SECONDS * 1000L - TOKEN_MARGIN_MILLIS,
                     )
@@ -104,7 +119,7 @@ class PhoneCodeViewModel(
             when (val r = repository.verifyMyPhone(code)) {
                 is PhoneCodeResult.Success -> {
                     _state.value = _state.value.copy(
-                        busy = false, codeSent = false, error = null, notice = null,
+                        busy = false, codeSent = false, codeStepSinceMillis = null, error = null, notice = null,
                         phoneVerified = true,
                     )
                     onVerified()
@@ -154,13 +169,13 @@ class PhoneCodeViewModel(
 
     /** «تغيير الرقم» / back: leave the code step (a later send starts a new code). */
     fun backToForm() {
-        _state.value = _state.value.copy(codeSent = false, error = null, notice = null)
+        _state.value = _state.value.copy(codeSent = false, codeStepSinceMillis = null, error = null, notice = null)
     }
 
     /** The token was refused or expired: the next attempt sends a new code. */
     fun forgetToken(error: String? = null) {
         _state.value = _state.value.copy(
-            busy = false, codeSent = false, phoneToken = null, tokenPhone = null,
+            busy = false, codeSent = false, codeStepSinceMillis = null, phoneToken = null, tokenPhone = null,
             tokenExpiresAtMillis = null, error = error, notice = null,
         )
     }
@@ -183,16 +198,22 @@ class PhoneCodeViewModel(
         viewModelScope.launch {
             when (val r = block()) {
                 is PhoneCodeResult.Success -> _state.value = _state.value.copy(
-                    busy = false, codeSent = true, error = null, notice = r.data.detail,
+                    busy = false, codeSent = true, sendFailed = false, error = null, notice = r.data.detail,
+                    codeStepSinceMillis = _state.value.codeStepSinceMillis ?: clock(),
                     resendAtMillis = clock() + (r.data.resendAfter ?: DEFAULT_RESEND_SECONDS) * 1000L,
                 )
                 is PhoneCodeResult.Error -> {
+                    // «انتظر قبل طلب رمز جديد»: a code sent a moment ago is still on its way.
+                    val codeSent = _state.value.codeSent || r.code == "cooldown"
                     _state.value = _state.value.copy(
                         busy = false,
-                        // «انتظر قبل طلب رمز جديد»: a code sent a moment ago is still on its way.
-                        codeSent = _state.value.codeSent || r.code == "cooldown",
+                        codeSent = codeSent,
+                        codeStepSinceMillis = if (codeSent) _state.value.codeStepSinceMillis ?: clock() else null,
+                        sendFailed = true,
                         error = r.message,
-                        resendAtMillis = r.retryAfterSeconds?.let { clock() + it * 1000L } ?: _state.value.resendAtMillis,
+                        // Only the server's retry_after (429 limits) delays a new request. A failed send
+                        // (502 send_failed, no retry_after) does not count, so «إعادة إرسال الرمز» is enabled at once.
+                        resendAtMillis = r.retryAfterSeconds?.let { clock() + it * 1000L },
                     )
                     onError(r)
                 }

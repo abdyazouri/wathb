@@ -197,6 +197,48 @@ class SendAndVerifyTests(CodeBase):
         self.assertEqual(SmsMessage.objects.get().state, SmsState.FAILED)
         self.assertEqual(outbox.due().count(), 0)
 
+    def refused(self):
+        return FakeResponse(401, {"status": False, "code": 1004, "message": "x", "data": {}})
+
+    def test_a_certainly_failed_send_does_not_count_toward_the_phone_limits(self):
+        from sms.tests.test_outbox import refused
+        self.fake.answers["POST /messages/send"] = [self.refused(), refused(), self.refused(), self.refused(),
+                                                    sent("1"), sent("2"), sent("3")]
+        for i in range(4):  # refused by HotSMS or never reached: no SMS can have gone out
+            r = self.send(seconds=i)
+            self.assertEqual((r.status_code, r.data["error"]), (502, "send_failed"))
+            self.assertNotIn("retry_after", r.data)  # no cooldown: ask again at once
+        for i in range(3):
+            self.assertEqual(self.send(seconds=10 + 61 * i).status_code, 200)
+        r = self.send(seconds=10 + 61 * 3)
+        self.assertEqual((r.status_code, r.data["error"]), (429, "hourly"))  # the three that went out count
+
+    def test_an_unknown_send_counts(self):
+        import requests
+        self.fake.answers["POST /messages/send"] = [requests.exceptions.ReadTimeout()]
+        r = self.send()
+        self.assertEqual((r.status_code, r.data["error"]), (502, "send_failed"))
+        self.assertEqual(r.data["retry_after"], 60)
+        r = self.send(seconds=5)
+        self.assertEqual((r.status_code, r.data["error"]), (429, "cooldown"))
+
+    def test_the_ip_limit_counts_failed_sends_too(self):
+        self.fake.answers["POST /messages/send"] = [self.refused() for _ in range(10)]
+        for i in range(10):
+            self.assertEqual(self.send(seconds=i).status_code, 502)
+        r = self.send(seconds=11)
+        self.assertEqual((r.status_code, r.data["error"]), (429, "ip"))
+
+    def test_a_test_account_code_does_not_count(self):
+        from sms.models import PhoneCode as PC
+        row = codes.issue(E164, CodePurpose.VERIFY_PHONE, send=False)
+        msg = SmsMessage.objects.create(phone=E164, purpose=SmsPurpose.PHONE_CODE, body="x", dedupe_key="t",
+                                        state=SmsState.SKIPPED_TEST)
+        PC.objects.filter(pk=row.pk).update(sms=msg)
+        self.assertEqual(codes.counted(PC.objects.filter(phone=E164)).count(), 0)
+        silent = codes.issue(E164, CodePurpose.RESET_PASSWORD, send=False)  # no SMS at all: counts
+        self.assertEqual(list(codes.counted(PC.objects.filter(phone=E164))), [silent])
+
     @override_settings(SMS_OTP_ENABLED=False)
     def test_off_answers_503(self):
         for path, body in (("phone/send-code/", {"phone": PHONE, "purpose": "REGISTER"}),

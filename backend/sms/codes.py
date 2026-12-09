@@ -4,7 +4,9 @@
 - Ten minutes; five wrong attempts kill the code; a new code for the same phone and purpose cancels the older ones.
 - Limits from the database (PhoneCode rows, one advisory lock per phone): 60 seconds between two codes for the same
   phone and purpose, 3 per phone an hour and 6 a day, 10 per client IP an hour (its first X-Forwarded-For value can
-  be spoofed: the per-phone limits are the real protection).
+  be spoofed: the per-phone limits are the real protection). A code whose SMS certainly did not go out (FAILED: the
+  request never reached HotSMS or HotSMS refused it, as sms.outbox classifies it; or SKIPPED_TEST) does not count
+  toward the per-phone limits; one that went out or is UNKNOWN does. The per-IP limit counts every code.
 - The SMS goes at once (the user is waiting), through sms.outbox with the stored text masked. A test account never
   gets one.
 - A right code gives a phone_token (django.core.signing, 15 minutes, single use: PhoneCode.token_used_at).
@@ -44,7 +46,7 @@ MESSAGES = {
     "hourly": "طلبت رموزًا كثيرة لهذا الرقم. حاول بعد ساعة.",
     "daily": "طلبت رموزًا كثيرة لهذا الرقم اليوم. حاول غدًا.",
     "ip": "طلبات كثيرة من هذه الشبكة. حاول بعد ساعة.",
-    "send_failed": "تعذّر إرسال الرسالة الآن. اطلب رمزًا جديدًا بعد دقيقة.",
+    "send_failed": "تعذّر إرسال الرسالة الآن. اطلب رمزًا جديدًا.",
     "test_account": "لا تُرسل رسائل نصية إلى حسابات الاختبار.",
     "no_code": "لا رمز صالح لهذا الرقم. اطلب رمزًا جديدًا.",
     "wrong": "الرمز غير صحيح.",
@@ -110,8 +112,18 @@ def _seconds(delta):
     return max(1, math.ceil(delta.total_seconds()))
 
 
+# sms.outbox: FAILED only when no SMS can have gone out (never reached HotSMS, or refused by it); UNKNOWN may have.
+NOT_SENT = (SmsState.FAILED, SmsState.SKIPPED_TEST)
+
+
+def counted(rows):
+    """The codes that count toward the per-phone limits: all but those whose SMS certainly did not go out (a silent
+    reset code, with no SMS, counts)."""
+    return rows.exclude(sms__state__in=NOT_SENT)
+
+
 def check_limits(phone, purpose, ip, now):
-    rows = PhoneCode.objects.filter(phone=phone)
+    rows = counted(PhoneCode.objects.filter(phone=phone))
     last = rows.filter(purpose=purpose).order_by("-created_at").first()
     if last and now - last.created_at < COOLDOWN:
         raise CodeError("cooldown", retry_after=_seconds(last.created_at + COOLDOWN - now))
@@ -175,7 +187,9 @@ def _send(row, code, ip):
     if message.state == SmsState.SKIPPED_TEST:
         raise CodeError("test_account")
     if message.state != SmsState.SENT:
-        raise CodeError("send_failed", retry_after=_seconds(row.created_at + COOLDOWN - timezone.now()))
+        # FAILED: nothing went out, so no cooldown (it does not count). UNKNOWN counts: the cooldown applies.
+        retry = None if message.state in NOT_SENT else _seconds(row.created_at + COOLDOWN - timezone.now())
+        raise CodeError("send_failed", retry_after=retry)
 
 
 def clean_code(raw):

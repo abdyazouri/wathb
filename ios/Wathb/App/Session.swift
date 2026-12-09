@@ -18,6 +18,8 @@ final class Session {
     var demoMode = false
     /// app/config sms_otp_enabled: the code flows (registration, «نسيت كلمة السر؟», «تأكيد رقمي») appear.
     var smsOtpEnabled = false
+    /// app/config phone_verification_required: registration needs a confirmed number (no «المتابعة دون تأكيد الرقم»).
+    var phoneVerificationRequired = false
     /// An admin reset the password: «اختر كلمة مرور جديدة» replaces the home screen until it is done.
     var mustChangePassword = false
     /// The account has not accepted the current consent: it replaces the home screen until accepted.
@@ -105,6 +107,7 @@ final class Session {
             supportWhatsapp = config.supportWhatsapp ?? ""
             demoMode = config.demoMode ?? false
             smsOtpEnabled = config.smsOtpEnabled ?? false
+            phoneVerificationRequired = config.phoneVerificationRequired ?? false
         }
     }
 }

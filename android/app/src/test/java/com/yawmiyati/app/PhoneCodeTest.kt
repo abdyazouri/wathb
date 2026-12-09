@@ -10,6 +10,7 @@ import com.yawmiyati.app.data.auth.PhoneCodeRepository
 import com.yawmiyati.app.data.auth.PhoneCodeResult
 import com.yawmiyati.app.ui.components.extractPhoneCode
 import com.yawmiyati.app.viewmodels.PhoneCodeViewModel
+import com.yawmiyati.app.viewmodels.canSkipVerification
 import com.yawmiyati.app.viewmodels.sanitizePhoneCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -91,6 +92,49 @@ class PhoneCodeTest {
         assertTrue(vm.state.value.codeSent)
         assertEquals(now + 42_000L, vm.state.value.resendAtMillis)
         assertEquals("انتظر قليلاً قبل طلب رمز جديد.", vm.state.value.error)
+    }
+
+    @Test
+    fun `registering without a code needs it not required, and a failed send or 2 minutes`() {
+        // Required by the server: never.
+        assertFalse(canSkipVerification(required = true, sendFailed = true, elapsedMillis = 10 * 60_000L))
+        assertFalse(canSkipVerification(required = true, sendFailed = false, elapsedMillis = 120_000L))
+        // Sent fine and under 2 minutes on the code step: no.
+        assertFalse(canSkipVerification(required = false, sendFailed = false, elapsedMillis = 0L))
+        assertFalse(canSkipVerification(required = false, sendFailed = false, elapsedMillis = 119_999L))
+        // The code failed to send: yes.
+        assertTrue(canSkipVerification(required = false, sendFailed = true, elapsedMillis = 0L))
+        // 2 minutes on the code step: yes.
+        assertTrue(canSkipVerification(required = false, sendFailed = false, elapsedMillis = 120_000L))
+    }
+
+    @Test
+    fun `send_failed allows asking again at once, without the 60-second wait`() = runTest(dispatcher) {
+        val server = FakeServer()
+        val vm = vm(server)
+        vm.send("0599000001", PhoneCodeViewModel.REGISTER); advanceUntilIdle()
+        assertEquals(now + 60_000L, vm.state.value.resendAtMillis)
+        assertFalse(vm.state.value.sendFailed)
+        server.nextSend = PhoneCodeResult.Error("تعذّر إرسال الرسالة. حاول مرة أخرى.", "send_failed")
+        vm.send("0599000001", PhoneCodeViewModel.REGISTER); advanceUntilIdle()
+        assertNull(vm.state.value.resendAtMillis)
+        assertTrue(vm.state.value.sendFailed)
+        assertEquals("تعذّر إرسال الرسالة. حاول مرة أخرى.", vm.state.value.error)
+        server.nextSend = null
+        vm.send("0599000001", PhoneCodeViewModel.REGISTER); advanceUntilIdle()
+        assertFalse(vm.state.value.sendFailed)
+    }
+
+    @Test
+    fun `the code step remembers when it opened, and forgets it on leaving`() = runTest(dispatcher) {
+        val vm = vm(FakeServer())
+        val opened = now
+        vm.send("0599000001", PhoneCodeViewModel.REGISTER); advanceUntilIdle()
+        now += 30_000L
+        vm.send("0599000001", PhoneCodeViewModel.REGISTER); advanceUntilIdle()  // resend keeps the start
+        assertEquals(opened, vm.state.value.codeStepSinceMillis)
+        vm.backToForm()
+        assertNull(vm.state.value.codeStepSinceMillis)
     }
 
     @Test

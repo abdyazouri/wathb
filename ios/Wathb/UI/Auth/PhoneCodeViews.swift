@@ -1,6 +1,16 @@
 import Combine
 import SwiftUI
 
+/// «المتابعة دون تأكيد الرقم» at registration (same rule on Android): never when the server requires a confirmed
+/// number; otherwise only after a code failed to send, or after two minutes without a right code.
+enum SkipVerification {
+    static let after: TimeInterval = 120
+
+    static func allowed(required: Bool, sendFailed: Bool, elapsed: TimeInterval) -> Bool {
+        !required && (sendFailed || elapsed >= after)
+    }
+}
+
 /// Entering a code sent by SMS: the field fills from the message (one-time code), «تأكيد», and «إعادة إرسال الرمز»
 /// after a 60-second countdown. The first code is sent when the step opens.
 struct CodeEntryView: View {
@@ -8,6 +18,8 @@ struct CodeEntryView: View {
     let send: () async throws -> CodeSent
     let verify: (String) async throws -> Void
     var verifyTitle = "تأكيد"
+    /// Registration only: «المتابعة دون تأكيد الرقم», offered by SkipVerification's rule.
+    var onSkip: (() -> Void)? = nil
 
     @State private var code = ""
     @State private var info: String?
@@ -16,6 +28,9 @@ struct CodeEntryView: View {
     @State private var sending = false
     @State private var remaining = 0
     @State private var sentOnce = false
+    @State private var sendFailed = false
+    @State private var openedAt = Date()
+    @State private var now = Date()
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -53,13 +68,22 @@ struct CodeEntryView: View {
             .foregroundStyle(remaining > 0 ? Brand.muted : Brand.primary)
             .disabled(remaining > 0 || sending || verifying)
             .padding(.vertical, 6)
+            if let onSkip, SkipVerification.allowed(required: Session.shared.phoneVerificationRequired,
+                                                    sendFailed: sendFailed, elapsed: now.timeIntervalSince(openedAt)) {
+                Button("المتابعة دون تأكيد الرقم", action: onSkip)
+                    .font(.wathb(14)).foregroundStyle(Brand.muted)
+                    .frame(maxWidth: .infinity)
+            }
         }
         .task {
             guard !sentOnce else { return }
             sentOnce = true
             await sendCode()
         }
-        .onReceive(tick) { _ in if remaining > 0 { remaining -= 1 } }
+        .onReceive(tick) { date in
+            now = date
+            if remaining > 0 { remaining -= 1 }
+        }
     }
 
     private func sendCode() async {
@@ -73,10 +97,12 @@ struct CodeEntryView: View {
             code = ""
         } catch let e as APIError {
             error = e.message
+            sendFailed = true
+            // A send that certainly failed has no retry_after: ask again at once.
             if let wait = e.field("retry_after") as? Int { remaining = min(wait, 3600) }
-            else if e.status == 429 || e.status == 502 { remaining = 60 }
         } catch {
             self.error = error.localizedDescription
+            sendFailed = true
         }
     }
 
@@ -97,6 +123,7 @@ struct PhoneCodeSheet: View {
     let phone: String
     let send: () async throws -> CodeSent
     let verify: (String) async throws -> Void
+    var onSkip: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -105,7 +132,7 @@ struct PhoneCodeSheet: View {
                 CodeEntryView(phone: phone, send: send, verify: { code in
                     try await verify(code)
                     dismiss()
-                })
+                }, onSkip: onSkip.map { skip in { dismiss(); skip() } })
                 .padding(24)
             }
             .background(Brand.background)

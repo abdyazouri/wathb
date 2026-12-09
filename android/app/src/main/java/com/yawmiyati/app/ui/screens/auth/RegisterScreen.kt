@@ -40,6 +40,9 @@ import com.yawmiyati.app.data.auth.SmsOtp
 import com.yawmiyati.app.viewmodels.AuthUiState
 import com.yawmiyati.app.viewmodels.AuthViewModel
 import com.yawmiyati.app.viewmodels.PhoneCodeViewModel
+import com.yawmiyati.app.viewmodels.canSkipVerification
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import com.yawmiyati.app.ui.components.PhoneCodeStep
 import com.yawmiyati.app.ui.components.extractPhoneCode
 import com.yawmiyati.app.ui.components.passwordTransformation
@@ -75,6 +78,14 @@ fun RegisterScreen(
     val startSmsConsent: () -> Unit =
         if (smsOtp) rememberSmsCodeConsent(::extractPhoneCode) { code = it } else ({})
     val showCodeStep = smsOtp && codeState.codeSent
+    // Ticks while the code step is open, for «المتابعة دون تأكيد الرقم» after 2 minutes.
+    val now by produceState(System.currentTimeMillis(), showCodeStep) {
+        while (showCodeStep) {
+            value = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val onCodeStepMillis = codeState.codeStepSinceMillis?.let { now - it } ?: 0L
 
     fun register(phoneToken: String?) {
         if (selectedRole == "WORKER") {
@@ -155,7 +166,7 @@ fun RegisterScreen(
                     onResend = ::sendCode,
                     onChangePhone = codeViewModel::backToForm,
                 )
-                if (!verificationRequired) {
+                if (canSkipVerification(verificationRequired, codeState.sendFailed, onCodeStepMillis)) {
                     TextButton(
                         onClick = { codeViewModel.backToForm(); register(null) },
                         enabled = !codeState.busy && uiState !is AuthUiState.Loading,
@@ -289,7 +300,8 @@ fun RegisterScreen(
                         Text("تسجيل", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                if (smsOtp && codeState.error != null && !verificationRequired) {
+                // Sending the code failed (and the server does not require one): register without it.
+                if (smsOtp && canSkipVerification(verificationRequired, codeState.sendFailed, 0L)) {
                     TextButton(
                         onClick = { codeViewModel.clearError(); register(null) },
                         enabled = uiState !is AuthUiState.Loading && !codeState.busy,
