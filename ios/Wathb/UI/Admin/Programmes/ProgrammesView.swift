@@ -157,8 +157,8 @@ struct ProgrammeWizardView: View {
     }
 
     @ViewBuilder private var money: some View {
-        DatePicker("تاريخ البداية", selection: $model.startDate, displayedComponents: .date).font(.wathb(16))
-        DatePicker("تاريخ النهاية", selection: $model.endDate, displayedComponents: .date).font(.wathb(16))
+        DatePicker("تاريخ البداية", selection: $model.startDate, displayedComponents: .date).environment(\.locale, .arabicDigits).font(.wathb(16))
+        DatePicker("تاريخ النهاية", selection: $model.endDate, displayedComponents: .date).environment(\.locale, .arabicDigits).font(.wathb(16))
         FieldError(text: shown(.endDate) ?? shown(.startDate))
         ShekelField(label: "الأجر اليومي المرجعي", text: $model.referenceWage)
         FieldError(text: shown(.referenceWage))

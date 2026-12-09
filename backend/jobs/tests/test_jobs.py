@@ -528,6 +528,84 @@ class BusinessTrackRecordTests(APITestCase):
         self.assertIn("دفعت", track["label"])
 
 
+class TrackRecordOnTimeTests(APITestCase):
+    """On time = the confirmed declaration's payment date on or before the due date (not updated_at); the label in
+    Arabic-Indic digits with number agreement."""
+
+    def setUp(self):
+        self.biz_user, self.biz_profile = make_business("+970599018001")
+        self.worker = make_worker("+970599018002")
+        self.job = make_job(self.biz_profile, status=JobListingStatus.PUBLISHED)
+        self.n = 0
+
+    def paid_day(self, on_time=True, declaration="ACKNOWLEDGED"):
+        from wages.models import PaymentDeclaration, WageObligation
+        self.n += 1
+        due = datetime.date(2026, 11, 1) + datetime.timedelta(days=self.n)
+        job = make_job(self.biz_profile, status=JobListingStatus.COMPLETED, work_date=due)
+        app = JobApplication.objects.create(job=job, worker=self.worker, status=ApplicationStatus.ACCEPTED)
+        task = Assignment.objects.create(job=job, worker=self.worker, application=app, terms_snapshot={},
+                                         status=AssignmentStatus.COMPLETED)
+        wage = WageObligation.objects.create(assignment=task, amount=4000, currency="ILS", due_date=due,
+                                             status="VERIFIED_PAID", proof_level="WORKER_ACK")
+        PaymentDeclaration.objects.create(
+            wage_obligation=wage, declared_amount=4000, currency="ILS", payment_method="JAWWAL_PAY",
+            payment_date=due if on_time else due + datetime.timedelta(days=2), declared_by=self.biz_user,
+            status=declaration)
+        return wage
+
+    def track(self):
+        self.client.force_authenticate(user=self.worker)
+        return self.client.get(reverse("job-detail", args=[self.job.pk])).data["business_track_record"]
+
+    def test_counts_and_labels(self):
+        cases = [  # (on time, late) → label
+            ((0, 0), "منشأة جديدة"),
+            ((1, 0), "دفعت أجور يوم واحد في الموعد"),
+            ((0, 1), "دفعت أجور يوم واحد بعد الموعد"),
+            ((2, 0), "دفعت أجور يومين، كلاهما في الموعد"),
+            ((1, 1), "دفعت أجور يومين، منها يوم واحد في الموعد"),
+            ((3, 0), "دفعت أجور ٣ أيام، كلها في الموعد"),
+            ((2, 1), "دفعت أجور ٣ أيام، منها يومان في الموعد"),
+            ((0, 4), "دفعت أجور ٤ أيام، كلها بعد الموعد"),
+            ((10, 0), "دفعت أجور ١٠ أيام، كلها في الموعد"),
+            ((11, 0), "دفعت أجور ١١ يومًا، كلها في الموعد"),
+            ((15, 4), "دفعت أجور ١٩ يومًا، منها ١٥ يومًا في الموعد"),
+            ((19, 0), "دفعت أجور ١٩ يومًا، كلها في الموعد"),
+        ]
+        from wages.models import PaymentDeclaration, WageObligation
+        for (on_time, late), label in cases:
+            PaymentDeclaration.objects.all().delete()
+            WageObligation.objects.all().delete()
+            for _ in range(on_time):
+                self.paid_day(on_time=True)
+            for _ in range(late):
+                self.paid_day(on_time=False)
+            t = self.track()
+            self.assertEqual((t["label"], t["total_paid_days"], t["on_time_days"]),
+                             (label, on_time + late, on_time), (on_time, late))
+
+    def test_a_wage_paid_on_time_and_saved_later_stays_on_time(self):
+        wage = self.paid_day(on_time=True)
+        wage.save()  # updated_at moves past the due date
+        self.assertGreater(wage.updated_at.date(), wage.due_date)
+        self.assertEqual(self.track()["on_time_days"], 1)
+
+    def test_only_a_confirmed_declaration_counts(self):
+        self.paid_day(on_time=True, declaration="REJECTED")
+        self.paid_day(on_time=True, declaration="VERIFIED")
+        t = self.track()
+        self.assertEqual((t["total_paid_days"], t["on_time_days"]), (2, 1))
+
+
+class DaysCountTests(APITestCase):
+    def test_agreement(self):
+        from yawmiyati.money import days_count
+        self.assertEqual([days_count(n) for n in (1, 2, 3, 10, 11, 19)],
+                         ["يوم واحد", "يومين", "٣ أيام", "١٠ أيام", "١١ يومًا", "١٩ يومًا"])
+        self.assertEqual(days_count(2, "nominative"), "يومان")
+
+
 class JobCreateCurrencyAndPaymentMethodTests(APITestCase):
     """Owner decisions: ILS only; new jobs are paid with Jawwal Pay, set by the server."""
 

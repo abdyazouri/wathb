@@ -72,6 +72,14 @@ class StatusLabelsTest {
         assertAllMapped(values, StatusLabels::verificationForOwner)
     }
 
+    @Test fun `a pending application says who must answer`() {
+        assertEquals("بانتظار ردّك", StatusLabels.applicationForBusiness("PENDING"))
+        assertEquals("بانتظار رد المنشأة", StatusLabels.applicationForWorker("PENDING"))
+        // Other «معلق» labels are not about an application and stay as they were.
+        assertEquals("معلق", StatusLabels.verificationForAdmin("PENDING"))
+        assertEquals("معلق", StatusLabels.wageForBusiness("PENDING"))
+    }
+
     @Test fun `unknown value shows the neutral Arabic fallback and is logged`() {
         assertEquals(StatusLabels.UNMAPPED, StatusLabels.wageForWorker("SOMETHING_NEW"))
         assertEquals(StatusLabels.UNMAPPED, StatusLabels.applicationForWorker(null))

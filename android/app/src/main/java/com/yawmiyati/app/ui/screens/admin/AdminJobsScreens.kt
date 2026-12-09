@@ -2,6 +2,7 @@ package com.yawmiyati.app.ui.screens.admin
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -307,7 +308,7 @@ fun AdminAddJobScreen(
             footnote = "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.",
             isLoading = actionState is AdminJobActionState.Loading,
             onSubmit = { viewModel.createJob(business.id, it) },
-            modifier = Modifier.padding(padding)
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding)
         )
     }
 }

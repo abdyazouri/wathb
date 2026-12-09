@@ -396,7 +396,7 @@ struct DirectDonationSheet: View {
                     Text("مال وصل إلى محفظة الصندوق دون Chuffed. يُسجَّل واصلًا فورًا، ويصل المتبرّع رسالة الشكر برقمه المرجعي.")
                         .font(.wathb(14)).foregroundStyle(Brand.muted)
                     ShekelField(label: "المبلغ الواصل إلى المحفظة", text: $shekels)
-                    DatePicker("تاريخ الوصول", selection: $date, in: ...Date(), displayedComponents: .date)
+                    DatePicker("تاريخ الوصول", selection: $date, in: ...Date(), displayedComponents: .date).environment(\.locale, .arabicDigits)
                         .font(.wathb(16))
                     FormField(label: "رقم التحويل إلى المحفظة", text: $reference)
                     FormField(label: "بريد المتبرّع", text: $email, keyboard: .emailAddress, contentType: .emailAddress)
@@ -570,7 +570,7 @@ struct NewTransferSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    DatePicker("تاريخ الوصول", selection: $date, displayedComponents: .date).font(.wathb(16))
+                    DatePicker("تاريخ الوصول", selection: $date, displayedComponents: .date).environment(\.locale, .arabicDigits).font(.wathb(16))
                     ShekelField(label: "المبلغ الواصل", text: $shekels)
                     FormField(label: "رقم الحوالة في البنك", text: $bankReference)
                     Toggle("كل التبرعات التي في الطريق", isOn: $all).font(.wathb(16)).tint(Brand.primary)

@@ -141,20 +141,40 @@ struct FormField: View {
     @Binding var text: String
     var keyboard: UIKeyboardType = .default
     var contentType: UITextContentType?
+    /// Show typed digits as Arabic-Indic (٠–٩), like the rest of the app. Never for phone numbers.
+    var arabicDigits = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.wathb(14, .medium)).foregroundStyle(Brand.muted)
-            TextField("", text: $text)
+            field
                 .font(.wathb(17))
                 .keyboardType(keyboard)
-                .multilineTextAlignment(keyboard.isDigits ? .trailing : .leading)
                 .textContentType(contentType)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .fieldBox()
+                .onChange(of: text) { _, new in
+                    if arabicDigits, new.arabicDigits != new { text = new.arabicDigits }
+                }
         }
     }
+
+    /// A digits field sits on the left (see isDigits). Any other field sits on the right, while typing and after:
+    /// with `.leading` the text follows its own direction once the keyboard closes, so a reference such as
+    /// «48251344» jumped to the left. An explicit right edge (trailing in a left-to-right field) does not move.
+    @ViewBuilder private var field: some View {
+        if keyboard.isDigits {
+            TextField("", text: $text).multilineTextAlignment(.trailing)
+        } else {
+            TextField("", text: $text).multilineTextAlignment(.trailing).environment(\.layoutDirection, .leftToRight)
+        }
+    }
+}
+
+extension Locale {
+    /// Arabic with Arabic-Indic digits, for date and time pickers (plain «ar» shows Latin digits on iOS 26).
+    static let arabicDigits = Locale(identifier: "ar@numbers=arab")
 }
 
 extension UIKeyboardType {
