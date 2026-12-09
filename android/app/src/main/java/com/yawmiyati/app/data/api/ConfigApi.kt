@@ -12,6 +12,10 @@ data class AppConfigResponse(
     @SerializedName("min_supported_version_code") val minSupportedVersionCode: Int = 0,
     @SerializedName("latest_version_code") val latestVersionCode: Int = 0,
     @SerializedName("support_whatsapp") val supportWhatsapp: String = "",
+    /** SMS codes: registration code, «نسيت كلمة السر؟», «تأكيد رقمي». False hides all three. */
+    @SerializedName("sms_otp_enabled") val smsOtpEnabled: Boolean = false,
+    /** Registration needs a phone_token (only meaningful with sms_otp_enabled). */
+    @SerializedName("phone_verification_required") val phoneVerificationRequired: Boolean = false,
 )
 
 interface ConfigApiService {

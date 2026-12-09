@@ -16,6 +16,8 @@ final class Session {
     var supportWhatsapp = ""
     /// The server is the demo service (app config demo_mode): «محاكاة أسبوع (عرض)» appears.
     var demoMode = false
+    /// app/config sms_otp_enabled: the code flows (registration, «نسيت كلمة السر؟», «تأكيد رقمي») appear.
+    var smsOtpEnabled = false
     /// An admin reset the password: «اختر كلمة مرور جديدة» replaces the home screen until it is done.
     var mustChangePassword = false
     /// The account has not accepted the current consent: it replaces the home screen until accepted.
@@ -102,6 +104,7 @@ final class Session {
         if let config = try? await API.config() {
             supportWhatsapp = config.supportWhatsapp ?? ""
             demoMode = config.demoMode ?? false
+            smsOtpEnabled = config.smsOtpEnabled ?? false
         }
     }
 }

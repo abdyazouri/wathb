@@ -121,6 +121,49 @@ class AdminApiTests(TestCase):
         self.assertNotIn("970599123456", text)
         self.assertEqual(response.data["deliveries"][0]["url"], "https://wathb.example.org/hooks/hotsms/dlr/?…")
 
+    def test_resend_a_failed_message_creates_a_new_one_each_time(self):
+        from audit.models import AuditEvent
+        old = SmsMessage.objects.create(phone="+970599000003", purpose=SmsPurpose.WAGE_REMINDER_WORKER, body="نص",
+                                        dedupe_key="old", state=SmsState.FAILED, request_id="")
+        answers = {"POST /messages/send": [sent("1111111111111111"), sent("2222222222222222")]}
+        first, fake = self.call("post", f"messages/{old.pk}/resend/", answers, data={})
+        self.assertEqual(first.status_code, 201, first.data)
+        second, _ = self.call("post", f"messages/{old.pk}/resend/", {"POST /messages/send": sent("3333333333333333")},
+                              data={})
+        self.assertEqual(second.status_code, 201)
+        news = SmsMessage.objects.filter(resend_of=old).order_by("pk")
+        self.assertEqual(len(news), 2)
+        self.assertEqual([m.request_id for m in news], ["1111111111111111", "3333333333333333"])
+        self.assertTrue(all(m.body == "نص" and m.state == SmsState.SENT for m in news))
+        self.assertEqual(first.data["resend_of"], old.pk)
+        old.refresh_from_db()
+        self.assertEqual((old.state, old.request_id), (SmsState.FAILED, ""))
+        self.assertEqual(AuditEvent.objects.filter(action="sms_resent").count(), 2)
+
+    def test_resend_unknown_warns_that_it_may_arrive_twice(self):
+        old = SmsMessage.objects.create(phone="+970599000003", purpose=SmsPurpose.TEST, body="نص", dedupe_key="u",
+                                        state=SmsState.UNKNOWN, request_id="abcdabcdabcdabcd")
+        r, fake = self.call("post", f"messages/{old.pk}/resend/", data={})
+        self.assertEqual((r.status_code, r.data["error"]), (409, "may_arrive_twice"))
+        self.assertIn("قد تصل مرتين", r.data["detail"])
+        self.assertEqual(fake.calls, [])
+        r, fake = self.call("post", f"messages/{old.pk}/resend/", {"POST /messages/send": sent("9999999999999999")},
+                            data={"confirm_unknown": True})
+        self.assertEqual(r.status_code, 201)
+        self.assertNotEqual(SmsMessage.objects.get(resend_of=old).request_id, old.request_id)
+
+    def test_no_resend_for_sent_messages_codes_or_non_admins(self):
+        ok_msg = SmsMessage.objects.create(phone="+970599000003", purpose=SmsPurpose.TEST, body="x", dedupe_key="s",
+                                           state=SmsState.SENT)
+        code = SmsMessage.objects.create(phone="+970599000003", purpose=SmsPurpose.PHONE_CODE, body="رمز وثب: ••••••",
+                                         dedupe_key="c", state=SmsState.FAILED)
+        for m in (ok_msg, code):
+            self.assertEqual(self.call("post", f"messages/{m.pk}/resend/", data={})[0].status_code, 400)
+        self.assertEqual(self.call("post", f"messages/{code.pk}/resend/", data={}, user=self.worker)[0].status_code,
+                         403)
+        rows = self.call("get", "messages/")[0].data
+        self.assertEqual({r["id"]: r["can_resend"] for r in rows}, {ok_msg.pk: False, code.pk: False})
+
     def test_hotsms_unreachable_is_a_sentence(self):
         import requests
         response, _ = self.call("get", "webhook/deliveries/",

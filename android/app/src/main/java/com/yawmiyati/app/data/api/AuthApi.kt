@@ -34,6 +34,24 @@ interface AuthApi {
 
     @POST("auth/change-password/")
     suspend fun changePassword(@Body request: ChangePasswordRequest): Response<Unit>
+
+    // ── SMS phone codes (only used when app/config/ says sms_otp_enabled) ──
+
+    @POST("auth/phone/send-code/")
+    suspend fun sendPhoneCode(@Body request: SendPhoneCodeRequest): Response<PhoneCodeSentResponse>
+
+    @POST("auth/phone/verify/")
+    suspend fun verifyPhoneCode(@Body request: VerifyPhoneCodeRequest): Response<PhoneTokenResponse>
+
+    /** The signed-in account's own phone; no body. */
+    @POST("auth/phone/me/send-code/")
+    suspend fun sendMyPhoneCode(): Response<PhoneCodeSentResponse>
+
+    @POST("auth/phone/me/verify/")
+    suspend fun verifyMyPhone(@Body request: MyPhoneCodeRequest): Response<UserResponse>
+
+    @POST("auth/password/reset/")
+    suspend fun resetPassword(@Body request: PasswordResetRequest): Response<DetailResponse>
 }
 
 /** Sign-out; with this device's push token the server stops pushing to it. */

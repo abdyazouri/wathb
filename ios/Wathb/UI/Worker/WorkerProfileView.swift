@@ -81,6 +81,9 @@ struct AccountSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if Session.shared.smsOtpEnabled && ["WORKER", "BUSINESS"].contains(TokenStore.role ?? "") {
+                PhoneVerificationRow(toast: $toast)
+            }
             if Biometrics.isAvailable || biometric {
                 Toggle(isOn: Binding(get: { biometric }, set: { turnOn in Task { await setBiometric(turnOn) } })) {
                     VStack(alignment: .leading, spacing: 2) {

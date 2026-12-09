@@ -64,7 +64,8 @@ class RegisterView(generics.CreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
+        with transaction.atomic():  # the phone_token is used only if the account is created
+            user = serializer.save()
         refresh = RefreshToken.for_user(user)
         return Response(
             {
@@ -106,6 +107,8 @@ class MeView(APIView):
                 return Response({"phone": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
             if User.objects.filter(phone=updates["phone"]).exclude(pk=user.pk).exists():
                 return Response({"phone": "رقم الهاتف هذا مسجّل مسبقاً."}, status=status.HTTP_400_BAD_REQUEST)
+        if "phone" in updates and updates["phone"] != user.phone:
+            updates["phone_verified_at"] = None  # a new number is not confirmed yet
         for field, value in updates.items():
             setattr(user, field, value)
         user.save(update_fields=list(updates.keys()))

@@ -40,12 +40,15 @@ class RegisterSerializer(serializers.ModelSerializer):
     legal_name = serializers.CharField(write_only=True, required=False)
     contact_name = serializers.CharField(write_only=True, required=False)
     contact_phone = serializers.CharField(write_only=True, required=False)
+    # A phone_token from /auth/phone/verify/ (REGISTER) for this phone: sets phone_verified_at. Required only when
+    # SMS_PHONE_VERIFICATION_REQUIRED (with SMS_OTP_ENABLED); today's apps send none.
+    phone_token = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
         model = User
         fields = [
             "phone", "email", "password", "role", "consent_version",
-            "full_name", "legal_name", "contact_name", "contact_phone",
+            "full_name", "legal_name", "contact_name", "contact_phone", "phone_token",
         ]
         # Uniqueness is checked in validate_phone/validate_email with Arabic messages;
         # the auto-generated validators would say "User with this email already exists."
@@ -89,6 +92,16 @@ class RegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"role": "التسجيل متاح للعمال والمنشآت فقط."}
             )
+        from sms import codes
+        from sms.models import CodePurpose
+        token = attrs.get("phone_token") or ""
+        if token:
+            try:
+                codes.check_token(token, attrs.get("phone"), CodePurpose.REGISTER)
+            except codes.CodeError as exc:
+                raise serializers.ValidationError({"phone_token": exc.detail})
+        elif codes.verification_required():
+            raise serializers.ValidationError({"phone_token": "أكّد رقم هاتفك برمز يصلك في رسالة نصية قبل التسجيل."})
         return attrs
 
     def create(self, validated_data):
@@ -99,11 +112,20 @@ class RegisterSerializer(serializers.ModelSerializer):
         password = validated_data.pop("password")
         email = validated_data.pop("email", None) or None
         consent_version = validated_data.pop("consent_version")  # already validated; stored explicitly below
+        phone_token = validated_data.pop("phone_token", "")
 
         user = User(**validated_data)
         user.email = email
         user.consent_version = consent_version
         user.accepted_at = timezone.now()
+        if phone_token:  # used once, here (the view runs in one transaction)
+            from sms import codes
+            from sms.models import CodePurpose
+            try:
+                codes.check_token(phone_token, user.phone, CodePurpose.REGISTER, consume=True)
+            except codes.CodeError as exc:
+                raise serializers.ValidationError({"phone_token": exc.detail})
+            user.phone_verified_at = timezone.now()
         user.set_password(password)
         user.save()
 
@@ -122,16 +144,21 @@ class RegisterSerializer(serializers.ModelSerializer):
 class UserSerializer(serializers.ModelSerializer):
     # The apps open the consent screen when true (the server answers 403 consent_required meanwhile).
     consent_required = serializers.SerializerMethodField()
+    # The number was confirmed with a code sent by SMS.
+    phone_verified = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ["id", "phone", "email", "role", "is_verified", "date_joined",
-                  "consent_version", "accepted_at", "must_change_password", "consent_required"]
+                  "consent_version", "accepted_at", "must_change_password", "consent_required", "phone_verified"]
         read_only_fields = ["id", "role", "is_verified", "date_joined",
                             "consent_version", "accepted_at", "must_change_password"]
 
     def get_consent_required(self, user):
         return consent_required(user)
+
+    def get_phone_verified(self, user):
+        return user.phone_verified_at is not None
 
 
 class WorkerProfileSerializer(serializers.ModelSerializer):

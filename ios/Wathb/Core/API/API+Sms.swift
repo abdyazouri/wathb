@@ -16,6 +16,12 @@ extension API {
         try await sms.post("admin/sms/preview/", SmsPreviewRequest(text: text))
     }
 
+    /// «إعادة الإرسال» for a FAILED or UNKNOWN message: a new message linked to the old one. UNKNOWN needs
+    /// confirmUnknown (it may arrive twice).
+    static func resendSms(_ id: Int, confirmUnknown: Bool) async throws -> SmsMessageInfo {
+        try await sms.post("admin/sms/messages/\(id)/resend/", SmsResendRequest(confirmUnknown: confirmUnknown))
+    }
+
     /// The server builds the URL from its own settings, saves it at HotSMS and asks for a test report.
     static func connectSmsWebhook() async throws -> SmsConnectResult { try await sms.post("admin/sms/webhook/connect/") }
 }
@@ -65,7 +71,11 @@ struct SmsMessageInfo: Decodable, Identifiable {
     let createdAt: String
     let sentAt: String?
     let deliveryReportedAt: String?
+    let canResend: Bool?
+    let resendOf: Int?
 }
+
+struct SmsResendRequest: Encodable { let confirmUnknown: Bool }
 
 struct SmsTestResult: Decodable {
     let ok: Bool

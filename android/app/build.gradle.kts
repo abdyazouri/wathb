@@ -51,7 +51,7 @@ android {
         // RELEASE RULE: raise versionCode whenever backend accounts/consent.py
         // bumps CONSENT_VERSION — old clients must update before they can register.
         // Every distributed build needs a higher versionCode (testers update over the old one).
-        versionCode = 7
+        versionCode = 8
         versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

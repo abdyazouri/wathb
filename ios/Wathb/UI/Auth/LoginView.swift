@@ -2,18 +2,20 @@ import SwiftUI
 
 /// Login → «سجّل الآن» → terms → registration.
 struct AuthFlow: View {
-    enum Step: Hashable { case consent, register(consentVersion: Int) }
+    enum Step: Hashable { case consent, register(consentVersion: Int), forgotPassword }
     @State private var path: [Step] = []
 
     var body: some View {
         NavigationStack(path: $path) {
-            LoginView(onRegister: { path.append(.consent) })
+            LoginView(onRegister: { path.append(.consent) }, onForgot: { path.append(.forgotPassword) })
                 .navigationDestination(for: Step.self) { step in
                     switch step {
                     case .consent:
                         ConsentView { version in path.append(.register(consentVersion: version)) }
                     case .register(let version):
                         RegisterView(consentVersion: version, onLogin: { path.removeAll() })
+                    case .forgotPassword:
+                        ForgotPasswordView(onDone: { path.removeAll() })
                     }
                 }
         }
@@ -22,6 +24,7 @@ struct AuthFlow: View {
 
 struct LoginView: View {
     let onRegister: () -> Void
+    var onForgot: () -> Void = {}
 
     @State private var phone = ""
     @State private var password = ""
@@ -48,6 +51,11 @@ struct LoginView: View {
                         .padding(.bottom, 8)
                     FormField(label: "رقم الهاتف", text: $phone, keyboard: .phonePad, contentType: .username)
                     PasswordField(text: $password)
+                    if session.smsOtpEnabled {
+                        Button("نسيت كلمة السر؟", action: onForgot)
+                            .font(.wathb(14)).foregroundStyle(Brand.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     LoadingButton(title: "دخول", loading: loading, action: login).padding(.top, 12)
                     Button("ليس لديك حساب؟ سجّل الآن", action: onRegister)
                         .font(.wathb(15)).foregroundStyle(Brand.teal)
@@ -63,6 +71,7 @@ struct LoginView: View {
         .onAppear {
             if let notice = session.notice { toast = notice; session.notice = nil }
         }
+        .task { await session.loadConfig() }
         .alert("الدخول بـ\(Biometrics.name)", isPresented: $showOffer) {
             Button("تفعيل") { Task { await enableBiometric() } }
             Button("ليس الآن", role: .cancel) { finishLogin() }

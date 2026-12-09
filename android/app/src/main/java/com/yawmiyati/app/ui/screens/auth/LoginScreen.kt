@@ -47,6 +47,7 @@ import com.yawmiyati.app.viewmodels.AuthViewModel
 import com.yawmiyati.app.ui.components.findFragmentActivity
 import com.yawmiyati.app.data.auth.BiometricHelper
 import com.yawmiyati.app.data.auth.PasswordChange
+import com.yawmiyati.app.data.auth.SmsOtp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.AlertDialog
 import com.yawmiyati.app.ui.components.passwordTransformation
@@ -57,10 +58,22 @@ import com.yawmiyati.app.ui.components.SupportWhatsappButton
 fun LoginScreen(
     onLoginSuccess: (role: String) -> Unit,
     onNavigateToRegister: () -> Unit,
+    onForgotPassword: () -> Unit = {},
+    /** One-off message, e.g. «تم تغيير كلمة المرور. سجّل الدخول بها.» after «نسيت كلمة السر؟». */
+    message: String? = null,
+    onMessageShown: () -> Unit = {},
     viewModel: AuthViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val smsOtp by SmsOtp.enabled.collectAsState()
+
+    LaunchedEffect(message) {
+        if (message != null) {
+            onMessageShown()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
     var phone    by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
@@ -196,11 +209,21 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                TextButton(
-                    onClick = { showForgotPassword = true },
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Text("نسيت كلمة المرور؟", style = MaterialTheme.typography.bodyMedium, color = WathbTeal)
+                if (smsOtp) {
+                    // Reset by SMS code (app/config/ sms_otp_enabled).
+                    TextButton(
+                        onClick = onForgotPassword,
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("نسيت كلمة السر؟", style = MaterialTheme.typography.bodyMedium, color = WathbTeal)
+                    }
+                } else {
+                    TextButton(
+                        onClick = { showForgotPassword = true },
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("نسيت كلمة المرور؟", style = MaterialTheme.typography.bodyMedium, color = WathbTeal)
+                    }
                 }
 
                 Spacer(Modifier.height(12.dp))

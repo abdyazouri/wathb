@@ -202,6 +202,35 @@ class OutboxTests(TestCase):
         self.assertEqual(outbox.wathb_phone(""), "")
 
 
+@override_settings(**ON)
+class TestAccountTests(TestCase):
+    """Test accounts never get an SMS, nor does a number that belongs to one."""
+
+    def setUp(self):
+        from accounts.models import Role, WorkerProfile
+        self.user = User.objects.create_user("0599000555", "x-pass-123", role=Role.WORKER)
+        WorkerProfile.objects.create(user=self.user, full_name="اختبار", is_test=True)
+
+    def test_skipped_by_user_or_by_number(self):
+        with mock.patch("sms.hotsms.requests.request") as call:
+            by_user = outbox.queue("+970599999000", SmsPurpose.TEST, "x", "a", user=self.user)
+            by_number = outbox.queue(self.user.phone, SmsPurpose.TEST, "x", "b")
+            outbox.run_due()
+        call.assert_not_called()
+        self.assertEqual((by_user.state, by_number.state), (SmsState.SKIPPED_TEST, SmsState.SKIPPED_TEST))
+
+    def test_a_number_that_became_a_test_account_after_queueing(self):
+        m = outbox.queue("+970599000777", SmsPurpose.TEST, "x", "late")
+        from accounts.models import Role, WorkerProfile
+        late = User.objects.create_user("+970599000777", "x-pass-123", role=Role.WORKER)
+        WorkerProfile.objects.create(user=late, full_name="اختبار", is_test=True)
+        with mock.patch("sms.hotsms.requests.request") as call:
+            outbox.run_due()
+        call.assert_not_called()
+        m.refresh_from_db()
+        self.assertEqual(m.state, SmsState.SKIPPED_TEST)
+
+
 class UserLinkTests(TestCase):
     def test_the_user_is_kept(self):
         user = User.objects.create_user("0599000222", "x-pass-123")

@@ -10,12 +10,17 @@ class AppConfigView(APIView):
 
     def get(self, request):
         from fund import weekly
+        from sms import codes
         weekly.lazy()  # no cron on the free service: the fund's weekly check runs on the first call after its time
         data = {
             "min_supported_version_code": settings.APP_MIN_SUPPORTED_VERSION_CODE,
             "latest_version_code": settings.APP_LATEST_VERSION_CODE,
             "apk_download_url": settings.APP_APK_DOWNLOAD_URL,
             "support_whatsapp": settings.SUPPORT_WHATSAPP,
+            # Phone codes by SMS: the apps show code verification at registration, «نسيت كلمة السر؟» and «تأكيد
+            # رقمي» only when sms_otp_enabled; registration needs a code when phone_verification_required.
+            "sms_otp_enabled": codes.available(),
+            "phone_verification_required": codes.verification_required(),
         }
         if getattr(settings, "DEMO_MODE", False):  # the demo service only; production never sends the key
             data["demo_mode"] = True

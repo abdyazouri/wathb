@@ -35,10 +35,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.compose.BackHandler
+import com.yawmiyati.app.data.auth.SmsOtp
 import com.yawmiyati.app.viewmodels.AuthUiState
 import com.yawmiyati.app.viewmodels.AuthViewModel
+import com.yawmiyati.app.viewmodels.PhoneCodeViewModel
+import com.yawmiyati.app.ui.components.PhoneCodeStep
+import com.yawmiyati.app.ui.components.extractPhoneCode
 import com.yawmiyati.app.ui.components.passwordTransformation
 import com.yawmiyati.app.ui.components.PasswordVisibilityToggle
+import com.yawmiyati.app.ui.components.rememberSmsCodeConsent
 
 @Composable
 fun RegisterScreen(
@@ -59,6 +65,44 @@ fun RegisterScreen(
     var contactName by remember { mutableStateOf("") }
     var contactPhone by remember { mutableStateOf("") }
 
+    // SMS code before registering (only when app/config/ has sms_otp_enabled; otherwise unchanged).
+    val smsOtp by SmsOtp.enabled.collectAsState()
+    val verificationRequired by SmsOtp.phoneVerificationRequired.collectAsState()
+    val codeViewModel: PhoneCodeViewModel = viewModel(key = "register_phone_code")
+    val codeState by codeViewModel.state.collectAsState()
+    // Not rememberSaveable: the code must not be written to saved instance state.
+    var code by remember { mutableStateOf("") }
+    val startSmsConsent: () -> Unit =
+        if (smsOtp) rememberSmsCodeConsent(::extractPhoneCode) { code = it } else ({})
+    val showCodeStep = smsOtp && codeState.codeSent
+
+    fun register(phoneToken: String?) {
+        if (selectedRole == "WORKER") {
+            viewModel.registerWorker(phone, password, fullName, consentVersion, phoneToken)
+        } else {
+            viewModel.registerBusiness(
+                phone, password, legalName, contactName, contactPhone, consentVersion, phoneToken
+            )
+        }
+    }
+
+    fun sendCode() {
+        code = ""
+        startSmsConsent()
+        codeViewModel.send(phone, PhoneCodeViewModel.REGISTER)
+    }
+
+    fun submit() {
+        if (!smsOtp) return register(null)
+        viewModel.registrationProblem(selectedRole, phone, password, fullName, legalName, contactName, contactPhone)
+            ?.let { return viewModel.showError(it) }
+        // A code already confirmed for this same phone is reused (e.g. after a weak-password refusal).
+        val token = codeViewModel.validToken(phone)
+        if (token != null) register(token) else sendCode()
+    }
+
+    BackHandler(enabled = showCodeStep) { codeViewModel.backToForm() }
+
     LaunchedEffect(uiState) {
         when (val state = uiState) {
             is AuthUiState.Success -> {
@@ -66,6 +110,7 @@ fun RegisterScreen(
                 onRegisterSuccess(state.user.role)
             }
             is AuthUiState.Error -> {
+                if (state.phoneTokenRejected) codeViewModel.forgetToken()
                 snackbarHostState.showSnackbar(state.message)
                 viewModel.resetState()
             }
@@ -87,145 +132,185 @@ fun RegisterScreen(
             Spacer(Modifier.height(40.dp))
 
             Text(
-                text = "إنشاء حساب",
+                text = if (showCodeStep) "تأكيد رقم الهاتف" else "إنشاء حساب",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.primary
             )
 
             Spacer(Modifier.height(24.dp))
 
-            Text(
-                text = "نوع الحساب",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                FilterChip(
-                    selected = selectedRole == "WORKER",
-                    onClick = { selectedRole = "WORKER" },
-                    label = { Text("عامل") }
+            if (showCodeStep) {
+                PhoneCodeStep(
+                    state = codeState,
+                    code = code,
+                    phone = phone.trim(),
+                    confirmLabel = "تأكيد وإنشاء الحساب",
+                    onCodeChange = { code = it; codeViewModel.clearError() },
+                    onConfirm = {
+                        codeViewModel.verify(phone, PhoneCodeViewModel.REGISTER, code) { token ->
+                            code = ""
+                            register(token)
+                        }
+                    },
+                    onResend = ::sendCode,
+                    onChangePhone = codeViewModel::backToForm,
                 )
-                FilterChip(
-                    selected = selectedRole == "BUSINESS",
-                    onClick = { selectedRole = "BUSINESS" },
-                    label = { Text("منشأة") }
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it },
-                label = { Text("رقم الهاتف") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Phone,
-                    imeAction = ImeAction.Next
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("كلمة المرور") },
-                singleLine = true,
-                visualTransformation = passwordTransformation(showPassword),
-                trailingIcon = { PasswordVisibilityToggle(showPassword) { showPassword = !showPassword } },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Next
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            if (selectedRole == "WORKER") {
-                OutlinedTextField(
-                    value = fullName,
-                    onValueChange = { fullName = it },
-                    label = { Text("الاسم الكامل") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!verificationRequired) {
+                    TextButton(
+                        onClick = { codeViewModel.backToForm(); register(null) },
+                        enabled = !codeState.busy && uiState !is AuthUiState.Loading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("المتابعة دون تأكيد الرقم", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
             } else {
-                OutlinedTextField(
-                    value = legalName,
-                    onValueChange = { legalName = it },
-                    label = { Text("الاسم التجاري الرسمي") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                Text(
+                    text = "نوع الحساب",
+                    style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = contactName,
-                    onValueChange = { contactName = it },
-                    label = { Text("اسم جهة الاتصال") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
+                ) {
+                    FilterChip(
+                        selected = selectedRole == "WORKER",
+                        onClick = { selectedRole = "WORKER" },
+                        label = { Text("عامل") }
+                    )
+                    FilterChip(
+                        selected = selectedRole == "BUSINESS",
+                        onClick = { selectedRole = "BUSINESS" },
+                        label = { Text("منشأة") }
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
                 OutlinedTextField(
-                    value = contactPhone,
-                    onValueChange = { contactPhone = it },
-                    label = { Text("هاتف جهة الاتصال") },
+                    value = phone,
+                    onValueChange = { phone = it; codeViewModel.clearError() },
+                    label = { Text("رقم الهاتف") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Phone,
-                        imeAction = ImeAction.Done
+                        imeAction = ImeAction.Next
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
 
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
 
-            Button(
-                onClick = {
-                    if (selectedRole == "WORKER") {
-                        viewModel.registerWorker(phone, password, fullName, consentVersion)
-                    } else {
-                        viewModel.registerBusiness(
-                            phone, password, legalName, contactName, contactPhone, consentVersion
-                        )
-                    }
-                },
-                enabled = uiState !is AuthUiState.Loading,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (uiState is AuthUiState.Loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.height(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("كلمة المرور") },
+                    singleLine = true,
+                    visualTransformation = passwordTransformation(showPassword),
+                    trailingIcon = { PasswordVisibilityToggle(showPassword) { showPassword = !showPassword } },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Next
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                if (selectedRole == "WORKER") {
+                    OutlinedTextField(
+                        value = fullName,
+                        onValueChange = { fullName = it },
+                        label = { Text("الاسم الكامل") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 } else {
-                    Text("تسجيل", style = MaterialTheme.typography.labelLarge)
+                    OutlinedTextField(
+                        value = legalName,
+                        onValueChange = { legalName = it },
+                        label = { Text("الاسم التجاري الرسمي") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = contactName,
+                        onValueChange = { contactName = it },
+                        label = { Text("اسم جهة الاتصال") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = contactPhone,
+                        onValueChange = { contactPhone = it },
+                        label = { Text("هاتف جهة الاتصال") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
+
+                Spacer(Modifier.height(24.dp))
+
+                // Sending the SMS code failed (registered phone, too many codes, sending failure …).
+                if (smsOtp) codeState.error?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                Button(
+                    onClick = ::submit,
+                    enabled = uiState !is AuthUiState.Loading && !codeState.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (uiState is AuthUiState.Loading || codeState.busy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.height(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Text("تسجيل", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                if (smsOtp && codeState.error != null && !verificationRequired) {
+                    TextButton(
+                        onClick = { codeViewModel.clearError(); register(null) },
+                        enabled = uiState !is AuthUiState.Loading && !codeState.busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("المتابعة دون تأكيد الرقم", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                TextButton(onClick = onNavigateToLogin) {
+                    Text(
+                        "لديك حساب بالفعل؟ سجّل الدخول",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(Modifier.height(24.dp))
             }
-
-            Spacer(Modifier.height(16.dp))
-
-            TextButton(onClick = onNavigateToLogin) {
-                Text(
-                    "لديك حساب بالفعل؟ سجّل الدخول",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

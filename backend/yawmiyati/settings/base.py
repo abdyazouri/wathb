@@ -243,3 +243,7 @@ HOTSMS_DLR_KEY = config("HOTSMS_DLR_KEY", default="")
 SMS_LOW_CREDIT_THRESHOLD = config("SMS_LOW_CREDIT_THRESHOLD", default=200, cast=int)
 # The evening wage reminders of fund programmes also go by SMS (fund.daily.send_reminders).
 SMS_WAGE_REMINDERS_ENABLED = config("SMS_WAGE_REMINDERS_ENABLED", default=False, cast=bool)
+# Phone codes by SMS (sms.codes): registration, password reset, confirming one's number. While SMS_OTP_ENABLED is
+# false the code endpoints answer 503. SMS_PHONE_VERIFICATION_REQUIRED refuses registration without a verified phone.
+SMS_OTP_ENABLED = config("SMS_OTP_ENABLED", default=False, cast=bool)
+SMS_PHONE_VERIFICATION_REQUIRED = config("SMS_PHONE_VERIFICATION_REQUIRED", default=False, cast=bool)

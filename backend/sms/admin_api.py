@@ -58,7 +58,8 @@ def message_json(m):
             "attempts": m.attempts, "last_error": m.last_error, "provider_code": m.provider_code,
             "total_cost": m.total_cost, "created_at": m.created_at.isoformat(),
             "sent_at": m.sent_at.isoformat() if m.sent_at else None,
-            "delivery_reported_at": m.delivery_reported_at.isoformat() if m.delivery_reported_at else None}
+            "delivery_reported_at": m.delivery_reported_at.isoformat() if m.delivery_reported_at else None,
+            "can_resend": outbox.can_resend(m), "resend_of": m.resend_of_id}
 
 
 def account_json(account):
@@ -200,3 +201,29 @@ class DeliveriesView(SmsAdminView):
         if not answer.ok:
             return Response({"detail": hotsms.explain(answer)}, status=400)
         return Response(scrub(answer.data))
+
+
+MAY_ARRIVE_TWICE = ("لا نعرف إن وصلت هذه الرسالة: ربما وصلت، فإن أعدت إرسالها قد تصل مرتين. "
+                    "أرسل مع confirm_unknown لتأكيد الإعادة.")
+
+
+class ResendView(SmsAdminView):
+    """POST messages/<id>/resend/ {"confirm_unknown"} — «إعادة الإرسال» for a FAILED or UNKNOWN message: a new
+    message with the same text, linked to the old one, sent now (never the old request_id). UNKNOWN needs
+    confirm_unknown: it may arrive twice."""
+
+    def post(self, request, pk):
+        message = SmsMessage.objects.filter(pk=pk).first()
+        if message is None:
+            return Response({"detail": "غير موجود."}, status=404)
+        if not outbox.can_resend(message):
+            return Response({"detail": "تُعاد فقط رسالة تعذّر إرسالها أو غير مؤكدة، ولا يُعاد رمز تحقق."}, status=400)
+        reason = outbox.problem()
+        if reason:
+            return Response({"detail": reason}, status=400)
+        if message.state == SmsState.UNKNOWN and request.data.get("confirm_unknown") is not True:
+            return Response({"error": "may_arrive_twice", "detail": MAY_ARRIVE_TWICE}, status=409)
+        new = outbox.resend(message)
+        audit(request.user, "sms_resent", "SmsMessage", new.pk, resend_of=message.pk, old_state=message.state,
+              state=new.state)
+        return Response(message_json(new), status=201)

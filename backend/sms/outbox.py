@@ -1,9 +1,11 @@
 """Wathb's SMS outbox (HotSMS). Nothing is sent unless SMS_SENDING_ENABLED and HOTSMS_API_TOKEN are set.
 
 - queue(): writes a QUEUED row only, idempotent on the dedupe key.
-- send_due(): from the lazy run (fund.weekly.lazy). Hands the work to a background thread, like notifications.push,
-  so HotSMS never slows the request it runs in; one run at a time per process. The cron (run_fund_check) calls
-  run_due() directly.
+- send_due(): from the lazy run (fund.weekly.lazy, which the 15-minute cron reaches through app/config). Hands the
+  work to a background thread, like notifications.push, so HotSMS never slows the request it runs in; one run at a
+  time per process. The command run_fund_check calls run_due() directly.
+- Never to a test account or to a number that belongs to one (they may be real people's numbers): the message is
+  recorded SKIPPED_TEST and HotSMS is not called.
 - run_due(): claims due rows one by one (select_for_update(skip_locked=True): two workers never take the same row),
   at most RUN_LIMIT per run, one HotSMS request per recipient.
 - Retry on our own only when the request certainly did not reach HotSMS (DNS failure, connection refused, connect
@@ -23,7 +25,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from sms import hotsms
-from sms.models import SmsMessage, SmsState
+from sms.models import SmsMessage, SmsPurpose, SmsState
 
 logger = logging.getLogger(__name__)
 
@@ -71,13 +73,29 @@ def mask_phone(phone):
     return f"{phone[:6]}•••••{phone[-2:]}" if len(phone) > 8 else "•••"
 
 
-def queue(phone, purpose, body, dedupe_key, user=None):
-    """The message for this dedupe key: written QUEUED the first time, returned as it is afterwards."""
+TEST_ACCOUNT = "حساب اختبار: لا تُرسل إليه رسائل نصية."
+
+
+def is_test_phone(phone, user=None):
+    """A test account, or a number that belongs to one."""
+    from accounts.models import User
+    from accounts.test_data import is_test_user
+    if user is not None and is_test_user(user):
+        return True
+    owner = User.objects.filter(phone=phone).select_related("worker_profile", "business_profile").first() \
+        if phone else None
+    return owner is not None and is_test_user(owner)
+
+
+def queue(phone, purpose, body, dedupe_key, user=None, **fields):
+    """The message for this dedupe key: written QUEUED the first time (SKIPPED_TEST for a test account), returned as
+    it is afterwards."""
+    defaults = {"phone": phone, "purpose": purpose, "body": body, "user": user, **fields}
+    if is_test_phone(phone, user):
+        defaults.update(state=SmsState.SKIPPED_TEST, last_error=TEST_ACCOUNT, claimed_at=None)
     try:
         with transaction.atomic():
-            return SmsMessage.objects.get_or_create(
-                dedupe_key=dedupe_key[:120],
-                defaults={"phone": phone, "purpose": purpose, "body": body, "user": user})[0]
+            return SmsMessage.objects.get_or_create(dedupe_key=dedupe_key[:120], defaults=defaults)[0]
     except IntegrityError:  # the same key at the same moment
         return SmsMessage.objects.get(dedupe_key=dedupe_key[:120])
 
@@ -140,6 +158,10 @@ def _claim(pk, now=None):
             message.save(update_fields=["state", "claimed_at", "last_error", "next_attempt_at", "updated_at"])
             logger.info("SMS %s: %s (interrupted)", message.pk, message.state)
             return None
+        if is_test_phone(message.phone, message.user):  # became a test account after it was queued
+            message.state, message.last_error = SmsState.SKIPPED_TEST, TEST_ACCOUNT
+            message.save(update_fields=["state", "last_error", "updated_at"])
+            return None
         message.attempts += 1
         message.claimed_at = now
         message.save(update_fields=["attempts", "claimed_at", "updated_at"])
@@ -200,10 +222,20 @@ def send(pk, now=None):
     """One attempt for one due message. Never raises; returns the message (None when not due or taken)."""
     try:
         message = _claim(pk, now)
-        if message is None:
-            return None
+    except Exception as exc:  # noqa: BLE001
+        logger.error("SMS %s: not claimed (%s)", pk, type(exc).__name__)
+        return None
+    if message is None:
+        return None
+    return _attempt(message)
+
+
+def _attempt(message, text=None):
+    """One HotSMS request for a claimed message (text: what is sent when the stored body is masked). Never raises."""
+    pk = message.pk
+    try:
         try:
-            answer = hotsms.send(provider_mobile(message.phone), message.body)
+            answer = hotsms.send(provider_mobile(message.phone), text or message.body)
         except hotsms.NotReached:
             if message.attempts >= MAX_ATTEMPTS:
                 message.state = SmsState.FAILED
@@ -233,3 +265,36 @@ def send(pk, now=None):
 def send_now(message):
     """The admin's test SMS: this one message at once, in the request."""
     return send(message.pk) or SmsMessage.objects.get(pk=message.pk)
+
+
+def send_immediately(phone, purpose, masked_body, text, dedupe_key, user=None):
+    """A phone code: the user is waiting, so it goes now, in the request. The row is written already claimed, so
+    the background run never takes it; only the masked text is stored. Never retried: a message that did not go is
+    FAILED (the user asks for a new code)."""
+    message = queue(phone, purpose, masked_body, dedupe_key, user=user, attempts=1, claimed_at=timezone.now())
+    if message.state != SmsState.QUEUED or message.sent_at:
+        return message
+    message = _attempt(message, text) or SmsMessage.objects.get(pk=message.pk)
+    if message.state == SmsState.QUEUED:
+        message.state, message.next_attempt_at = SmsState.FAILED, None
+        message.last_error = "تعذّر الوصول إلى HotSMS."
+        message.save(update_fields=["state", "next_attempt_at", "last_error", "updated_at"])
+    return message
+
+
+RESENDABLE = (SmsState.FAILED, SmsState.UNKNOWN)
+
+
+def can_resend(message):
+    """«إعادة الإرسال»: FAILED or UNKNOWN, never a phone code (its stored text is masked; the user asks again)."""
+    return message.state in RESENDABLE and message.purpose != SmsPurpose.PHONE_CODE
+
+
+def resend(message):
+    """A new message with the same text, linked to the old one, sent now. The old request_id is never reused."""
+    stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
+    new = queue(message.phone, message.purpose, message.body, f"resend:{message.pk}:{stamp}", user=message.user,
+                resend_of=message)
+    if new.state != SmsState.QUEUED:
+        return new
+    return send_now(new)

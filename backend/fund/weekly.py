@@ -321,8 +321,9 @@ def reconcile_settled(actor=None):
 
 
 def lazy(now=None):
-    """On admin fund API and app-config calls: settle what is due, run a check whose time has passed, send the
-    evening reminders, retry the outbox and start the SMS run. Never breaks the request it runs in."""
+    """On admin fund API and app-config calls, so also from the 15-minute cron (it pings app/config): settle what is
+    due, run a check whose time has passed, send the evening reminders, retry the outbox and start the SMS run.
+    Never breaks the request it runs in."""
     try:
         target = due_check(now)
         if target is not None:

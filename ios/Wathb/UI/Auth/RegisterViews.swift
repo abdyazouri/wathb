@@ -104,6 +104,10 @@ struct RegisterView: View {
     @State private var contactPhone = ""
     @State private var loading = false
     @State private var toast: String?
+    /// «تأكيد الرقم» (sms_otp_enabled): the token for the phone it was given for.
+    @State private var phoneToken: (phone: String, token: String)?
+    /// The number being confirmed (the sheet carries it, so it is the one typed when «تسجيل» was tapped).
+    @State private var confirmingPhone: PhoneToConfirm?
 
     var body: some View {
         ScrollView {
@@ -136,29 +140,60 @@ struct RegisterView: View {
         .navigationTitle("إنشاء حساب")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toast)
+        .sheet(item: $confirmingPhone) { target in
+            let number = target.phone
+            PhoneCodeSheet(title: "تأكيد رقم الهاتف", phone: number,
+                           send: { try await API.sendCode(phone: number, purpose: CodePurpose.register) },
+                           verify: { code in
+                               let token = try await API.verifyCode(phone: number, purpose: CodePurpose.register, code: code)
+                               phoneToken = (number, token)
+                               submit()
+                           })
+        }
     }
 
+    /// With sms_otp_enabled the phone is confirmed with a code first; otherwise as before.
     private func register() {
         let worker = role == "WORKER"
         let missing = phone.isBlank || password.isBlank ||
             (worker ? fullName.isBlank : legalName.isBlank || contactName.isBlank || contactPhone.isBlank)
         guard !missing else { toast = "يرجى ملء جميع الحقول المطلوبة"; return }
+        if Session.shared.smsOtpEnabled && phoneToken?.phone != phone.trimmed {
+            confirmingPhone = PhoneToConfirm(phone: phone.trimmed)
+            return
+        }
+        submit()
+    }
+
+    private func submit() {
+        let worker = role == "WORKER"
+        let token = phoneToken?.phone == phone.trimmed ? phoneToken?.token : nil
         loading = true
         Task {
             defer { loading = false }
             do {
                 let user = worker
                     ? try await API.registerWorker(.init(phone: phone.trimmed, password: password,
-                                                         fullName: fullName.trimmed, consentVersion: consentVersion))
+                                                         fullName: fullName.trimmed, consentVersion: consentVersion,
+                                                         phoneToken: token))
                     : try await API.registerBusiness(.init(phone: phone.trimmed, password: password,
                                                            legalName: legalName.trimmed, contactName: contactName.trimmed,
-                                                           contactPhone: contactPhone.trimmed, consentVersion: consentVersion))
+                                                           contactPhone: contactPhone.trimmed, consentVersion: consentVersion,
+                                                           phoneToken: token))
                 Session.shared.signedIn(role: user.role)
+            } catch let e as APIError where e.field("phone_token") != nil {
+                phoneToken = nil  // expired or used: confirm the number again
+                toast = e.message
             } catch {
                 toast = error.localizedDescription
             }
         }
     }
+}
+
+struct PhoneToConfirm: Identifiable {
+    let phone: String
+    var id: String { phone }
 }
 
 /// Shown on launch when the user turned on Face ID login. The saved session is used only

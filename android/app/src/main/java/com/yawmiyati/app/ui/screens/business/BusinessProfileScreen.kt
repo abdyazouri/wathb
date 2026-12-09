@@ -144,6 +144,8 @@ fun BusinessProfileScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        // «تأكيد رقمي» / «رقم مؤكَّد» (only with sms_otp_enabled).
+                        com.yawmiyati.app.ui.components.PhoneVerificationSection()
                         if (!profile.email.isNullOrBlank()) {
                             Text(
                                 text = "البريد: ${profile.email}",

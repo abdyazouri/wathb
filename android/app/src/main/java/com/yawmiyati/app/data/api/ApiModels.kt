@@ -27,6 +27,8 @@ data class RegisterWorkerRequest(
     val role: String = "WORKER",
     @SerializedName("full_name") val fullName: String,
     @SerializedName("consent_version") val consentVersion: Int,
+    /** From auth/phone/verify/ (purpose REGISTER, same phone); null is left out of the JSON. */
+    @SerializedName("phone_token") val phoneToken: String? = null,
 )
 
 data class RegisterBusinessRequest(
@@ -38,6 +40,7 @@ data class RegisterBusinessRequest(
     @SerializedName("contact_phone") val contactPhone: String,
     val email: String? = null,
     @SerializedName("consent_version") val consentVersion: Int,
+    @SerializedName("phone_token") val phoneToken: String? = null,
 )
 
 // RegisterView returns {user, access, refresh} on 201
@@ -57,13 +60,48 @@ data class UserResponse(
     /** An admin gave a temporary password; the user must choose a new one first. */
     @SerializedName("must_change_password") val mustChangePassword: Boolean = false,
     /** The account must accept the current consent before anything else (ConsentGate). */
-    @SerializedName("consent_required") val consentRequired: Boolean = false
+    @SerializedName("consent_required") val consentRequired: Boolean = false,
+    /** The account confirmed its phone with an SMS code («رقم مؤكَّد»). */
+    @SerializedName("phone_verified") val phoneVerified: Boolean = false
 )
 
 data class ChangePasswordRequest(
     @SerializedName("current_password") val currentPassword: String,
     @SerializedName("new_password") val newPassword: String
 )
+
+// ── SMS phone codes (auth/phone/…, auth/password/reset/) ─────────────────────
+
+/** purpose: [PhoneCodePurpose.REGISTER] or [PhoneCodePurpose.RESET_PASSWORD]. */
+data class SendPhoneCodeRequest(val phone: String, val purpose: String)
+
+data class PhoneCodeSentResponse(
+    val detail: String? = null,
+    @SerializedName("resend_after") val resendAfter: Int? = null,
+    @SerializedName("expires_in") val expiresIn: Int? = null,
+)
+
+data class VerifyPhoneCodeRequest(val phone: String, val purpose: String, val code: String)
+
+data class PhoneTokenResponse(
+    @SerializedName("phone_token") val phoneToken: String,
+    @SerializedName("expires_in") val expiresIn: Int? = null,
+)
+
+data class MyPhoneCodeRequest(val code: String)
+
+data class PasswordResetRequest(
+    val phone: String,
+    @SerializedName("phone_token") val phoneToken: String,
+    @SerializedName("new_password") val newPassword: String,
+)
+
+data class DetailResponse(val detail: String? = null)
+
+object PhoneCodePurpose {
+    const val REGISTER = "REGISTER"
+    const val RESET_PASSWORD = "RESET_PASSWORD"
+}
 
 data class TemporaryPasswordResponse(@SerializedName("temporary_password") val temporaryPassword: String)
 

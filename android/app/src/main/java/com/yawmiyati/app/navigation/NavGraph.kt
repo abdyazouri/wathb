@@ -34,6 +34,7 @@ import com.yawmiyati.app.ui.screens.admin.AdminMainScreen
 import com.yawmiyati.app.ui.screens.auth.ChangePasswordScreen
 import com.yawmiyati.app.ui.screens.auth.CONSENT_VERSION
 import com.yawmiyati.app.ui.screens.auth.ConsentScreen
+import com.yawmiyati.app.ui.screens.auth.ForgotPasswordScreen
 import com.yawmiyati.app.ui.screens.auth.LoginScreen
 import com.yawmiyati.app.ui.screens.auth.RegisterScreen
 import com.yawmiyati.app.ui.screens.business.BusinessAssignmentDetailScreen
@@ -59,7 +60,12 @@ fun startRouteFor(isLoggedIn: Boolean, biometricLogin: Boolean, homeRoute: Strin
 private const val BLOCKED_BUSINESS_KEY = "blocked_business"
 
 /** Routes where nobody is signed in yet (or the saved session is still locked). */
-private val signedOutRoutes = setOf(Screen.Login.route, Screen.Unlock.route, Screen.Consent.route)
+private val signedOutRoutes = setOf(
+    Screen.Login.route, Screen.Unlock.route, Screen.Consent.route, Screen.ForgotPassword.route
+)
+
+/** Set on the login entry by «نسيت كلمة السر؟» once the password changed; shown there once. */
+private const val PASSWORD_RESET_MESSAGE_KEY = "password_reset_message"
 
 @Composable
 fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit = {}) {
@@ -124,8 +130,13 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
 
     NavHost(navController = navController, startDestination = startDestination) {
 
-        composable(Screen.Login.route) {
+        composable(Screen.Login.route) { entry ->
+            val resetMessage by entry.savedStateHandle
+                .getStateFlow<String?>(PASSWORD_RESET_MESSAGE_KEY, null).collectAsState()
             LoginScreen(
+                message = resetMessage,
+                onMessageShown = { entry.savedStateHandle[PASSWORD_RESET_MESSAGE_KEY] = null },
+                onForgotPassword = { navController.navigate(Screen.ForgotPassword.route) { launchSingleTop = true } },
                 onLoginSuccess = { role ->
                     val dest = when {
                         PasswordChange.required.value -> Screen.ChangePassword.route
@@ -140,6 +151,18 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                     }
                 },
                 onNavigateToRegister = { navController.navigate(Screen.Consent.route) }
+            )
+        }
+
+        composable(Screen.ForgotPassword.route) {
+            ForgotPasswordScreen(
+                onDone = { message ->
+                    navController.previousBackStackEntry?.savedStateHandle?.set(PASSWORD_RESET_MESSAGE_KEY, message)
+                    if (!navController.popBackStack(Screen.Login.route, inclusive = false)) {
+                        navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
+                    }
+                },
+                onBack = { navController.popBackStack() }
             )
         }
 
