@@ -147,16 +147,19 @@ struct FormField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.wathb(14, .medium)).foregroundStyle(Brand.muted)
-            field
-                .font(.wathb(17))
-                .keyboardType(keyboard)
-                .textContentType(contentType)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .fieldBox()
-                .onChange(of: text) { _, new in
-                    if arabicDigits, new.arabicDigits != new { text = new.arabicDigits }
-                }
+            if arabicDigits {
+                // Mapped as typed, in the text field's own delegate: rewriting the binding afterwards (onChange)
+                // raced with fast typing and lost keystrokes («45» became «٤»).
+                ArabicDigitsTextField(text: $text, keyboard: keyboard).fieldBox()
+            } else {
+                field
+                    .font(.wathb(17))
+                    .keyboardType(keyboard)
+                    .textContentType(contentType)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .fieldBox()
+            }
         }
     }
 
@@ -287,5 +290,78 @@ struct SupportedLabel: View {
             .foregroundStyle(Brand.primary)
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(Brand.successContainer, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// Typing into a number field with Arabic-Indic digits (٠–٩), whatever the keyboard sends (0–9 or ۰–۹).
+enum ArabicDigitsInput {
+    static func normalise(_ text: String) -> String {
+        String(text.map { c -> Character in
+            guard let d = c.wholeNumberValue, c.isASCII || ("۰"..."۹").contains(c) else { return c }
+            return Character(UnicodeScalar(0x0660 + d)!)
+        })
+    }
+
+    /// The text after one edit as UIKit reports it (range in UTF-16), and where the caret goes (UTF-16 offset).
+    static func edit(_ text: String, range: NSRange, replacement: String) -> (text: String, caret: Int) {
+        let inserted = normalise(replacement)
+        let ns = text as NSString
+        guard range.location != NSNotFound, NSMaxRange(range) <= ns.length else {
+            let all = normalise(text) + inserted
+            return (all, (all as NSString).length)
+        }
+        return (ns.replacingCharacters(in: range, with: inserted), range.location + (inserted as NSString).length)
+    }
+}
+
+/// A number field that shows Arabic-Indic digits. Each keystroke or paste is applied once, synchronously, in
+/// shouldChangeCharactersIn: the field and the binding get the same text at the same moment, so nothing rewrites
+/// the field later and no keystroke can be lost. The binding holds the Arabic-Indic text; senders use asciiDigits.
+struct ArabicDigitsTextField: UIViewRepresentable {
+    @Binding var text: String
+    var keyboard: UIKeyboardType = .numberPad
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.delegate = context.coordinator
+        field.keyboardType = keyboard
+        let base = UIFont(name: "thmanyahsans-Regular", size: 17) ?? .systemFont(ofSize: 17)
+        field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base)
+        field.adjustsFontForContentSizeCategory = true
+        field.textAlignment = .left  // digits sit on the left in this right-to-left app, as before
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+        field.spellCheckingType = .no
+        field.tintColor = UIColor(Brand.primary)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.text = ArabicDigitsInput.normalise(text)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.parent = self
+        let shown = ArabicDigitsInput.normalise(text)
+        if field.text != shown { field.text = shown }  // only a change from outside the field (e.g. a reset)
+        if field.keyboardType != keyboard { field.keyboardType = keyboard }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: ArabicDigitsTextField
+        init(_ parent: ArabicDigitsTextField) { self.parent = parent }
+
+        func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange,
+                       replacementString string: String) -> Bool {
+            let result = ArabicDigitsInput.edit(field.text ?? "", range: range, replacement: string)
+            field.text = result.text
+            if let caret = field.position(from: field.beginningOfDocument, offset: result.caret) {
+                field.selectedTextRange = field.textRange(from: caret, to: caret)
+            }
+            parent.text = result.text
+            field.sendActions(for: .editingChanged)
+            return false
+        }
     }
 }

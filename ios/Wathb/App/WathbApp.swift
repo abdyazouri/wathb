@@ -6,12 +6,27 @@ struct WathbApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Entry()
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, Locale(identifier: "ar"))
                 .font(.wathb(16))
                 .tint(Brand.primary)
         }
+    }
+}
+
+/// The app, or (Debug builds only, for the UI tests) the job form alone with no server: `-UITestJobForm`.
+private struct Entry: View {
+    var body: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-UITestJobForm") {
+            NavigationStack { JobForm(buttonTitle: "نشر فرصة العمل") { _ in nil } }
+        } else {
+            RootView()
+        }
+        #else
+        RootView()
+        #endif
     }
 }
 
