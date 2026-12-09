@@ -64,6 +64,12 @@ class WebhookTests(TestCase):
         self.m.refresh_from_db()
         self.assertEqual(self.m.delivery_status, "")
 
+    def test_mobile_in_972_form_matches(self, _):
+        self.client.get(self.url, report(to="972599123456"))
+        self.assertEqual(SmsDeliveryReport.objects.get().message, self.m)
+        self.m.refresh_from_db()
+        self.assertEqual(self.m.delivery_status, DeliveryStatus.DELIVERED)
+
     def test_mobile_must_agree(self, _):
         self.client.get(self.url, report(to="970569999999"))
         self.assertIsNone(SmsDeliveryReport.objects.get().message)

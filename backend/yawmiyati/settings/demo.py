@@ -84,6 +84,8 @@ EMAIL_SENDING_ENABLED = False  # the fund's emails stay in «البريد الص
 SMS_SENDING_ENABLED = False  # no SMS leaves the demo, and it never calls HotSMS
 HOTSMS_API_TOKEN = ""
 SMS_WAGE_REMINDERS_ENABLED = False
+SMS_OTP_ENABLED = False
+SMS_PHONE_VERIFICATION_REQUIRED = False
 JAWWAL_PAY_AUTOMATIC = False
 PAYMENT_PROVIDER = "jawwal"
 

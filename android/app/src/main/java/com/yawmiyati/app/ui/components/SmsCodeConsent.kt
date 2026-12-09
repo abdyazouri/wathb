@@ -17,24 +17,36 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.phone.SmsRetriever
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Status
+import com.yawmiyati.app.viewmodels.toAsciiDigits
 
 /** The first standalone run of 4–8 digits in an SMS, e.g. the Jawwal Pay confirmation code. */
 fun extractSmsCode(message: String?): String? =
     message?.let { Regex("(?<!\\d)\\d{4,8}(?!\\d)").find(it)?.value }
 
+private val PHONE_CODE = Regex("(?<![0-9٠-٩۰-۹])[0-9٠-٩۰-۹]{6}(?![0-9٠-٩۰-۹])")
+
+/** Wathb's own phone code: the 6 digits in «رمز وثب: 123456\nلا تعطه لأحد.», as 0–9. */
+fun extractPhoneCode(message: String?): String? =
+    message?.let { PHONE_CODE.find(it)?.value?.toAsciiDigits() }
+
 /**
  * SMS User Consent API: when the next SMS with a code arrives, Android asks the user once
  * whether Wathb may read *that one message*. No READ_SMS permission. Returns the function
- * that starts listening (call it right after asking Jawwal Pay to send the code).
+ * that starts listening (call it right before asking Jawwal Pay, or Wathb, to send the code).
+ * [extract] picks the code out of the message ([extractPhoneCode] for Wathb's own 6-digit codes).
  * The code goes only into the code field; it is never logged or stored.
  */
 @Composable
-fun rememberSmsCodeConsent(onCode: (String) -> Unit): () -> Unit {
+fun rememberSmsCodeConsent(
+    extract: (String?) -> String? = ::extractSmsCode,
+    onCode: (String) -> Unit,
+): () -> Unit {
     val context = LocalContext.current
     val currentOnCode by rememberUpdatedState(onCode)
+    val currentExtract by rememberUpdatedState(extract)
     val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            extractSmsCode(result.data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE))?.let(currentOnCode)
+            currentExtract(result.data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE))?.let(currentOnCode)
         }
     }
 

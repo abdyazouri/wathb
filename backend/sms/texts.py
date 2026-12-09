@@ -13,3 +13,13 @@ def wage_worker(date):
 
 def wage_business(date):
     return f"وَثْب: سجّل في التطبيق دفع أجور يوم {Fmt('ar').short(date)} ليصلكم الدعم."
+
+
+def phone_code(code):
+    """A Wathb phone code. Android's SMS User Consent API reads it (a 4–10 character code with digits)."""
+    return f"رمز وثب: {code}\nلا تعطه لأحد."
+
+
+def phone_code_masked():
+    """What SmsMessage.body keeps: never the code."""
+    return phone_code("••••••")

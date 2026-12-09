@@ -36,6 +36,7 @@ class NotificationType(models.TextChoices):
     DAILY_SUPPORT_PAID = "DAILY_SUPPORT_PAID", "حصة دعم يومية"
     WORKER_ABSENCE = "WORKER_ABSENCE", "تسجيل غياب"
     SMS_ALERT = "SMS_ALERT", "تنبيه الرسائل النصية"
+    PASSWORD_CHANGED = "PASSWORD_CHANGED", "تغيير كلمة المرور"
 
 
 class Notification(models.Model):

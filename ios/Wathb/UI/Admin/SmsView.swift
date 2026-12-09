@@ -11,6 +11,8 @@ struct SmsView: View {
     @State private var confirmConnect = false
     @State private var previewing = false
     @State private var result: (text: String, ok: Bool)?
+    @State private var resending: SmsMessageInfo?
+    @State private var toast: String?
 
     var body: some View {
         ScrollView {
@@ -42,6 +44,17 @@ struct SmsView: View {
         } message: {
             Text("تصل رسالة قصيرة ثابتة إلى رقمك المسجّل في وَثْب، وتُحسب من رصيد HotSMS.")
         }
+        .toast($toast)
+        .alert(resending?.state == "UNKNOWN" ? "قد تصل الرسالة مرتين" : "إعادة الإرسال؟",
+               isPresented: Binding(get: { resending != nil }, set: { if !$0 { resending = nil } }),
+               presenting: resending) { m in
+            Button(m.state == "UNKNOWN" ? "أعد الإرسال رغم ذلك" : "إعادة الإرسال") { resend(m) }
+            Button("تراجع", role: .cancel) {}
+        } message: { m in
+            Text(m.state == "UNKNOWN"
+                 ? "لا نعرف إن وصلت هذه الرسالة: ربما وصلت. إن أعدت إرسالها قد تصل مرتين، وتُحسب من الرصيد."
+                 : "تُرسل رسالة جديدة بالنص نفسه إلى الرقم نفسه، وتُحسب من الرصيد.")
+        }
         .alert("ربط الويب هوك؟", isPresented: $confirmConnect) {
             Button("ربط") { connect() }
             Button("تراجع", role: .cancel) {}
@@ -70,6 +83,12 @@ struct SmsView: View {
             Text("المرسل: \(s.sender)").font(.wathb(12)).foregroundStyle(Brand.muted)
             Text(s.wageReminders ? "تذكيرات الأجور بالرسائل النصية: تعمل" : "تذكيرات الأجور بالرسائل النصية: متوقفة")
                 .font(.wathb(12)).foregroundStyle(Brand.muted)
+            if let c = s.phoneCodes {
+                let full = c.last24h >= c.dailyCap || c.lastHour >= c.hourlyCap
+                Text("رموز التحقق آخر ٢٤ ساعة: \(c.last24h.arabic) من \(c.dailyCap.arabic)، وآخر ساعة: \(c.lastHour.arabic) من \(c.hourlyCap.arabic)")
+                    .font(.wathb(12, full ? .medium : .regular))
+                    .foregroundStyle(full ? Brand.error : Brand.muted)
+            }
         }
         .card()
     }
@@ -157,6 +176,14 @@ struct SmsView: View {
             if !m.lastError.isEmpty {
                 Note(text: m.lastError, background: m.state == "UNKNOWN" ? Brand.note : Brand.errorContainer)
             }
+            if m.resendOf != nil {
+                Label("إعادة إرسال", systemImage: "arrow.uturn.left").font(.wathb(12)).foregroundStyle(Brand.muted)
+            }
+            if m.canResend == true {
+                Button { resending = m } label: { Label("إعادة الإرسال", systemImage: "arrow.clockwise") }
+                    .font(.wathb(14, .medium)).foregroundStyle(Brand.primary)
+                    .disabled(busy != nil)
+            }
             Text(ArabicFormat.date(m.createdAt)).font(.wathb(12)).foregroundStyle(Brand.muted)
         }
         .card()
@@ -180,6 +207,18 @@ struct SmsView: View {
                 let r = try await API.sendTestSms()
                 result = (r.message, r.ok)
             } catch { result = (error.localizedDescription, false) }
+            await load()
+        }
+    }
+
+    private func resend(_ m: SmsMessageInfo) {
+        busy = "resend"
+        Task {
+            defer { busy = nil }
+            do {
+                let new = try await API.resendSms(m.id, confirmUnknown: m.state == "UNKNOWN")
+                toast = new.state == "SENT" ? "أُعيد الإرسال" : (new.lastError.isEmpty ? new.stateDisplay : new.lastError)
+            } catch { toast = error.localizedDescription }
             await load()
         }
     }

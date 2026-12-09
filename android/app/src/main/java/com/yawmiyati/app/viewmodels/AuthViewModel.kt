@@ -14,7 +14,7 @@ sealed class AuthUiState {
     object Idle : AuthUiState()
     object Loading : AuthUiState()
     data class Success(val user: UserResponse) : AuthUiState()
-    data class Error(val message: String) : AuthUiState()
+    data class Error(val message: String, val phoneTokenRejected: Boolean = false) : AuthUiState()
     object LoggedOut : AuthUiState()
 }
 
@@ -59,7 +59,23 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun registerWorker(phone: String, password: String, fullName: String, consentVersion: Int) {
+    /** The registration form's first problem (checked before an SMS code is sent), or null. */
+    fun registrationProblem(
+        role: String, phone: String, password: String, fullName: String,
+        legalName: String, contactName: String, contactPhone: String,
+    ): String? {
+        val missing = phone.isBlank() || password.isBlank() || if (role == "WORKER") fullName.isBlank()
+            else legalName.isBlank() || contactName.isBlank() || contactPhone.isBlank()
+        return if (missing) "يرجى ملء جميع الحقول المطلوبة" else null
+    }
+
+    fun showError(message: String) {
+        _uiState.value = AuthUiState.Error(message)
+    }
+
+    fun registerWorker(
+        phone: String, password: String, fullName: String, consentVersion: Int, phoneToken: String? = null
+    ) {
         if (phone.isBlank() || password.isBlank() || fullName.isBlank()) {
             _uiState.value = AuthUiState.Error("يرجى ملء جميع الحقول المطلوبة")
             return
@@ -67,16 +83,17 @@ class AuthViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.value = AuthUiState.Loading
             _uiState.value = when (val result = repository.registerWorker(
-                phone, password, fullName, consentVersion)) {
+                phone, password, fullName, consentVersion, phoneToken)) {
                 is AuthResult.Success -> AuthUiState.Success(result.data)
-                is AuthResult.Error -> AuthUiState.Error(result.message)
+                is AuthResult.Error -> AuthUiState.Error(result.message, result.phoneTokenRejected)
             }
         }
     }
 
     fun registerBusiness(
         phone: String, password: String,
-        legalName: String, contactName: String, contactPhone: String, consentVersion: Int
+        legalName: String, contactName: String, contactPhone: String, consentVersion: Int,
+        phoneToken: String? = null
     ) {
         if (phone.isBlank() || password.isBlank() || legalName.isBlank() ||
             contactName.isBlank() || contactPhone.isBlank()
@@ -87,10 +104,10 @@ class AuthViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.value = AuthUiState.Loading
             _uiState.value = when (val result = repository.registerBusiness(
-                phone, password, legalName, contactName, contactPhone, consentVersion
+                phone, password, legalName, contactName, contactPhone, consentVersion, phoneToken
             )) {
                 is AuthResult.Success -> AuthUiState.Success(result.data)
-                is AuthResult.Error -> AuthUiState.Error(result.message)
+                is AuthResult.Error -> AuthUiState.Error(result.message, result.phoneTokenRejected)
             }
         }
     }

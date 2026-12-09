@@ -12,7 +12,11 @@ import com.yawmiyati.app.data.push.PushTokens
 
 sealed class AuthResult<out T> {
     data class Success<T>(val data: T) : AuthResult<T>()
-    data class Error(val message: String) : AuthResult<Nothing>()
+    data class Error(
+        val message: String,
+        /** Registration refused the phone_token (expired or used): the next try needs a new SMS code. */
+        val phoneTokenRejected: Boolean = false,
+    ) : AuthResult<Nothing>()
 }
 
 class AuthRepository(private val tokenManager: TokenManager) {
@@ -44,12 +48,13 @@ class AuthRepository(private val tokenManager: TokenManager) {
     }
 
     suspend fun registerWorker(
-        phone: String, password: String, fullName: String, consentVersion: Int
+        phone: String, password: String, fullName: String, consentVersion: Int,
+        phoneToken: String? = null,
     ): AuthResult<UserResponse> {
         return try {
             val response = api.registerWorker(
                 RegisterWorkerRequest(phone, password, fullName = fullName,
-                    consentVersion = consentVersion)
+                    consentVersion = consentVersion, phoneToken = phoneToken)
             )
             if (response.isSuccessful) {
                 val body = response.body()!!
@@ -59,7 +64,7 @@ class AuthRepository(private val tokenManager: TokenManager) {
                 PushTokens.registerInBackground()
                 AuthResult.Success(body.user)
             } else {
-                AuthResult.Error(parseErrorMessage(response.errorBody()?.string()))
+                registrationError(response.errorBody()?.string())
             }
         } catch (e: Exception) {
             AuthResult.Error(networkMessage(e))
@@ -68,7 +73,8 @@ class AuthRepository(private val tokenManager: TokenManager) {
 
     suspend fun registerBusiness(
         phone: String, password: String,
-        legalName: String, contactName: String, contactPhone: String, consentVersion: Int
+        legalName: String, contactName: String, contactPhone: String, consentVersion: Int,
+        phoneToken: String? = null,
     ): AuthResult<UserResponse> {
         return try {
             val response = api.registerBusiness(
@@ -77,7 +83,8 @@ class AuthRepository(private val tokenManager: TokenManager) {
                     legalName = legalName,
                     contactName = contactName,
                     contactPhone = contactPhone,
-                    consentVersion = consentVersion
+                    consentVersion = consentVersion,
+                    phoneToken = phoneToken
                 )
             )
             if (response.isSuccessful) {
@@ -87,7 +94,7 @@ class AuthRepository(private val tokenManager: TokenManager) {
                 PushTokens.registerInBackground()
                 AuthResult.Success(body.user)
             } else {
-                AuthResult.Error(parseErrorMessage(response.errorBody()?.string()))
+                registrationError(response.errorBody()?.string())
             }
         } catch (e: Exception) {
             AuthResult.Error(networkMessage(e))
@@ -166,6 +173,11 @@ class AuthRepository(private val tokenManager: TokenManager) {
     }
 
     private fun parseErrorMessage(body: String?): String = ApiErrors.message(body)
+
+    private fun registrationError(body: String?) = AuthResult.Error(
+        parseErrorMessage(body),
+        phoneTokenRejected = body?.contains("\"phone_token\"") == true,
+    )
 
     private fun networkMessage(e: Exception): String = when {
         e is java.net.SocketTimeoutException -> "انتهت مهلة الاتصال بالخادم"

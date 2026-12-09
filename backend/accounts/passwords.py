@@ -1,4 +1,4 @@
-"""Admin password reset and the user's own password change.
+"""Admin password reset, the user's own password change, and a reset by SMS code (sms.phone_api).
 
 An admin gives a WORKER or BUSINESS a temporary password (shown to the admin once, never stored
 in clear); every session of the user ends and the account is flagged, so the API accepts nothing
@@ -56,3 +56,32 @@ def change_password(user, new_password, ip_address=None):
         user.save(update_fields=["password", "must_change_password"])
         AuditEvent.objects.create(actor=user, action="password_changed", model_name="User",
                                   object_id=str(user.pk), details={"forced": forced}, ip_address=ip_address)
+
+
+def reset_password_by_sms(user, new_password, ip_address=None, code=None):
+    """A worker or business proved the phone with a code: new password, every refresh token blacklisted (sessions
+    elsewhere end), audited, and the user is told (on the devices still registered, so the owner sees it if it was not
+    them)."""
+    from audit.models import AuditEvent
+    from accounts.deletion import _blacklist_refresh_tokens
+    from django.utils import timezone
+    from notifications.models import Notification, NotificationType
+
+    if user.role not in RESETTABLE_ROLES:
+        raise ValueError("only workers and businesses")
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.must_change_password = False
+        fields = ["password", "must_change_password"]
+        if not user.phone_verified_at:
+            user.phone_verified_at = timezone.now()
+            fields.append("phone_verified_at")
+        user.save(update_fields=fields)
+        _blacklist_refresh_tokens(user)
+        AuditEvent.objects.create(actor=user, action="password_reset_by_sms", model_name="User",
+                                  object_id=str(user.pk), details={"role": user.role,
+                                                                   "phone_code": code.pk if code else None},
+                                  ip_address=ip_address)
+        Notification.objects.create(
+            recipient=user, notification_type=NotificationType.PASSWORD_CHANGED, title="تغيّرت كلمة المرور",
+            body="غُيّرت كلمة مرور حسابك برمز وصل إلى رقمك. إن لم تكن أنت، تواصل مع الدعم فورًا.")

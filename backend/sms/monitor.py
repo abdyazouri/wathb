@@ -98,3 +98,18 @@ def alert(account, now=None):
         account.save(update_fields=["low_credit_alerted_on", "webhook_alerted_on"])
         logger.info("SMS account alerts: %s", ", ".join(sent))
     return sent
+
+
+def otp_cap_alert(cap, now=None):
+    """The global cap on phone codes was reached: one notification a day to the admins. Returns whether sent."""
+    from yawmiyati.money import to_arabic_indic
+    today = (now or timezone.now()).astimezone(GAZA).date()
+    SmsAccount.get()
+    if not SmsAccount.objects.filter(pk=1).exclude(otp_cap_alerted_on=today).update(otp_cap_alerted_on=today):
+        return False
+    limit, window = ((settings.SMS_OTP_HOURLY_CAP, "في ساعة") if cap == "hourly"
+                     else (settings.SMS_OTP_DAILY_CAP, "في يوم"))
+    _notify_admins(f"بلغت رموز التحقق الحد ({to_arabic_indic(limit)} {window}): لا تُرسل رموز جديدة حتى ينخفض العدد. "
+                   "قد يكون أحدهم يطلب رموزًا كثيرة؛ افتح «الرسائل النصية».")
+    logger.info("SMS phone-code cap reached (%s): admins told", cap)
+    return True

@@ -137,6 +137,8 @@ fun WorkerProfileScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        // «تأكيد رقمي» / «رقم مؤكَّد» (only with sms_otp_enabled).
+                        com.yawmiyati.app.ui.components.PhoneVerificationSection()
                         if (profile.isVerified) {
                             Text(
                                 text = "موثّق ✓",

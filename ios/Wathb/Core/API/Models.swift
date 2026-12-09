@@ -21,6 +21,8 @@ struct RegisterWorkerRequest: Encodable {
     let role = "WORKER"
     let fullName: String
     let consentVersion: Int
+    /// From «تأكيد الرقم» at registration (only when sms_otp_enabled); not sent when nil.
+    var phoneToken: String? = nil
 }
 
 struct RegisterBusinessRequest: Encodable {
@@ -31,6 +33,7 @@ struct RegisterBusinessRequest: Encodable {
     let contactName: String
     let contactPhone: String
     let consentVersion: Int
+    var phoneToken: String? = nil
 }
 
 struct RegisterResponse: Decodable { let user: User; let access: String; let refresh: String }
@@ -44,6 +47,8 @@ struct User: Decodable {
     let mustChangePassword: Bool?
     /// The account must accept the current consent (18+ and the privacy policy) before anything else.
     let consentRequired: Bool?
+    /// The number was confirmed with a code sent by SMS.
+    let phoneVerified: Bool?
 }
 
 // MARK: - Jobs
@@ -449,6 +454,9 @@ struct AppConfig: Decodable {
     let supportWhatsapp: String?
     /// true on the demo service only (wathb.onrender.com).
     let demoMode: Bool?
+    /// Phone codes by SMS: code at registration, «نسيت كلمة السر؟», «تأكيد رقمي» (absent from an older server).
+    let smsOtpEnabled: Bool?
+    let phoneVerificationRequired: Bool?
 }
 
 struct Empty: Decodable {}

@@ -174,6 +174,16 @@ class ReminderSmsTests(DailyBase):
         self.assertEqual(SmsMessage.objects.count(), 2)
 
     @override_settings(SMS_WAGE_REMINDERS_ENABLED=True)
+    def test_never_to_a_test_account(self):
+        from sms.models import SmsMessage, SmsState
+        tester = self.worker()
+        tester.worker_profile.is_test = True
+        tester.worker_profile.save(update_fields=["is_test"])
+        self.work(tester, status="AWAITING_ACK", proof="")
+        daily.send_reminders(gaza(D1, 18, 30))
+        self.assertEqual(SmsMessage.objects.get(user=tester).state, SmsState.SKIPPED_TEST)
+
+    @override_settings(SMS_WAGE_REMINDERS_ENABLED=True)
     def test_the_daily_list_shows_the_sms_undelivered_first(self):
         from sms.models import DeliveryStatus, SmsMessage, SmsState
         reached = self.work(self.worker("واصل"), status="AWAITING_ACK", proof="", day=PAST)

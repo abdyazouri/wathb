@@ -11,7 +11,8 @@ class TextLengthTests(SimpleTestCase):
         year = [datetime.date(2026, 1, 1) + datetime.timedelta(days=n) for n in range(365)]
         rendered = {"TEST": [texts.TEST],
                     "wage_worker": [texts.wage_worker(d) for d in year],
-                    "wage_business": [texts.wage_business(d) for d in year]}
+                    "wage_business": [texts.wage_business(d) for d in year],
+                    "phone_code": [texts.phone_code("999999"), texts.phone_code_masked()]}
         for name, bodies in rendered.items():
             longest = max(bodies, key=len)
             self.assertLessEqual(len(longest), texts.ONE_SEGMENT, f"{name}: {len(longest)} «{longest}»")
@@ -20,3 +21,10 @@ class TextLengthTests(SimpleTestCase):
         for body in (texts.wage_worker(datetime.date(2026, 12, 28)), texts.wage_business(datetime.date(2026, 12, 28))):
             self.assertTrue(body.startswith("وَثْب: "))
             self.assertNotIn("₪", body)
+
+    def test_the_code_suits_androids_sms_user_consent(self):
+        import re
+        body = texts.phone_code("012345")
+        self.assertIn("012345", body)
+        self.assertTrue(re.search(r"(?<![0-9])[0-9]{6}(?![0-9])", body))
+        self.assertNotIn("012345", texts.phone_code_masked())

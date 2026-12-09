@@ -55,6 +55,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     # Set when an admin gives a temporary password; the API refuses everything except choosing
     # a new one until the user does (accounts.authentication).
     must_change_password = models.BooleanField(default=False)
+    # Set when the user entered a code sent by SMS to this number (sms.codes); cleared when the number changes.
+    phone_verified_at = models.DateTimeField(null=True, blank=True)
 
     USERNAME_FIELD = "phone"
     REQUIRED_FIELDS = ["role"]

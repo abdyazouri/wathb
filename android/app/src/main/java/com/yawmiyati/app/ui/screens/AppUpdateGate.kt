@@ -37,6 +37,7 @@ import com.yawmiyati.app.BuildConfig
 import com.yawmiyati.app.YawmiyatiApp
 import com.yawmiyati.app.data.api.AppConfigResponse
 import com.yawmiyati.app.data.api.ConfigApi
+import com.yawmiyati.app.data.auth.SmsOtp
 import com.yawmiyati.app.ui.theme.WathbDeepTeal
 
 private sealed interface ConfigState {
@@ -55,6 +56,7 @@ fun AppUpdateGate(content: @Composable () -> Unit) {
         state = try {
             val config = ConfigApi.service.getConfig()
             YawmiyatiApp.instance.supportWhatsapp = config.supportWhatsapp
+            SmsOtp.apply(config)  // SMS code flows; stay off if the config does not load
             ConfigState.Ready(config)
         } catch (_: Exception) {
             ConfigState.Failed
