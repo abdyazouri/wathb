@@ -205,7 +205,8 @@ def _send_in_thread(pk, code, ip):
 
 
 def _send(row, code, ip):
-    message = outbox.send_immediately(row.phone, SmsPurpose.PHONE_CODE, texts.phone_code_masked(), texts.phone_code(code),
+    message = outbox.send_immediately(row.phone, SmsPurpose.PHONE_CODE, texts.phone_code_masked(row.purpose),
+                                      texts.phone_code(code, row.purpose),
                                       f"code:{row.pk}", user=row.user)
     PhoneCode.objects.filter(pk=row.pk).update(sms=message)
     audit("phone_code_sent", row, ip, actor=row.user, sms_state=message.state)

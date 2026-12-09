@@ -12,7 +12,8 @@ class TextLengthTests(SimpleTestCase):
         rendered = {"TEST": [texts.TEST],
                     "wage_worker": [texts.wage_worker(d) for d in year],
                     "wage_business": [texts.wage_business(d) for d in year],
-                    "phone_code": [texts.phone_code("999999"), texts.phone_code_masked()]}
+                    "phone_code": [t for p in texts.PHONE_CODE_TEXTS
+                                   for t in (texts.phone_code("999999", p), texts.phone_code_masked(p))]}
         for name, bodies in rendered.items():
             longest = max(bodies, key=len)
             self.assertLessEqual(len(longest), texts.ONE_SEGMENT, f"{name}: {len(longest)} «{longest}»")
@@ -24,7 +25,17 @@ class TextLengthTests(SimpleTestCase):
 
     def test_the_code_suits_androids_sms_user_consent(self):
         import re
-        body = texts.phone_code("012345")
-        self.assertIn("012345", body)
-        self.assertTrue(re.search(r"(?<![0-9])[0-9]{6}(?![0-9])", body))
-        self.assertNotIn("012345", texts.phone_code_masked())
+        # The same pattern as android SmsCodeConsent.extractPhoneCode.
+        pattern = re.compile(r"(?<![0-9٠-٩۰-۹])[0-9٠-٩۰-۹]{6}(?![0-9٠-٩۰-۹])")
+        for purpose in ("REGISTER", "RESET_PASSWORD", "VERIFY_PHONE"):
+            body = texts.phone_code("012345", purpose)
+            self.assertEqual(pattern.findall(body), ["012345"], purpose)
+            self.assertTrue(body.endswith("\nلا تعطه لأحد."))
+            masked = texts.phone_code_masked(purpose)
+            self.assertNotIn("012345", masked)
+            self.assertEqual(masked, body.replace("012345", "••••••"))
+
+    def test_each_purpose_has_its_words(self):
+        self.assertTrue(texts.phone_code("1", "REGISTER").startswith("رمز التسجيل في تطبيق وثب: "))
+        self.assertTrue(texts.phone_code("1", "RESET_PASSWORD").startswith("رمز استعادة كلمة السر في تطبيق وثب: "))
+        self.assertTrue(texts.phone_code("1", "VERIFY_PHONE").startswith("رمز تأكيد رقمك في تطبيق وثب: "))

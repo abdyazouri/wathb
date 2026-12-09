@@ -84,7 +84,7 @@ class SendAndVerifyTests(CodeBase):
         call = self.fake.calls[0]["json"]
         code = self.last_code()
         self.assertEqual(call["mobile"], "970599123456")
-        self.assertRegex(call["message"], r"^رمز وثب: \d{6}\nلا تعطه لأحد\.$")
+        self.assertRegex(call["message"], r"^رمز التسجيل في تطبيق وثب: \d{6}\nلا تعطه لأحد\.$")
         self.assertLessEqual(len(call["message"]), 70)
         row = PhoneCode.objects.get()
         self.assertEqual((row.phone, row.purpose, row.ip_address), (E164, CodePurpose.REGISTER, "10.0.0.1"))
@@ -92,7 +92,7 @@ class SendAndVerifyTests(CodeBase):
         self.assertEqual(row.code_hash, codes.code_hash(code, E164, CodePurpose.REGISTER))
         self.assertEqual(row.sms.state, SmsState.SENT)
         self.assertNotIn(code, row.sms.body)  # stored masked
-        self.assertIn("••••••", row.sms.body)
+        self.assertEqual(row.sms.body, "رمز التسجيل في تطبيق وثب: ••••••\nلا تعطه لأحد.")
         r = self.verify(code)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(r.data["phone_token"])
@@ -377,6 +377,7 @@ class ResetTests(CodeBase):
         refresh = RefreshToken.for_user(user)
         self.reset_request()
         self.assertEqual(self.sms_sent(), 1)
+        self.assertTrue(self.fake.calls[-1]["json"]["message"].startswith("رمز استعادة كلمة السر في تطبيق وثب: "))
         token = self.verify(self.last_code(), purpose=CodePurpose.RESET_PASSWORD).data["phone_token"]
         body = {"phone": PHONE, "phone_token": token, "new_password": "123"}
         r = self.client.post("/api/v1/auth/password/reset/", body, content_type="application/json")
@@ -463,6 +464,8 @@ class MyNumberTests(CodeBase):
         self.assertFalse(me["phone_verified"])
         r = self.client.post("/api/v1/auth/phone/me/send-code/", **self.auth(user))
         self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(self.fake.calls[-1]["json"]["message"].startswith("رمز تأكيد رقمك في تطبيق وثب: "))
+        self.assertEqual(SmsMessage.objects.get().body, "رمز تأكيد رقمك في تطبيق وثب: ••••••\nلا تعطه لأحد.")
         r = self.client.post("/api/v1/auth/phone/me/verify/", {"code": self.last_code()},
                              content_type="application/json", **self.auth(user))
         self.assertEqual(r.status_code, 200, r.content)

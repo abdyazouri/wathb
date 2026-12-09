@@ -155,7 +155,7 @@ class AdminApiTests(TestCase):
     def test_no_resend_for_sent_messages_codes_or_non_admins(self):
         ok_msg = SmsMessage.objects.create(phone="+970599000003", purpose=SmsPurpose.TEST, body="x", dedupe_key="s",
                                            state=SmsState.SENT)
-        code = SmsMessage.objects.create(phone="+970599000003", purpose=SmsPurpose.PHONE_CODE, body="رمز وثب: ••••••",
+        code = SmsMessage.objects.create(phone="+970599000003", purpose=SmsPurpose.PHONE_CODE, body="رمز تأكيد رقمك في تطبيق وثب: ••••••",
                                          dedupe_key="c", state=SmsState.FAILED)
         for m in (ok_msg, code):
             self.assertEqual(self.call("post", f"messages/{m.pk}/resend/", data={})[0].status_code, 400)
