@@ -15,11 +15,19 @@ def wage_business(date):
     return f"وَثْب: سجّل في التطبيق دفع أجور يوم {Fmt('ar').short(date)} ليصلكم الدعم."
 
 
-def phone_code(code):
-    """A Wathb phone code. Android's SMS User Consent API reads it (a 4–10 character code with digits)."""
-    return f"رمز وثب: {code}\nلا تعطه لأحد."
+PHONE_CODE_TEXTS = {
+    "REGISTER": "رمز التسجيل في تطبيق وثب: {code}\nلا تعطه لأحد.",
+    "RESET_PASSWORD": "رمز استعادة كلمة السر في تطبيق وثب: {code}\nلا تعطه لأحد.",
+    "VERIFY_PHONE": "رمز تأكيد رقمك في تطبيق وثب: {code}\nلا تعطه لأحد.",
+}
 
 
-def phone_code_masked():
-    """What SmsMessage.body keeps: never the code."""
-    return phone_code("••••••")
+def phone_code(code, purpose):
+    """A Wathb phone code, worded by purpose (sms.models.CodePurpose). Android's SMS User Consent API reads it (a
+    4–10 character code with digits)."""
+    return PHONE_CODE_TEXTS[purpose].format(code=code)
+
+
+def phone_code_masked(purpose):
+    """What SmsMessage.body keeps: the same text, never the code."""
+    return phone_code("••••••", purpose)
