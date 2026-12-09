@@ -5,8 +5,8 @@
 
 Each run, idempotently: the weekly check whose time (Wednesday 18:00 Asia/Gaza) has passed, if it has not run;
 the settlement of weeks that ended seven days ago or more; the evening reminders of the daily support payments
-(each sent once); and the pending fund emails (retried, spaced out, five attempts at most). Running it often is
-safe: it decides itself whether anything is due.
+(each sent once); the pending fund emails (retried, spaced out, five attempts at most); the queued SMS and the
+HotSMS account check (every six hours). Running it often is safe: it decides itself whether anything is due.
 """
 import datetime
 
@@ -30,6 +30,14 @@ class Command(BaseCommand):
         emails = mailer.send_due()
         if emails:
             self.stdout.write(f"Fund emails sent: {emails}.")
+        from sms import monitor, outbox
+        texts = outbox.run_due()  # here, not on a background thread: the command ends when it returns
+        if texts:
+            self.stdout.write(f"SMS sent: {texts}.")
+        try:
+            monitor.check_due()
+        except Exception as exc:  # noqa: BLE001: the fund's work above is done; the check runs again next time
+            self.stderr.write(f"HotSMS account check failed ({type(exc).__name__}).")
         if options.get("week"):
             try:
                 target = datetime.date.fromisoformat(options["week"])

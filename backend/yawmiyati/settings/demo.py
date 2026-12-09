@@ -81,6 +81,9 @@ TEMPLATES = [{**TEMPLATES[0], "OPTIONS": {  # noqa: F405
 # ── nothing leaves the demo ─────────────────────────────────────────────────────
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 EMAIL_SENDING_ENABLED = False  # the fund's emails stay in «البريد الصادر», whatever the variables say
+SMS_SENDING_ENABLED = False  # no SMS leaves the demo, and it never calls HotSMS
+HOTSMS_API_TOKEN = ""
+SMS_WAGE_REMINDERS_ENABLED = False
 JAWWAL_PAY_AUTOMATIC = False
 PAYMENT_PROVIDER = "jawwal"
 

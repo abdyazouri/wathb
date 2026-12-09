@@ -35,6 +35,7 @@ class NotificationType(models.TextChoices):
     SUPPORTED_OPPORTUNITIES = "SUPPORTED_OPPORTUNITIES", "فرص عمل مدعومة"
     DAILY_SUPPORT_PAID = "DAILY_SUPPORT_PAID", "حصة دعم يومية"
     WORKER_ABSENCE = "WORKER_ABSENCE", "تسجيل غياب"
+    SMS_ALERT = "SMS_ALERT", "تنبيه الرسائل النصية"
 
 
 class Notification(models.Model):

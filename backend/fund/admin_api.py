@@ -655,9 +655,28 @@ class SettleNowView(FundAdminView):
 
 # ── daily support payments (fund.daily) ─────────────────────────────────────────
 
-def business_day_json(d):
+def reminder_sms_json(message):
+    """The worker's reminder SMS, when one was queued: its state and, once reported, its delivery."""
+    if message is None:
+        return None
+    from sms.models import FAILED_DELIVERY
+    if message.delivery_status:
+        display = message.get_delivery_status_display()
+    else:
+        display = message.get_state_display()
+    return {"state": message.state, "delivery_status": message.delivery_status, "display": f"الرسالة النصية: {display}",
+            "failed": message.delivery_status in FAILED_DELIVERY}
+
+
+def business_day_json(d, reminders=None):
+    """reminders: daily.worker_sms() for the listed days (one query); looked up for this day when absent. Workers
+    whose reminder SMS did not reach them come first: the admin calls them."""
     from fund import daily
     from yawmiyati.money import to_arabic_indic
+    if reminders is None:
+        reminders = daily.worker_sms([d])
+    sms = {w.worker_id: reminder_sms_json(reminders.get((d.key, w.worker_id))) for w in d.workers}
+    workers = sorted(d.workers, key=lambda w: not (sms[w.worker_id] or {}).get("failed"))
     wallet = d.business.support_wallet
     return {
         "key": d.key, "programme": {"id": d.programme.pk, "name": d.programme.name},
@@ -674,7 +693,8 @@ def business_day_json(d):
         "blocked_reason": "يتجاوز المبلغ المحجوز لهذا الأسبوع" if daily.over_reserve(d) else None,
         "workers": [{"assignment_id": str(w.assignment_id), "name": w.name, "status": w.status,
                      "status_display": daily.WORKER_LABELS[w.status],
-                     "call": {"name": w.name, "phone": w.phone} if w.call else None} for w in d.workers],
+                     "call": {"name": w.name, "phone": w.phone} if w.call else None,
+                     "reminder_sms": sms[w.worker_id]} for w in workers],
     }
 
 
@@ -696,8 +716,10 @@ class DailyListView(FundAdminView):
         if request.query_params.get("programme", "").isdigit():
             programmes = programmes.filter(pk=request.query_params["programme"])
         groups = {}
-        for d in daily.business_days(programmes, start, end):
-            groups.setdefault(d.date, []).append(business_day_json(d))
+        days = daily.business_days(programmes, start, end)
+        reminders = daily.worker_sms(days)
+        for d in days:
+            groups.setdefault(d.date, []).append(business_day_json(d, reminders))
         return Response([{"date": day.isoformat(), "days": rows} for day, rows in sorted(groups.items(), reverse=True)])
 
 

@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "programmes",
     "fund",
     "moderation",
+    "sms",
 ]
 
 MIDDLEWARE = [
@@ -231,3 +232,14 @@ EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=not EMAIL_USE_SSL, cast=bool)
 EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=8, cast=int)  # the Chuffed webhook answers within 10 seconds
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="")  # e.g. "Wathb Fund <fund@wathb.quotefather.com>"
 FUND_REPLY_TO = config("FUND_REPLY_TO", default="")
+
+# SMS through HotSMS (sms app, REST API v2). Nothing is sent unless SMS_SENDING_ENABLED is true. HOTSMS_API_TOKEN is
+# the static API token from the HotSMS portal (Settings > Security); HOTSMS_SENDER the approved sender name.
+# HOTSMS_DLR_KEY guards the delivery-report webhook (/hooks/hotsms/dlr/): HotSMS does not sign its requests.
+SMS_SENDING_ENABLED = config("SMS_SENDING_ENABLED", default=False, cast=bool)
+HOTSMS_API_TOKEN = config("HOTSMS_API_TOKEN", default="")
+HOTSMS_SENDER = config("HOTSMS_SENDER", default="Wathb")
+HOTSMS_DLR_KEY = config("HOTSMS_DLR_KEY", default="")
+SMS_LOW_CREDIT_THRESHOLD = config("SMS_LOW_CREDIT_THRESHOLD", default=200, cast=int)
+# The evening wage reminders of fund programmes also go by SMS (fund.daily.send_reminders).
+SMS_WAGE_REMINDERS_ENABLED = config("SMS_WAGE_REMINDERS_ENABLED", default=False, cast=bool)
