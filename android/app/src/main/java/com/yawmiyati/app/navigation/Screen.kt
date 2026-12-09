@@ -41,4 +41,11 @@ sealed class Screen(val route: String) {
         fun createRoute(assignmentId: String, workerPhone: String, businessPhone: String, assignmentStatus: String) =
             "worker_assignment/$assignmentId/${workerPhone.replace("/", "%2F")}/${businessPhone.replace("/", "%2F").replace("+", "%2B")}/$assignmentStatus"
     }
+    /** An assignment opened by its id alone (from a notification): the screen loads the rest. */
+    object WorkerAssignmentById : Screen("worker_assignment_by_id/{assignmentId}") {
+        fun createRoute(assignmentId: String) = "worker_assignment_by_id/$assignmentId"
+    }
+    object BusinessAssignmentById : Screen("business_assignment_by_id/{assignmentId}") {
+        fun createRoute(assignmentId: String) = "business_assignment_by_id/$assignmentId"
+    }
 }

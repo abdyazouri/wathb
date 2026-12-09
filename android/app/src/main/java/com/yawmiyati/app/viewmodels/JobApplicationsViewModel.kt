@@ -3,6 +3,7 @@ package com.yawmiyati.app.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yawmiyati.app.data.api.JobApplicationResponse
+import com.yawmiyati.app.data.api.JobListingResponse
 import com.yawmiyati.app.data.jobs.JobRepository
 import com.yawmiyati.app.data.jobs.JobResult
 import com.yawmiyati.app.data.moderation.ModerationRepository
@@ -36,10 +37,17 @@ class JobApplicationsViewModel(
     private val _actionState = MutableStateFlow<ApplicationActionState>(ApplicationActionState.Idle)
     val actionState: StateFlow<ApplicationActionState> = _actionState
 
+    /** The job itself (for its «مدعومة» label); null until loaded or if it could not be. */
+    private val _job = MutableStateFlow<JobListingResponse?>(null)
+    val job: StateFlow<JobListingResponse?> = _job
+
     private var currentJobId: String = ""
 
     fun loadApplications(jobId: String) {
         currentJobId = jobId
+        viewModelScope.launch {
+            (repository.getJob(jobId) as? JobResult.Success)?.let { _job.value = it.data }
+        }
         viewModelScope.launch {
             _uiState.value = ApplicationsUiState.Loading
             _uiState.value = when (val result = repository.listApplications(jobId)) {

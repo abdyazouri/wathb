@@ -2,6 +2,7 @@ package com.yawmiyati.app.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yawmiyati.app.data.api.AssignmentResponse
 import com.yawmiyati.app.data.api.AttendanceResponse
 import com.yawmiyati.app.data.api.AttendanceSubmitRequest
 import com.yawmiyati.app.data.api.CompletionResponse
@@ -46,9 +47,21 @@ class BusinessAssignmentViewModel(
     private val _actionState = MutableStateFlow<AssignmentWorkActionState>(AssignmentWorkActionState.Idle)
     val actionState: StateFlow<AssignmentWorkActionState> = _actionState
 
+    /** The assignment as the server has it (worker phone, status) — needed when opened from a notification by id. */
+    private val _assignment = MutableStateFlow<AssignmentResponse?>(null)
+    val assignment: StateFlow<AssignmentResponse?> = _assignment
+
     fun load(assignmentId: String) {
+        loadAssignment(assignmentId)
         loadAttendance(assignmentId)
         loadCompletion(assignmentId)
+    }
+
+    private fun loadAssignment(assignmentId: String) {
+        viewModelScope.launch {
+            val r = repository.getAssignment(assignmentId)
+            if (r is AssignmentResult.Success) _assignment.value = r.data
+        }
     }
 
     private fun loadAttendance(assignmentId: String) {

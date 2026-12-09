@@ -72,6 +72,12 @@ fun BusinessAssignmentDetailScreen(
     var showCancelDialog by remember { mutableStateOf(false) }
     var showCompleteConfirm by remember { mutableStateOf(false) }
     var currentStatus by remember { mutableStateOf(assignmentStatus) }
+    val loaded by viewModel.assignment.collectAsState()
+    // Opened from a notification by id alone: the phone and status come from the server.
+    val workerPhone = workerPhone.ifBlank { loaded?.workerPhone.orEmpty() }
+    LaunchedEffect(loaded) {
+        if (currentStatus.isBlank()) loaded?.status?.let { currentStatus = it }
+    }
 
     LaunchedEffect(assignmentId) { viewModel.load(assignmentId) }
 

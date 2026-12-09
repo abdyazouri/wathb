@@ -1,5 +1,6 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import com.yawmiyati.app.data.push.HomeTab
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,10 +41,24 @@ fun WorkerMainScreen(
     onOpenBlocked: () -> Unit = {},
     blockedBusiness: Boolean = false,
     onBlockedBusinessShown: () -> Unit = {},
+    /** A tab to open (from a tapped notification); [onTabOpened] clears it. */
+    openTab: HomeTab? = null,
+    onTabOpened: () -> Unit = {},
     authViewModel: AuthViewModel = viewModel(),
     jobsViewModel: JobsViewModel = viewModel()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(openTab) {
+        val tab = openTab ?: return@LaunchedEffect
+        selectedTab = when (tab) {
+            HomeTab.JOBS -> 0
+            HomeTab.MY_WORK -> 1
+            HomeTab.ACCOUNT -> 3
+        }
+        // New supported opportunities: show the list as it is now.
+        if (tab == HomeTab.JOBS) jobsViewModel.refresh()
+        onTabOpened()
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 

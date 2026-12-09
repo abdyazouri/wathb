@@ -1,5 +1,6 @@
 package com.yawmiyati.app.ui.screens.business
 
+import com.yawmiyati.app.data.push.HomeTab
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,10 +39,22 @@ fun BusinessMainScreen(
     onLogout: () -> Unit,
     onOpenBlocked: () -> Unit = {},
     onOpenSupportPayments: () -> Unit = {},
+    /** A tab to open (from a tapped notification); [onTabOpened] clears it. */
+    openTab: HomeTab? = null,
+    onTabOpened: () -> Unit = {},
     authViewModel: AuthViewModel = viewModel(),
     notificationsViewModel: NotificationsViewModel = viewModel()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(openTab) {
+        val tab = openTab ?: return@LaunchedEffect
+        selectedTab = when (tab) {
+            HomeTab.JOBS -> 0
+            HomeTab.MY_WORK -> 1
+            HomeTab.ACCOUNT -> 3
+        }
+        onTabOpened()
+    }
     val unreadCount by notificationsViewModel.unreadCount.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {

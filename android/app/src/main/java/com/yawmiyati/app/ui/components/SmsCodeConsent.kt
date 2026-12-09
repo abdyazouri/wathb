@@ -25,7 +25,13 @@ fun extractSmsCode(message: String?): String? =
 
 private val PHONE_CODE = Regex("(?<![0-9٠-٩۰-۹])[0-9٠-٩۰-۹]{6}(?![0-9٠-٩۰-۹])")
 
-/** Wathb's own phone code: the 6 digits in «رمز وثب: 123456\nلا تعطه لأحد.», as 0–9. */
+/**
+ * Wathb's own phone code, as 0–9: the 6 digits in the phone-code SMS, which names its purpose:
+ * - «رمز التسجيل في تطبيق وثب: 123456\nلا تعطه لأحد.» (registration)
+ * - «رمز استعادة كلمة السر في تطبيق وثب: 123456\nلا تعطه لأحد.» (password reset)
+ * - «رمز تأكيد رقمك في تطبيق وثب: 123456\nلا تعطه لأحد.» (confirming the number)
+ * Arabic-Indic digits are accepted too.
+ */
 fun extractPhoneCode(message: String?): String? =
     message?.let { PHONE_CODE.find(it)?.value?.toAsciiDigits() }
 

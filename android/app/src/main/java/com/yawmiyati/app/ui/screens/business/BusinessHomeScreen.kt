@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.data.api.JobListingResponse
+import com.yawmiyati.app.ui.components.SupportedNote
 import com.yawmiyati.app.ui.components.ConfirmCancelDialog
 import com.yawmiyati.app.ui.components.EmptyState
 import com.yawmiyati.app.ui.components.ErrorMessage
@@ -283,6 +284,10 @@ private fun BusinessJobCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary
             )
+            job.supportedNote?.let { note ->
+                Spacer(Modifier.height(8.dp))
+                SupportedNote(note)
+            }
             if (job.status == "DRAFT") {
                 Spacer(Modifier.height(8.dp))
                 Button(

@@ -14,6 +14,8 @@ import datetime
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from programmes.models import BusinessConfirmation
+
 
 class CampaignKind(models.TextChoices):
     PILOT = "PILOT", "تجريبية"
@@ -293,6 +295,12 @@ class DailyPayment(models.Model):
     reference = models.CharField(max_length=100, help_text="The transfer reference.")
     recorded_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
     recorded_at = models.DateTimeField(auto_now_add=True)
+    # The business confirms receipt or says «لم يصلني» (once), as for the institutions' weekly support payments.
+    business_status = models.CharField(max_length=20, choices=BusinessConfirmation.choices,
+                                       default=BusinessConfirmation.PENDING)
+    business_responded_at = models.DateTimeField(null=True, blank=True)
+    business_responded_by = models.ForeignKey("accounts.User", on_delete=models.SET_NULL, null=True, blank=True,
+                                              related_name="+")
 
     class Meta:
         ordering = ["-work_date", "business_id"]

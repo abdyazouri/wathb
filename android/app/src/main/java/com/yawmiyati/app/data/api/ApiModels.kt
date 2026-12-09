@@ -143,8 +143,13 @@ data class JobListingResponse(
     @SerializedName("is_funded") val isFunded: Boolean,
     @SerializedName("published_at") val publishedAt: String?,
     val version: Int,
-    @SerializedName("created_at") val createdAt: String
-)
+    @SerializedName("created_at") val createdAt: String,
+    /** «هذه الفرصة مدعومة من …» on an opportunity of an open programme; null otherwise or from older servers. */
+    @SerializedName("programme_note") val programmeNote: String? = null,
+) {
+    /** The «مدعومة» label to show, or null when the server sent none (or only blanks). */
+    val supportedNote: String? get() = programmeNote?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 // ── Worker profile ────────────────────────────────────────────────────────────
 
@@ -608,3 +613,39 @@ data class SupportPaymentResponse(
 ) {
     val isPending: Boolean get() = status == "PENDING"
 }
+
+/** The programme a day of fund support belongs to. */
+data class DailySupportProgramme(val id: Int, val name: String)
+
+/**
+ * One row of daily support from the Wathb fund in «دفعات الدعم» (GET programmes/daily-support/):
+ * a business-day of a programme, paid, ready, waiting for its workers, or held.
+ */
+data class DailySupportResponse(
+    /** "<programme>-<business>-<YYYYMMDD>". */
+    val id: String,
+    /** The recorded transfer; null until the day is paid. Used to confirm or deny it. */
+    @SerializedName("payment_id") val paymentId: Int? = null,
+    /** "YYYY-MM-DD". */
+    val date: String,
+    val programme: DailySupportProgramme? = null,
+    val workers: Int = 0,
+    /** Agorot. */
+    val amount: Long = 0,
+    @SerializedName("amount_display") val amountDisplay: String? = null,
+    /** PAID, READY, WAITING or HELD. */
+    val state: String,
+    @SerializedName("state_display") val stateDisplay: String? = null,
+    @SerializedName("paid_at") val paidAt: String? = null,
+    /** Masked, e.g. «••••1234». */
+    val reference: String? = null,
+    /** PENDING, CONFIRMED or NOT_RECEIVED; only once paid. */
+    val status: String? = null,
+    @SerializedName("status_display") val statusDisplay: String? = null,
+    @SerializedName("responded_at") val respondedAt: String? = null,
+    @SerializedName("can_respond") val canRespond: Boolean = false,
+) {
+    /** «استلمت» / «لم يصلني» are offered only for a paid day not answered yet. */
+    val canAnswer: Boolean get() = canRespond && paymentId != null
+}
+

@@ -6,6 +6,9 @@ struct NotificationsView: View {
     @State private var openJob: String?
     @State private var openApplicants: Job?
     @State private var openSupportPayments = false
+    @State private var openOpportunities = false
+    @State private var openAccount = false
+    @State private var openAssignment: Assignment?
 
     var body: some View {
         ScrollView {
@@ -43,6 +46,15 @@ struct NotificationsView: View {
         .navigationDestination(item: $openJob) { JobDetailView(jobId: $0) }
         .navigationDestination(item: $openApplicants) { ApplicantsView(job: $0) }
         .navigationDestination(isPresented: $openSupportPayments) { SupportPaymentsView() }
+        .navigationDestination(isPresented: $openOpportunities) {
+            if business { BusinessJobsView() } else { JobsView() }
+        }
+        .navigationDestination(isPresented: $openAccount) {
+            if business { BusinessProfileView() } else { WorkerProfileView() }
+        }
+        .navigationDestination(item: $openAssignment) { a in
+            if business { BusinessAssignmentDetailView(initial: a) } else { AssignmentDetailView(initial: a) }
+        }
     }
 
     private func row(_ n: AppNotification) -> some View {
@@ -70,19 +82,20 @@ struct NotificationsView: View {
         if !n.isRead {
             Task { _ = try? await API.markRead(n.id); await load() }
         }
-        // A support payment an institution recorded: the business opens «دفعات الدعم».
-        if n.relatedModel == "SupportPayment" {
-            if TokenStore.role == "BUSINESS" { openSupportPayments = true }
-            return
-        }
-        guard n.relatedModel == "JobListing", let id = n.relatedId, !id.isEmpty else { return }
-        if TokenStore.role == "BUSINESS" {
-            // A business opens the job's applicants (the job page is the worker's view).
-            Task { if let job = try? await API.job(id) { openApplicants = job } }
-        } else {
-            openJob = id
+        switch NotificationRouting.destination(type: n.notificationType, relatedModel: n.relatedModel,
+                                               relatedId: n.relatedId, role: TokenStore.role) {
+        case .supportPayments: openSupportPayments = true
+        case .opportunities: openOpportunities = true
+        case .account: openAccount = true
+        case .assignment(let id): Task { if let a = try? await API.assignment(id) { openAssignment = a } }
+        case .job(let id): openJob = id
+        // A business opens the job's applicants (the job page is the worker's view).
+        case .jobApplicants(let id): Task { if let job = try? await API.job(id) { openApplicants = job } }
+        case .list: break
         }
     }
+
+    private var business: Bool { TokenStore.role == "BUSINESS" }
 }
 
 /// A role this version does not know (the session is kept; the account can sign out here).

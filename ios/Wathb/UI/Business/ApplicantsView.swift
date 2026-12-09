@@ -17,6 +17,7 @@ struct ApplicantsView: View {
                     Text(job.title).font(.wathb(18, .bold))
                     Text("\(job.locationCity) · \(ArabicFormat.date(job.workDate)) · \(ArabicFormat.time(job.startTime))")
                         .font(.wathb(14)).foregroundStyle(Brand.muted)
+                    if let note = job.programmeNote, !note.isBlank { SupportedLabel(text: note).padding(.top, 4) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 

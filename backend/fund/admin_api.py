@@ -688,7 +688,12 @@ def business_day_json(d, reminders=None):
         "confirmed": d.confirmed, "counted": d.counted, "workers_total": len(d.workers),
         "rate": ils(d.rate), "amount": ils(d.amount),
         "wallet": {"number": wallet, "provider": d.business.support_wallet_provider} if wallet else None,
-        "payment": {"reference": d.payment.reference, "recorded_at": d.payment.recorded_at.isoformat()}
+        "payment": {"reference": d.payment.reference, "recorded_at": d.payment.recorded_at.isoformat(),
+                    # the business's answer: confirmed receipt, «لم يصلني», or not yet
+                    "business_status": d.payment.business_status,
+                    "business_status_display": d.payment.get_business_status_display(),
+                    "business_responded_at": d.payment.business_responded_at.isoformat()
+                    if d.payment.business_responded_at else None}
         if d.payment else None,
         "blocked_reason": "يتجاوز المبلغ المحجوز لهذا الأسبوع" if daily.over_reserve(d) else None,
         "workers": [{"assignment_id": str(w.assignment_id), "name": w.name, "status": w.status,

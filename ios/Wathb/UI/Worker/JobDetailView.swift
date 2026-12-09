@@ -70,6 +70,7 @@ struct JobDetailView: View {
         return VStack(alignment: .leading, spacing: 12) {
             Text(job.title).font(.wathb(22, .bold))
             Text(job.businessName).font(.wathb(15)).foregroundStyle(Brand.muted)
+            if let note = job.programmeNote, !note.isBlank { SupportedLabel(text: note) }
             Divider()
             Map(initialPosition: .region(MKCoordinateRegion(center: coordinate,
                                                             latitudinalMeters: 1500, longitudinalMeters: 1500))) {

@@ -336,3 +336,41 @@ def worker_sms(days):
     from sms.models import SmsMessage
     keys = {worker_sms_key(d, w.worker_id): (d.key, w.worker_id) for d in days for w in d.workers}
     return {keys[m.dedupe_key]: m for m in SmsMessage.objects.filter(dedupe_key__in=list(keys))}
+
+
+# ── the business's side («دفعات الدعم») ──────────────────────────────────────────
+
+def business_support_days(business, now=None):
+    """The business's own days in the fund's activated weeks, newest first."""
+    from programmes.models import FundingPath, Programme
+    programmes = Programme.objects.filter(funding_path=FundingPath.FUND, memberships__business=business).distinct()
+    days = [d for d in business_days(programmes, now=now) if d.business.pk == business.pk]
+    return sorted(days, key=lambda d: (d.date, d.programme.pk), reverse=True)
+
+
+@transaction.atomic
+def respond_to_payment(payment, business_user, received, ip=None):
+    """The business confirms a paid day or says «لم يصلني» (once). «لم يصلني» tells the admins."""
+    from accounts.models import Role, User
+    from notifications.models import Notification, NotificationType
+    from programmes.models import BusinessConfirmation
+    from programmes.views import Fmt
+    payment = DailyPayment.objects.select_for_update().select_related("programme", "business").get(pk=payment.pk)
+    if payment.business_status != BusinessConfirmation.PENDING:
+        raise DailyError("already_answered")
+    payment.business_status = BusinessConfirmation.CONFIRMED if received else BusinessConfirmation.NOT_RECEIVED
+    payment.business_responded_at = timezone.now()
+    payment.business_responded_by = business_user
+    payment.save(update_fields=["business_status", "business_responded_at", "business_responded_by"])
+    services.audit(business_user, "daily_support_confirmed" if received else "daily_support_not_received",
+                   "DailyPayment", payment.pk, ip=ip, programme_id=payment.programme_id,
+                   work_date=str(payment.work_date), amount=payment.amount)
+    if not received:
+        for admin in User.objects.filter(role=Role.ADMIN, is_active=True):
+            Notification.objects.create(
+                recipient=admin, notification_type=NotificationType.DAILY_SUPPORT_NOT_RECEIVED,
+                title="حصة يومية لم تصل",
+                body=(f"قالت {payment.business.legal_name} إن حصة الدعم عن يوم {Fmt('ar').date(payment.work_date)} "
+                      f"في {payment.programme.name} لم تصلها. راجع التحويل في «الدفع اليومي»."),
+                related_model="Programme", related_id=str(payment.programme_id))
+    return payment

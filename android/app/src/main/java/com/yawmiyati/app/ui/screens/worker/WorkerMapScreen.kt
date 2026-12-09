@@ -1,11 +1,12 @@
 package com.yawmiyati.app.ui.screens.worker
 
-import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,7 +57,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.ui.components.EmptyState
 import com.yawmiyati.app.ui.components.JobMapMarker
 import com.yawmiyati.app.ui.components.OsmMapView
+import com.yawmiyati.app.ui.components.SupportedNote
 import com.yawmiyati.app.ui.theme.WathbDeepTeal
+import com.yawmiyati.app.ui.utils.LOCATION_PERMISSION
+import com.yawmiyati.app.ui.utils.LOCATION_QUALITY
+import com.yawmiyati.app.ui.utils.approximateLocationProviders
 import com.yawmiyati.app.ui.utils.cityLatLng
 import com.yawmiyati.app.viewmodels.JobsUiState
 import com.yawmiyati.app.viewmodels.JobsViewModel
@@ -68,28 +73,22 @@ import kotlin.coroutines.resume
 private const val GAZA_LAT = 31.501
 private const val GAZA_LNG = 34.468
 
-private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+private fun hasLocationPermission(context: Context) =
+    ContextCompat.checkSelfPermission(context, LOCATION_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-private fun granted(context: Context, permission: String) =
-    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-/** Precise or approximate: Android 12+ lets the user grant approximate location only. */
-private fun hasLocationPermission(context: Context) = LOCATION_PERMISSIONS.any { granted(context, it) }
-
+/** One approximate fix (network or fused provider, balanced power), or null after 12 s. */
 @Suppress("MissingPermission")
 private suspend fun awaitLocation(context: Context): Pair<Double, Double>? =
     withTimeoutOrNull(12_000L) {
         suspendCancellableCoroutine { cont ->
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            // GPS needs precise location; with approximate only, the network provider is used.
-            val providers = if (granted(context, Manifest.permission.ACCESS_FINE_LOCATION))
-                listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-            else listOf(LocationManager.NETWORK_PROVIDER)
+            val providers = approximateLocationProviders().filter {
+                runCatching { lm.isProviderEnabled(it) }.getOrDefault(false)
+            }
 
             // Try cached location first (immediate)
             for (p in providers) {
-                if (!lm.isProviderEnabled(p)) continue
-                val last = lm.getLastKnownLocation(p)
+                val last = try { lm.getLastKnownLocation(p) } catch (_: SecurityException) { null }
                 if (last != null) {
                     cont.resume(Pair(last.latitude, last.longitude))
                     return@suspendCancellableCoroutine
@@ -108,10 +107,20 @@ private suspend fun awaitLocation(context: Context): Pair<Double, Double>? =
 
             var registered = false
             for (p in providers) {
-                if (lm.isProviderEnabled(p)) {
-                    lm.requestLocationUpdates(p, 0L, 0f, listener, Looper.getMainLooper())
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val request = LocationRequest.Builder(0L)
+                            .setQuality(LOCATION_QUALITY)
+                            .setMaxUpdates(1)
+                            .build()
+                        lm.requestLocationUpdates(p, request, ContextCompat.getMainExecutor(context), listener)
+                    } else {
+                        lm.requestLocationUpdates(p, 0L, 0f, listener, Looper.getMainLooper())
+                    }
                     registered = true
                     break
+                } catch (_: SecurityException) {
+                } catch (_: IllegalArgumentException) {
                 }
             }
 
@@ -135,15 +144,15 @@ fun WorkerMapScreen(
     var isLocating by remember { mutableStateOf(false) }
     var selectedJobId by remember { mutableStateOf<String?>(null) }
 
-    // Asks for precise and approximate together: on Android 12+ a request for precise alone is ignored.
+    // Approximate location only: the dialog offers no «precise» choice.
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        if (results.values.any { it }) scope.launch {
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) scope.launch {
             isLocating = true
             val loc = awaitLocation(context)
             if (loc != null) { workerLat = loc.first; workerLng = loc.second }
-            else snackbarHostState.showSnackbar("تعذّر تحديد موقعك — تأكد من تفعيل GPS")
+            else snackbarHostState.showSnackbar("تعذّر تحديد موقعك — تأكد من تفعيل خدمة الموقع")
             isLocating = false
         }
     }
@@ -158,11 +167,11 @@ fun WorkerMapScreen(
                         workerLat = loc.first
                         workerLng = loc.second
                     } else {
-                        snackbarHostState.showSnackbar("تعذّر تحديد موقعك — تأكد من تفعيل GPS")
+                        snackbarHostState.showSnackbar("تعذّر تحديد موقعك — تأكد من تفعيل خدمة الموقع")
                     }
                     isLocating = false
                 } else {
-                    locationPermissionLauncher.launch(LOCATION_PERMISSIONS)
+                    locationPermissionLauncher.launch(LOCATION_PERMISSION)
                 }
             }
         }
@@ -221,7 +230,7 @@ fun WorkerMapScreen(
                 }
             }
 
-            // GPS locate button — top-end, pushed down from edge
+            // Locate button (approximate location) — top-end, pushed down from edge
             FloatingActionButton(
                 onClick = doLocate,
                 modifier = Modifier
@@ -275,6 +284,10 @@ fun WorkerMapScreen(
                             ) {
                                 Icon(Icons.Filled.Close, contentDescription = "إغلاق")
                             }
+                        }
+                        job.supportedNote?.let { note ->
+                            Spacer(Modifier.height(8.dp))
+                            SupportedNote(note)
                         }
                         Spacer(Modifier.height(10.dp))
                         Button(

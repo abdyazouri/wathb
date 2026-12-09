@@ -44,6 +44,7 @@ import com.yawmiyati.app.ui.components.EmptyState
 import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.ReportDialog
+import com.yawmiyati.app.ui.components.SupportedNote
 import com.yawmiyati.app.viewmodels.ApplicationActionState
 import com.yawmiyati.app.viewmodels.ApplicationsUiState
 import com.yawmiyati.app.viewmodels.JobApplicationsViewModel
@@ -61,6 +62,7 @@ fun JobApplicationsScreen(
     viewModel: JobApplicationsViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val job by viewModel.job.collectAsState()
     val actionState by viewModel.actionState.collectAsState()
     val reportState by viewModel.reportState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -108,42 +110,48 @@ fun JobApplicationsScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
-        Refreshable(
-            isRefreshing = false,
-            onRefresh = { viewModel.loadApplications(jobId) },
-            modifier = Modifier.padding(padding)
-        ) {
-            when (val state = uiState) {
-                is ApplicationsUiState.Loading -> PullableState { LoadingIndicator() }
-                is ApplicationsUiState.Empty   -> PullableState { EmptyState(
-                    message = "لا توجد طلبات لفرصة العمل هذه بعد",
-                    modifier = Modifier.fillMaxSize()
-                ) }
-                is ApplicationsUiState.Error   -> PullableState { ErrorMessage(
-                    message = state.message,
-                    onRetry = { viewModel.loadApplications(jobId) }
-                ) }
-                is ApplicationsUiState.Success -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item { Spacer(Modifier.height(8.dp)) }
-                        items(state.applications, key = { it.id }) { app ->
-                            ApplicationCard(
-                                application = app,
-                                isActionLoading = actionState is ApplicationActionState.Loading,
-                                onOffer  = { viewModel.offerApplication(app.id) },
-                                onReject = { viewModel.rejectApplication(app.id) },
-                                onReport = { reportAppId = app.id },
-                                onManageAssignment = {
-                                    val assignId = app.assignmentId
-                                    if (assignId != null) onManageAssignment(assignId, app.workerPhone ?: "", app.assignmentStatus ?: "")
-                                }
-                            )
+        Column(modifier = Modifier.padding(padding)) {
+            // «هذه الفرصة مدعومة من …» when the job belongs to an open programme.
+            job?.supportedNote?.let { note ->
+                SupportedNote(note, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            }
+            Refreshable(
+                isRefreshing = false,
+                onRefresh = { viewModel.loadApplications(jobId) },
+                modifier = Modifier.weight(1f)
+            ) {
+                when (val state = uiState) {
+                    is ApplicationsUiState.Loading -> PullableState { LoadingIndicator() }
+                    is ApplicationsUiState.Empty   -> PullableState { EmptyState(
+                        message = "لا توجد طلبات لفرصة العمل هذه بعد",
+                        modifier = Modifier.fillMaxSize()
+                    ) }
+                    is ApplicationsUiState.Error   -> PullableState { ErrorMessage(
+                        message = state.message,
+                        onRetry = { viewModel.loadApplications(jobId) }
+                    ) }
+                    is ApplicationsUiState.Success -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            item { Spacer(Modifier.height(8.dp)) }
+                            items(state.applications, key = { it.id }) { app ->
+                                ApplicationCard(
+                                    application = app,
+                                    isActionLoading = actionState is ApplicationActionState.Loading,
+                                    onOffer  = { viewModel.offerApplication(app.id) },
+                                    onReject = { viewModel.rejectApplication(app.id) },
+                                    onReport = { reportAppId = app.id },
+                                    onManageAssignment = {
+                                        val assignId = app.assignmentId
+                                        if (assignId != null) onManageAssignment(assignId, app.workerPhone ?: "", app.assignmentStatus ?: "")
+                                    }
+                                )
+                            }
+                            item { Spacer(Modifier.height(16.dp)) }
                         }
-                        item { Spacer(Modifier.height(16.dp)) }
                     }
                 }
             }
