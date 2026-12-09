@@ -146,6 +146,55 @@ class RemindersTests(DailyBase):
         self.assertEqual(self.client.get("/api/v1/admin/fund/daily/", **self.auth(other)).status_code, 403)
 
 
+class ReminderSmsTests(DailyBase):
+    """SMS_WAGE_REMINDERS_ENABLED: the same evening reminders by SMS, once per worker per business-day (one SMS to
+    the business for all its undeclared workers); «الدفع اليومي» shows each worker's SMS, the undelivered first."""
+
+    def test_off_by_default(self):
+        from sms.models import SmsMessage
+        self.work(self.worker(), status="AWAITING_ACK", proof="")
+        self.assertEqual(daily.send_reminders(gaza(D1, 18, 30)), 1)
+        self.assertEqual(SmsMessage.objects.count(), 0)
+
+    @override_settings(SMS_WAGE_REMINDERS_ENABLED=True)
+    def test_queued_once_for_the_same_recipients(self):
+        from sms.models import SmsMessage, SmsPurpose, SmsState
+        awaiting = self.work(self.worker(), status="AWAITING_ACK", proof="")
+        self.work(self.worker(), status=None)
+        self.work(self.worker(), status=None)
+        self.assertEqual(daily.send_reminders(gaza(D1, 18, 30)), 3)
+        daily.send_reminders(gaza(D1, 22, 0))
+        worker_sms = SmsMessage.objects.get(purpose=SmsPurpose.WAGE_REMINDER_WORKER)
+        business_sms = SmsMessage.objects.get(purpose=SmsPurpose.WAGE_REMINDER_BUSINESS)
+        self.assertEqual((worker_sms.phone, worker_sms.user, worker_sms.state),
+                         (awaiting.worker.phone, awaiting.worker, SmsState.QUEUED))
+        self.assertEqual((business_sms.phone, business_sms.user), (self.b.user.phone, self.b.user))
+        for m in (worker_sms, business_sms):
+            self.assertLessEqual(len(m.body), 70)
+        self.assertEqual(SmsMessage.objects.count(), 2)
+
+    @override_settings(SMS_WAGE_REMINDERS_ENABLED=True)
+    def test_the_daily_list_shows_the_sms_undelivered_first(self):
+        from sms.models import DeliveryStatus, SmsMessage, SmsState
+        reached = self.work(self.worker("واصل"), status="AWAITING_ACK", proof="", day=PAST)
+        missed = self.work(self.worker("لم تصله"), status="AWAITING_ACK", proof="", day=PAST)
+        quiet = self.work(self.worker("بلا رسالة"), status=None, day=PAST)
+        daily.send_reminders(gaza(PAST, 19))
+        SmsMessage.objects.filter(user=reached.worker).update(state=SmsState.SENT,
+                                                              delivery_status=DeliveryStatus.DELIVERED)
+        SmsMessage.objects.filter(user=missed.worker).update(state=SmsState.SENT,
+                                                             delivery_status=DeliveryStatus.UNDELIVERED)
+        workers = self.client.get(f"/api/v1/admin/fund/daily/?from={PAST}&to={PAST}", **self.auth()).data[0][
+            "days"][0]["workers"]
+        self.assertEqual(workers[0]["name"], "لم تصله")
+        self.assertEqual(workers[0]["reminder_sms"]["display"], "الرسالة النصية: لم تصل")
+        self.assertTrue(workers[0]["reminder_sms"]["failed"])
+        by_name = {w["name"]: w["reminder_sms"] for w in workers}
+        self.assertEqual(by_name["واصل"]["delivery_status"], "DELIVERED")
+        self.assertIsNone(by_name["بلا رسالة"])  # its reminder went to the business
+        self.assertEqual(quiet.worker.sms_messages.count(), 0)
+
+
 class PaymentTests(DailyBase):
     def test_recording_a_payment_and_its_notification(self):
         self.work(self.worker())

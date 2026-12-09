@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.urls import path
 from django.http import JsonResponse
 from django.db import connection
@@ -39,6 +40,8 @@ def health(request):
             "migrations": migrations_status,
             # Whether the Firebase credentials loaded (push notifications); never their contents.
             "push": "ok" if push_configured() else "off",
+            # SMS: sending enabled and the HotSMS token set (never the token).
+            "sms": bool(settings.SMS_SENDING_ENABLED and settings.HOTSMS_API_TOKEN),
         },
         status=200 if healthy else 503,
     )

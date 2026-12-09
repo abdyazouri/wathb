@@ -62,6 +62,12 @@ LOGGING = {
             "level": "INFO",
             "propagate": False,
         },
+        # One line per SMS and per delivery report: ids, states and HotSMS codes; never a phone, text, key or token.
+        "sms": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "yawmiyati": {
             "handlers": ["console"],
             "level": "ERROR",

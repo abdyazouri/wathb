@@ -52,6 +52,6 @@ class HealthViewTests(TestCase):
             mock_conn.cursor.side_effect = Exception("connection refused")
             down = self.client.get(reverse("health"))
         self.assertEqual((ok.status_code, down.status_code), (200, 503))
-        self.assertEqual(set(ok.json()), {"status", "db", "migrations", "push"})
+        self.assertEqual(set(ok.json()), {"status", "db", "migrations", "push", "sms"})
         self.assertEqual(set(down.json()), set(ok.json()))
         self.assertEqual(down["Content-Type"], ok["Content-Type"])

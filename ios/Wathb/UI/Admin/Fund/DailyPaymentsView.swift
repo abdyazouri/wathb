@@ -100,6 +100,11 @@ struct DailyPaymentsView: View {
                 Spacer()
                 Text(w.statusDisplay).font(.wathb(12)).foregroundStyle(Brand.muted)
             }
+            if let sms = w.reminderSms {
+                Label(sms.display, systemImage: sms.failed ? "exclamationmark.bubble.fill" : "message")
+                    .font(.wathb(12, sms.failed ? .medium : .regular))
+                    .foregroundStyle(sms.failed ? Brand.error : Brand.muted)
+            }
             if let call = w.call, let url = Contact.call(call.phone) {
                 Button { openURL(url) } label: {
                     Label("اتصل بالعامل: \(call.name) \(call.phone.localPhone)", systemImage: "phone.fill")

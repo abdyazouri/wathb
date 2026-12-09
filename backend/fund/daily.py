@@ -12,14 +12,15 @@ the business's jobs in the programme (accepted, active or completed). Each worke
 States: PAID; HELD («موقوف لشكوى») while any wage dispute is open on any assignment of the business; READY when every
 worker is confirmed or absent and at least one is confirmed; otherwise WAITING. Share = support per day × confirmed
 workers, at most the business's daily capacity. The evening of the day, the unconfirmed are reminded (worker or
-business); from the end of the next day the admin sees «اتصل بالعامل» with the worker's name and phone, and the
-admin's phone confirmation (ADMIN_PHONE) counts.
+business; by SMS too when SMS_WAGE_REMINDERS_ENABLED); from the end of the next day the admin sees «اتصل بالعامل»
+with the worker's name and phone, and the admin's phone confirmation (ADMIN_PHONE) counts.
 """
 import datetime
 from collections import defaultdict
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -302,8 +303,36 @@ def send_reminders(now=None):
             except IntegrityError:
                 continue
             from accounts.models import User
+            recipient = recipient or User.objects.get(pk=w.worker_id)
             Notification.objects.create(
-                recipient=recipient or User.objects.get(pk=w.worker_id), notification_type=kind_type,
+                recipient=recipient, notification_type=kind_type,
                 title="تذكير", body=body, related_model="Assignment", related_id=str(w.assignment_id))
+            if settings.SMS_WAGE_REMINDERS_ENABLED:
+                _queue_sms(day, w, kind, recipient)
             sent += 1
     return sent
+
+
+def worker_sms_key(day, worker_id):
+    return f"wage-worker:{day.key}:{worker_id}"
+
+
+def _queue_sms(day, worker, kind, recipient):
+    """The same reminder by SMS (sms.outbox sends it): once per worker per business-day to the worker, once per
+    business-day to the business (one SMS for all its undeclared workers)."""
+    import sms
+    from sms import texts
+    from sms.models import SmsPurpose
+    if kind == "WORKER":
+        sms.queue(recipient.phone, SmsPurpose.WAGE_REMINDER_WORKER, texts.wage_worker(day.date),
+                  worker_sms_key(day, worker.worker_id), user=recipient)
+    else:
+        sms.queue(recipient.phone, SmsPurpose.WAGE_REMINDER_BUSINESS, texts.wage_business(day.date),
+                  f"wage-business:{day.key}", user=recipient)
+
+
+def worker_sms(days):
+    """{(day key, worker id): SmsMessage} of the workers' reminder SMS, in one query."""
+    from sms.models import SmsMessage
+    keys = {worker_sms_key(d, w.worker_id): (d.key, w.worker_id) for d in days for w in d.workers}
+    return {keys[m.dedupe_key]: m for m in SmsMessage.objects.filter(dedupe_key__in=list(keys))}

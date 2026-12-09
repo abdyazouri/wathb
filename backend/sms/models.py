@@ -1,0 +1,100 @@
+"""SMS through HotSMS (sms.outbox, sms.hotsms).
+
+SmsMessage: every SMS Wathb sends, written QUEUED by sms.queue() (idempotent on its dedupe key) and sent by the
+background run. One request per recipient, so a HotSMS request_id maps to one message. SmsDeliveryReport: every
+delivery report HotSMS calls back with, stored once. SmsAccount: the last reading of the credits and the webhook
+state (at most every six hours), and the day of the last alert of each kind.
+"""
+from django.conf import settings
+from django.db import models
+
+
+class SmsPurpose(models.TextChoices):
+    TEST = "TEST", "رسالة تجريبية"
+    WAGE_REMINDER_WORKER = "WAGE_REMINDER_WORKER", "تذكير العامل بتأكيد أجره"
+    WAGE_REMINDER_BUSINESS = "WAGE_REMINDER_BUSINESS", "تذكير المنشأة بتسجيل الدفع"
+
+
+class SmsState(models.TextChoices):
+    QUEUED = "QUEUED", "في الانتظار"
+    SENT = "SENT", "أُرسلت"
+    FAILED = "FAILED", "تعذّر الإرسال"
+    FILTERED = "FILTERED", "حجبها المزوّد"
+    UNKNOWN = "UNKNOWN", "غير مؤكدة"
+
+
+class DeliveryStatus(models.TextChoices):
+    DELIVERED = "DELIVERED", "وصلت"
+    UNDELIVERED = "UNDELIVERED", "لم تصل"
+    EXPIRED = "EXPIRED", "انتهت مهلتها"
+    REJECTED = "REJECTED", "رفضتها الشبكة"
+    UNKNOWN = "UNKNOWN", "غير معروف"
+
+
+FINAL_DELIVERY = (DeliveryStatus.DELIVERED, DeliveryStatus.UNDELIVERED, DeliveryStatus.EXPIRED,
+                  DeliveryStatus.REJECTED)
+FAILED_DELIVERY = (DeliveryStatus.UNDELIVERED, DeliveryStatus.EXPIRED, DeliveryStatus.REJECTED)
+
+
+class SmsMessage(models.Model):
+    phone = models.CharField(max_length=20, help_text="E.164 (+970…); sent without the plus.")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                             related_name="sms_messages")
+    purpose = models.CharField(max_length=30, choices=SmsPurpose.choices)
+    body = models.TextField()
+    dedupe_key = models.CharField(max_length=120, unique=True)
+    state = models.CharField(max_length=10, choices=SmsState.choices, default=SmsState.QUEUED, db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
+    claimed_at = models.DateTimeField(null=True, blank=True, help_text="Set while a request is in flight.")
+    last_error = models.CharField(max_length=200, blank=True, help_text="Short, in Arabic: never the body or phone.")
+    # HotSMS's answer, as given
+    provider_code = models.IntegerField(null=True, blank=True)
+    provider_message = models.CharField(max_length=200, blank=True)
+    request_id = models.CharField(max_length=32, blank=True, db_index=True)
+    sms_refs = models.JSONField(default=list, blank=True)
+    total_cost = models.CharField(max_length=20, blank=True)
+    segments = models.PositiveSmallIntegerField(null=True, blank=True)
+    filter_flag = models.CharField(max_length=20, blank=True)
+    filtered = models.CharField(max_length=20, blank=True)
+    # the delivery report (empty until one arrives)
+    delivery_status = models.CharField(max_length=12, choices=DeliveryStatus.choices, blank=True)
+    delivery_reported_at = models.DateTimeField(null=True, blank=True)
+    dlr_time = models.CharField(max_length=40, blank=True, help_text="HotSMS's {dlr_time}, as given.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+
+class SmsDeliveryReport(models.Model):
+    """One row per report HotSMS sends (raw values); a repeated report is stored once."""
+    request_id = models.CharField(max_length=64, blank=True)
+    mid = models.CharField(max_length=64, blank=True, help_text="HotSMS's {message_id}.")
+    mobile = models.CharField(max_length=20, blank=True)
+    status = models.CharField(max_length=16, blank=True)
+    status_code = models.CharField(max_length=8, blank=True)
+    dlr_time = models.CharField(max_length=40, blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+    message = models.ForeignKey(SmsMessage, on_delete=models.SET_NULL, null=True, blank=True, related_name="reports")
+
+    class Meta:
+        ordering = ["-received_at", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["request_id", "mobile", "status_code", "dlr_time"],
+                                               name="sms_report_once")]
+
+
+class SmsAccount(models.Model):
+    """A single row (pk=1): the last reading of the HotSMS account, and when each alert was last sent."""
+    checked_at = models.DateTimeField(null=True, blank=True)
+    credits = models.CharField(max_length=30, blank=True, help_text="data.credits, as given.")
+    webhook_state = models.CharField(max_length=20, blank=True)
+    check_error = models.CharField(max_length=200, blank=True)
+    low_credit_alerted_on = models.DateField(null=True, blank=True)
+    webhook_alerted_on = models.DateField(null=True, blank=True)
+
+    @classmethod
+    def get(cls):
+        return cls.objects.get_or_create(pk=1)[0]

@@ -341,7 +341,16 @@ struct DailyWorker: Decodable, Identifiable, Hashable {
     let status: String
     let statusDisplay: String
     let call: Call?
+    /// The worker's evening reminder SMS, when one was queued (absent from a server before SMS).
+    let reminderSms: ReminderSms?
     var id: String { assignmentId }
+
+    struct ReminderSms: Decodable, Hashable {
+        let state: String
+        let deliveryStatus: String
+        let display: String
+        let failed: Bool
+    }
 }
 
 struct BusinessDayInfo: Decodable, Identifiable, Hashable {

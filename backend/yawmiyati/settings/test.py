@@ -37,3 +37,9 @@ MEDIA_ROOT = "/tmp/yawmiyati_test_media/"
 # The fund: test-only keys (fund tests override them where it matters).
 DONOR_REF_HASH_KEY = "test-donor-reference-key"
 CHUFFED_WEBHOOK_SECRET = "test-chuffed-secret"
+
+# SMS: off unless a test switches it on; HotSMS is never called (tests mock sms.hotsms).
+SMS_SENDING_ENABLED = False
+HOTSMS_API_TOKEN = ""
+HOTSMS_DLR_KEY = "test-dlr-key"
+SMS_WAGE_REMINDERS_ENABLED = False

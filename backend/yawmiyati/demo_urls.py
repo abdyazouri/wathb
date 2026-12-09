@@ -3,6 +3,7 @@ demo build. Django admin and the observer pages do not exist here."""
 from django.urls import include, path
 
 from fund import views as fund_views
+from sms import views as sms_views
 from programmes import demo
 
 urlpatterns = [
@@ -11,6 +12,7 @@ urlpatterns = [
     path("api/v1/", include("yawmiyati.api_urls")),
     path("org/", include("programmes.urls")),
     path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
+    path("hooks/hotsms/dlr/", sms_views.hotsms_dlr, name="hotsms-dlr"),
     path("donor/", include("fund.donor_urls")),
 ]
 
