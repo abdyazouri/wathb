@@ -3,8 +3,10 @@ package com.yawmiyati.app.ui.screens.business
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,6 +49,7 @@ import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.PullableState
 import com.yawmiyati.app.ui.components.Refreshable
+import com.yawmiyati.app.ui.components.latinFieldTextStyle
 import com.yawmiyati.app.ui.components.rememberSmsCodeConsent
 import com.yawmiyati.app.ui.utils.StatusLabels
 import com.yawmiyati.app.ui.utils.toArabic
@@ -54,6 +57,7 @@ import com.yawmiyati.app.ui.utils.toArabicAmountDisplay
 import com.yawmiyati.app.ui.utils.toLocalPhone
 import com.yawmiyati.app.viewmodels.WagePaymentState
 import com.yawmiyati.app.viewmodels.WagePaymentViewModel
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** «تحويل الأجر»: from the business's Jawwal Pay wallet straight to the worker's. */
@@ -78,7 +82,11 @@ fun WagePaymentScreen(
             )
         }
     ) { padding ->
-        Refreshable(isRefreshing = false, onRefresh = { viewModel.load(wageId) }, modifier = Modifier.padding(padding)) {
+        Refreshable(
+            isRefreshing = false,
+            onRefresh = { viewModel.load(wageId) },
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding)
+        ) {
             val info = state.info
             when {
                 state.loading -> PullableState { LoadingIndicator() }
@@ -86,7 +94,8 @@ fun WagePaymentScreen(
                     ErrorMessage(message = state.error ?: "تعذّر التحميل", onRetry = { viewModel.load(wageId) })
                 }
                 else -> Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                    // imePadding: the reference or code field and its button stay above the keyboard.
+                    modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     PaymentSummary(info, showCopy = info.mode == "manual" && !state.paid)
@@ -116,7 +125,7 @@ fun WagePaymentScreen(
 
 /** "8500" agorot → "85" / "85.50": what the business types in its Jawwal Pay app. */
 private fun plainAmount(agorot: Long): String =
-    if (agorot % 100 == 0L) (agorot / 100).toString() else "%d.%02d".format(agorot / 100, agorot % 100)
+    if (agorot % 100 == 0L) (agorot / 100).toString() else String.format(Locale.ROOT, "%d.%02d", agorot / 100, agorot % 100)
 
 @Composable
 private fun PaymentSummary(info: PaymentInfoResponse, showCopy: Boolean) {
@@ -175,6 +184,8 @@ private fun ManualSection(state: WagePaymentState, info: PaymentInfoResponse, on
         label = { Text("رقم العملية في Jawwal Pay") },
         supportingText = { Text("مطلوب: تجده في رسالة Jawwal Pay أو في سجل العمليات.") },
         singleLine = true,
+        // A Latin code: same place while typing and after the keyboard closes.
+        textStyle = latinFieldTextStyle(),
         modifier = Modifier.fillMaxWidth()
     )
     // The server refuses a declaration without the Jawwal Pay transaction number.

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,7 +54,13 @@ import com.yawmiyati.app.viewmodels.JobFormInput
 import com.yawmiyati.app.viewmodels.JobCreateViewModel
 import java.util.Calendar
 import java.util.TimeZone
+import com.yawmiyati.app.ui.components.ArabicDigitsPicker
+import com.yawmiyati.app.ui.components.ArabicDigitsTransformation
+import com.yawmiyati.app.ui.utils.digitsOnly
+import com.yawmiyati.app.ui.utils.formatArabicDate
 import com.yawmiyati.app.ui.utils.formatArabicTime
+import com.yawmiyati.app.ui.utils.isoDate
+import com.yawmiyati.app.ui.utils.isoTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,7 +103,8 @@ fun JobCreateScreen(
             submitLabel = "نشر فرصة العمل",
             isLoading = uiState is JobCreateUiState.Loading,
             onSubmit = { viewModel.createJob(it) },
-            modifier = Modifier.padding(padding)
+            // consumeWindowInsets: the bar insets are in [padding]; imePadding then adds only the rest.
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding)
         )
     }
 }
@@ -167,7 +175,7 @@ fun JobForm(
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
-            value = workDate,
+            value = if (workDate.isBlank()) "" else formatArabicDate(workDate),
             onValueChange = {},
             label = { Text("تاريخ العمل") },
             readOnly = true,
@@ -208,14 +216,16 @@ fun JobForm(
             )
         }
         OutlinedTextField(
-            value = numWorkers, onValueChange = { numWorkers = it.filter { c -> c.isDigit() } },
+            value = numWorkers, onValueChange = { numWorkers = it.digitsOnly() },
             label = { Text("عدد العمال المطلوبين") }, singleLine = true,
+            visualTransformation = ArabicDigitsTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
-            value = wageAmount, onValueChange = { wageAmount = it.filter { c -> c.isDigit() } },
+            value = wageAmount, onValueChange = { wageAmount = it.digitsOnly() },
             label = { Text("الأجر (بالشيكل الكامل)") }, singleLine = true,
+            visualTransformation = ArabicDigitsTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth()
         )
@@ -283,7 +293,7 @@ fun JobForm(
                     datePickerState.selectedDateMillis?.let { millis ->
                         val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
                         cal.timeInMillis = millis
-                        workDate = "%04d-%02d-%02d".format(
+                        workDate = isoDate(
                             cal.get(Calendar.YEAR),
                             cal.get(Calendar.MONTH) + 1,
                             cal.get(Calendar.DAY_OF_MONTH)
@@ -296,7 +306,8 @@ fun JobForm(
                 TextButton(onClick = { showDatePicker = false }) { Text("إلغاء") }
             }
         ) {
-            DatePicker(state = datePickerState)
+            // The typed-date mode would parse the phone's date format; picking from the calendar is enough.
+            ArabicDigitsPicker { DatePicker(state = datePickerState, showModeToggle = false) }
         }
     }
 
@@ -304,10 +315,10 @@ fun JobForm(
         AlertDialog(
             onDismissRequest = { showStartTimePicker = false },
             title = { Text("وقت البداية") },
-            text = { TimePicker(state = startTimeState) },
+            text = { ArabicDigitsPicker { TimePicker(state = startTimeState) } },
             confirmButton = {
                 TextButton(onClick = {
-                    startTime = "%02d:%02d".format(startTimeState.hour, startTimeState.minute)
+                    startTime = isoTime(startTimeState.hour, startTimeState.minute)
                     showStartTimePicker = false
                 }) { Text("تأكيد") }
             },
@@ -321,10 +332,10 @@ fun JobForm(
         AlertDialog(
             onDismissRequest = { showEndTimePicker = false },
             title = { Text("وقت النهاية") },
-            text = { TimePicker(state = endTimeState) },
+            text = { ArabicDigitsPicker { TimePicker(state = endTimeState) } },
             confirmButton = {
                 TextButton(onClick = {
-                    endTime = "%02d:%02d".format(endTimeState.hour, endTimeState.minute)
+                    endTime = isoTime(endTimeState.hour, endTimeState.minute)
                     showEndTimePicker = false
                 }) { Text("تأكيد") }
             },

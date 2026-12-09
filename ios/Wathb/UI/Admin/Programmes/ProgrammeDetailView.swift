@@ -244,9 +244,9 @@ struct ProgrammeEditSheet: View {
                     FormField(label: "اسم البرنامج", text: $name).disabled(started).opacity(started ? 0.5 : 1)
                     MenuField(label: "فئة فرص العمل", selection: $category, options: ProgrammeLabels.categories,
                               disabled: started)
-                    DatePicker("تاريخ البداية", selection: $startDate, displayedComponents: .date)
+                    DatePicker("تاريخ البداية", selection: $startDate, displayedComponents: .date).environment(\.locale, .arabicDigits)
                         .disabled(started).opacity(started ? 0.5 : 1)
-                    DatePicker("تاريخ النهاية", selection: $endDate, displayedComponents: .date)
+                    DatePicker("تاريخ النهاية", selection: $endDate, displayedComponents: .date).environment(\.locale, .arabicDigits)
                     ShekelField(label: "الأجر اليومي المرجعي", text: $referenceWage, disabled: started)
                     ShekelField(label: "حصة الدعم لكل يوم موثّق", text: $supportPerDay, disabled: started)
                     Stepper(value: $operatingDays, in: 1...7) {

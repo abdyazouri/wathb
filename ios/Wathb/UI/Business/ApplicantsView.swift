@@ -97,7 +97,7 @@ struct ApplicantsView: View {
     }
 
     private func label(_ s: String) -> String {
-        ["PENDING": "معلق", "OFFERED": "عُرض عليه", "ACCEPTED": "قبل", "REJECTED": "مرفوض",
+        ["PENDING": "بانتظار ردّك", "OFFERED": "عُرض عليه", "ACCEPTED": "قبل", "REJECTED": "مرفوض",
          "WITHDRAWN": "انسحب", "EXPIRED": "انتهت المهلة", "CANCELLED": "ملغى"][s] ?? StatusLabels.unmapped
     }
 

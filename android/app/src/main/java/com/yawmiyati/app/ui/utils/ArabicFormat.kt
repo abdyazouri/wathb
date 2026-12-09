@@ -1,5 +1,7 @@
 package com.yawmiyati.app.ui.utils
 
+import java.util.Locale
+
 private val WESTERN = charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')
 private val ARABIC  = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
 
@@ -9,6 +11,32 @@ fun String.toArabicNumerals(): String = buildString {
         append(if (i >= 0) ARABIC[i] else c)
     }
 }
+
+/**
+ * The reverse of [toArabicNumerals]: Arabic-Indic (٠-٩) and Persian (۰-۹) digits become ASCII,
+ * so whatever the keyboard types, the value kept and sent to the server is "0"-"9".
+ */
+fun String.toWesternDigits(): String = buildString {
+    for (c in this@toWesternDigits) {
+        append(
+            when (c) {
+                in '٠'..'٩' -> '0' + (c - '٠')
+                in '۰'..'۹' -> '0' + (c - '۰')
+                else -> c
+            }
+        )
+    }
+}
+
+/** A whole number typed by the user, kept as ASCII digits only ("١٢a" → "12"). */
+fun String.digitsOnly(): String = toWesternDigits().filter { it in '0'..'9' }
+
+/** "YYYY-MM-DD" for the server, always in ASCII digits (String.format would follow the phone's locale). */
+fun isoDate(year: Int, month: Int, day: Int): String =
+    String.format(Locale.ROOT, "%04d-%02d-%02d", year, month, day)
+
+/** "HH:MM" (24-hour) for the server, always in ASCII digits. */
+fun isoTime(hour: Int, minute: Int): String = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
 
 fun Int.toArabic(): String = toString().toArabicNumerals()
 fun Long.toArabic(): String = toString().toArabicNumerals()
@@ -56,7 +84,7 @@ fun formatArabicTime(isoTime: String): String {
         val (h, m) = isoTime.take(5).split(":").map { it.toInt() }
         val hour12 = if (h % 12 == 0) 12 else h % 12
         val period = if (h < 12) "صباحًا" else "مساءً"
-        "${hour12.toArabic()}:${"%02d".format(m).toArabicNumerals()} $period"
+        "${hour12.toArabic()}:${m.toString().padStart(2, '0').toArabicNumerals()} $period"
     } catch (e: Exception) {
         isoTime.take(5).toArabicNumerals()
     }

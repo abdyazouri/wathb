@@ -76,7 +76,7 @@ struct FundCheckView: View {
     @ViewBuilder private func runSection(_ p: CheckPreview) -> some View {
         if session.demoMode {
             VStack(alignment: .leading, spacing: 8) {
-                DatePicker("الأسبوع", selection: $demoWeek, displayedComponents: .date).font(.wathb(15))
+                DatePicker("الأسبوع", selection: $demoWeek, displayedComponents: .date).environment(\.locale, .arabicDigits).font(.wathb(15))
                 Text("يجري الفحص للأسبوع الذي يبدأ \(FundWeekLabels.saturday(APIDate.string(FundWeekLabels.saturday(onOrBefore: demoWeek)))) (يُسمح بأسبوع مضى في العرض).")
                     .font(.wathb(13)).foregroundStyle(Brand.muted)
                 LoadingButton(title: "تشغيل الفحص الآن", loading: running) {

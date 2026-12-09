@@ -2,6 +2,9 @@ package com.yawmiyati.app.ui.screens.business
 
 import com.yawmiyati.app.data.push.HomeTab
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -58,7 +61,9 @@ fun BusinessMainScreen(
     val unreadCount by notificationsViewModel.unreadCount.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(1f)) {
+        // The NavigationBar below pads itself for the system navigation bar: the tab's own Scaffold
+        // must not add that inset again (a blank band above the bar, and twice it with the keyboard open).
+        Box(modifier = Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
             when (selectedTab) {
                 0 -> BusinessHomeScreen(
                     onCreateJob        = onCreateJob,

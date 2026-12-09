@@ -15,7 +15,7 @@ struct JobForm: View {
     @State private var workDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
     @State private var start = JobForm.time(hour: 8)
     @State private var end = JobForm.time(hour: 16)
-    @State private var workers = "1"
+    @State private var workers = "١"
     @State private var wage = ""
     @State private var basis = "PER_DAY"
     @State private var busy = false
@@ -41,13 +41,13 @@ struct JobForm: View {
                     DatePicker("وقت النهاية", selection: $end, displayedComponents: .hourAndMinute)
                 }
                 .font(.wathb(16))
-                .environment(\.locale, Locale(identifier: "ar"))
+                .environment(\.locale, .arabicDigits)
                 .padding(14)
                 .background(Brand.field, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.border))
 
-                FormField(label: "عدد العمال المطلوبين", text: $workers, keyboard: .numberPad)
-                FormField(label: "الأجر (بالشيكل الكامل)", text: $wage, keyboard: .numberPad)
+                FormField(label: "عدد العمال المطلوبين", text: $workers, keyboard: .numberPad, arabicDigits: true)
+                FormField(label: "الأجر (بالشيكل الكامل)", text: $wage, keyboard: .numberPad, arabicDigits: true)
 
                 Text("أساس الأجر").font(.wathb(14, .medium)).foregroundStyle(Brand.muted)
                 Picker("أساس الأجر", selection: $basis) {
@@ -63,6 +63,8 @@ struct JobForm: View {
             }
             .padding(16)
         }
+        // Room under the button: it scrolls clear of the floating tab bar with space to spare.
+        .contentMargins(.bottom, 24, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .background(Brand.background)
         .toast($toast)

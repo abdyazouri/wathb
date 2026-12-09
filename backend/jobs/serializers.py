@@ -1,4 +1,4 @@
-from django.db.models import Count, F, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from rest_framework import serializers
 from jobs.models import JobListing, JobApplication, JobCategory
@@ -44,22 +44,24 @@ class JobListingSerializer(serializers.ModelSerializer):
         return f"{format_money(obj.wage_amount)} / {obj.get_wage_basis_display()}"
 
     def get_business_track_record(self, obj):
-        from wages.models import WageObligation, WageObligationStatus
+        """Paid days, and those paid on time: the payment date of the confirmed declaration (acknowledged by the
+        worker, or verified by the admin) on or before the wage's due date. Not updated_at, which any save moves."""
+        from wages.models import PaymentDeclaration, PaymentDeclarationStatus, WageObligation, WageObligationStatus
+        from yawmiyati.money import track_record_label
+        paid_on_time = PaymentDeclaration.objects.filter(
+            wage_obligation=OuterRef("pk"),
+            status__in=[PaymentDeclarationStatus.ACKNOWLEDGED, PaymentDeclarationStatus.VERIFIED],
+            payment_date__lte=OuterRef("due_date"),
+        )
         agg = WageObligation.objects.filter(
             assignment__job__business=obj.business,
             status=WageObligationStatus.VERIFIED_PAID,
-        ).aggregate(
+        ).annotate(paid_on_time=Exists(paid_on_time)).aggregate(
             total_paid=Count("id"),
-            on_time=Count("id", filter=Q(updated_at__date__lte=F("due_date"))),
+            on_time=Count("id", filter=Q(paid_on_time=True)),
         )
-        total = agg["total_paid"]
-        if total == 0:
-            return {"label": "منشأة جديدة", "total_paid_days": 0, "on_time_days": 0}
-        return {
-            "label": f"دفعت {total} يوم · {agg['on_time']} في الوقت",
-            "total_paid_days": total,
-            "on_time_days": agg["on_time"],
-        }
+        total, on_time = agg["total_paid"], agg["on_time"]
+        return {"label": track_record_label(total, on_time), "total_paid_days": total, "on_time_days": on_time}
 
 
 class JobListingCreateSerializer(serializers.ModelSerializer):

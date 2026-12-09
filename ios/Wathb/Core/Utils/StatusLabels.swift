@@ -11,7 +11,7 @@ enum StatusLabels {
     ]
 
     static let applicationForWorker = [
-        "PENDING": "معلّق", "OFFERED": "معروض", "ACCEPTED": "مقبول", "REJECTED": "مرفوض",
+        "PENDING": "بانتظار رد المنشأة", "OFFERED": "معروض", "ACCEPTED": "مقبول", "REJECTED": "مرفوض",
         "WITHDRAWN": "مسحوب", "EXPIRED": "انتهت المهلة", "CANCELLED": "ملغى",
     ]
 

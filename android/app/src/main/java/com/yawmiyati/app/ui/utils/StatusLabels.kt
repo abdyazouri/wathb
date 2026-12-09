@@ -31,7 +31,7 @@ object StatusLabels {
 
     // jobs.ApplicationStatus, as the business sees an applicant
     internal val APPLICATION_FOR_BUSINESS = mapOf(
-        "PENDING" to "معلق",
+        "PENDING" to "بانتظار ردّك",
         "OFFERED" to "عُرض عليه",
         "ACCEPTED" to "قبل",
         "REJECTED" to "مرفوض",
@@ -42,7 +42,7 @@ object StatusLabels {
 
     // jobs.ApplicationStatus, as the worker sees their own application
     internal val APPLICATION_FOR_WORKER = mapOf(
-        "PENDING" to "معلّق",
+        "PENDING" to "بانتظار رد المنشأة",
         "OFFERED" to "معروض",
         "ACCEPTED" to "مقبول",
         "REJECTED" to "مرفوض",
