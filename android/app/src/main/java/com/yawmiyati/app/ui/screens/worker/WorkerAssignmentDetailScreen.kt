@@ -80,6 +80,8 @@ fun WorkerAssignmentDetailScreen(
     val completionState by viewModel.completionState.collectAsState()
     // The navigation argument can be stale (accepted, finished, cancelled since); prefer the server's.
     val status = assignment?.status ?: assignmentStatus
+    // Opened from a notification by id alone: the business's phone comes from the server.
+    val businessPhone = businessPhone.ifBlank { assignment?.businessPhone.orEmpty() }
     val now = nowInGaza()
 
     LaunchedEffect(assignmentId) { viewModel.load(assignmentId) }

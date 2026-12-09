@@ -1,5 +1,6 @@
 package com.yawmiyati.app.ui.screens
 
+import com.yawmiyati.app.data.push.PushTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,7 +48,8 @@ import com.yawmiyati.app.ui.components.Refreshable
 @Composable
 fun NotificationsScreen(
     onBack: () -> Unit,
-    onNavigate: (relatedModel: String, relatedId: String) -> Unit = { _, _ -> },
+    /** Every tap: the routing (by notification_type, then related object) is the caller's. */
+    onNavigate: (PushTarget) -> Unit = {},
     viewModel: NotificationsViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -123,11 +125,13 @@ fun NotificationsScreen(
                             notification = notification,
                             onClick = {
                                 if (!notification.isRead) viewModel.markRead(notification.id)
-                                val model = notification.relatedModel
-                                val id = notification.relatedId
-                                if (!model.isNullOrBlank() && !id.isNullOrBlank()) {
-                                    onNavigate(model, id)
-                                }
+                                onNavigate(
+                                    PushTarget(
+                                        relatedModel = notification.relatedModel.orEmpty(),
+                                        relatedId = notification.relatedId.orEmpty(),
+                                        type = notification.notificationType
+                                    )
+                                )
                             }
                         )
                     }

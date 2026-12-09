@@ -1,0 +1,36 @@
+import XCTest
+@testable import Wathb
+
+/// Tapping a notification: the same destinations as android; unknown types stay on the list.
+final class NotificationRoutingTests: XCTestCase {
+    private func go(_ type: String?, _ model: String? = nil, _ id: String? = nil, role: String = "BUSINESS")
+        -> NotificationDestination {
+        NotificationRouting.destination(type: type, relatedModel: model, relatedId: id, role: role)
+    }
+
+    func testSupportPayments() {
+        XCTAssertEqual(go("SUPPORT_PAYMENT_RECORDED", "SupportPayment", "7"), .supportPayments)
+        XCTAssertEqual(go("DAILY_SUPPORT_PAID", "Programme", "3"), .supportPayments)
+        XCTAssertEqual(go("DAILY_SUPPORT_PAID", role: "WORKER"), .list)
+    }
+
+    func testOpportunities() {
+        XCTAssertEqual(go("FUND_WEEK_ACTIVATED", "Programme", "3"), .opportunities)
+        XCTAssertEqual(go("SUPPORTED_OPPORTUNITIES", "WeeklyCheck", "1", role: "WORKER"), .opportunities)
+    }
+
+    func testAssignmentAndWage() {
+        for type in ["WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D"] {
+            XCTAssertEqual(go(type, "Assignment", "a-1", role: "WORKER"), .assignment("a-1"), type)
+        }
+        XCTAssertEqual(go("WAGE_UNPAID_1D", "Assignment", ""), .list)
+    }
+
+    func testAccountJobsAndUnknown() {
+        XCTAssertEqual(go("PASSWORD_CHANGED"), .account)
+        XCTAssertEqual(go("JOB_OFFER", "JobListing", "j-1", role: "WORKER"), .job("j-1"))
+        XCTAssertEqual(go("JOB_OFFER", "JobListing", "j-1"), .jobApplicants("j-1"))
+        XCTAssertEqual(go("SOMETHING_NEW", "Whatever", "1"), .list)
+        XCTAssertEqual(go(nil, "SupportPayment", "5"), .supportPayments)  // an older server without the type
+    }
+}

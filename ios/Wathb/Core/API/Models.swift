@@ -81,6 +81,8 @@ struct Job: Decodable, Identifiable, Hashable {
     let isFunded: Bool
     /// Bumped on every edit; publishing on behalf sends the version the admin confirmed.
     let version: Int?
+    /// «هذه الفرصة مدعومة من …» for an opportunity in an open programme (absent otherwise).
+    let programmeNote: String?
 }
 
 struct Page<T: Decodable>: Decodable {
@@ -436,10 +438,35 @@ struct SupportPayment: Decodable, Identifiable, Hashable {
     let respondedAt: String?
 }
 
+/// One day of the Wathb fund's daily support for this business (programmes/daily-support/).
+struct DailySupportDay: Decodable, Identifiable, Hashable {
+    struct Programme: Decodable, Hashable { let id: Int; let name: String }
+    let id: String
+    let paymentId: Int?
+    let date: String
+    let programme: Programme
+    let workers: Int
+    /// agorot
+    let amount: Int
+    let amountDisplay: String
+    /// PAID / READY / WAITING / HELD
+    let state: String
+    let stateDisplay: String
+    let paidAt: String?
+    /// Masked: «••••1234».
+    let reference: String?
+    /// PENDING / CONFIRMED / NOT_RECEIVED once paid.
+    let status: String?
+    let statusDisplay: String?
+    let respondedAt: String?
+    let canRespond: Bool
+}
+
 // MARK: - Notifications
 
 struct AppNotification: Decodable, Identifiable, Hashable {
     let id: String
+    let notificationType: String?
     let title: String
     let body: String
     let relatedModel: String?

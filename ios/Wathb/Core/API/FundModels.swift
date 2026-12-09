@@ -357,7 +357,13 @@ struct BusinessDayInfo: Decodable, Identifiable, Hashable {
     struct Ref: Decodable, Hashable { let id: Int; let name: String }
     struct Business: Decodable, Hashable { let id: Int; let name: String; let capacity: Int? }
     struct Wallet: Decodable, Hashable { let number: String; let provider: String }
-    struct Paid: Decodable, Hashable { let reference: String; let recordedAt: String }
+    struct Paid: Decodable, Hashable {
+        let reference: String
+        let recordedAt: String
+        /// The business's answer (absent from an older server): PENDING / CONFIRMED / NOT_RECEIVED.
+        let businessStatus: String?
+        let businessStatusDisplay: String?
+    }
     let key: String
     let programme: Ref
     let business: Business

@@ -256,3 +256,16 @@ enum Contact {
     static func call(_ phone: String) -> URL? { URL(string: "tel:\(phone.localPhone)") }
     static func whatsapp(_ phone: String) -> URL? { URL(string: "https://wa.me/\(phone.filter { $0.isNumber })") }
 }
+
+/// «هذه الفرصة مدعومة من …»: an opportunity in an open programme.
+struct SupportedLabel: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "hand.raised.fill")
+            .font(.wathb(13, .medium))
+            .foregroundStyle(Brand.primary)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Brand.successContainer, in: RoundedRectangle(cornerRadius: 8))
+    }
+}

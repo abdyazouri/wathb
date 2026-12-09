@@ -381,6 +381,17 @@ extension API {
     }
 
     /// «لم أستلمها» (409 once answered).
+    /// The Wathb fund's daily support, newest first.
+    static func dailySupport() async throws -> [DailySupportDay] { try await c.get("programmes/daily-support/") }
+
+    static func confirmDailySupport(_ paymentId: Int) async throws -> DailySupportDay {
+        try await c.post("programmes/daily-support/\(paymentId)/confirm/")
+    }
+
+    static func dailySupportNotReceived(_ paymentId: Int) async throws -> DailySupportDay {
+        try await c.post("programmes/daily-support/\(paymentId)/not-received/")
+    }
+
     static func supportPaymentNotReceived(_ id: String) async throws -> SupportPayment {
         try await c.post("programmes/support-payments/\(id)/not-received/")
     }

@@ -149,6 +149,7 @@ struct JobCard: View {
             if job.isFunded {
                 Text("ممول").font(.wathb(13)).foregroundStyle(Brand.secondary)
             }
+            if let note = job.programmeNote, !note.isBlank { SupportedLabel(text: note) }
         }
         .card()
     }

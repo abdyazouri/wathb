@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.data.api.JobListingResponse
+import com.yawmiyati.app.ui.components.SupportedNote
 import com.yawmiyati.app.ui.components.BlockBusinessDialog
 import com.yawmiyati.app.ui.components.ReportDialog
 import com.yawmiyati.app.ui.components.ErrorMessage
@@ -264,6 +265,7 @@ private fun JobDetailContent(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        job.supportedNote?.let { SupportedNote(it) }
 
         HorizontalDivider()
 

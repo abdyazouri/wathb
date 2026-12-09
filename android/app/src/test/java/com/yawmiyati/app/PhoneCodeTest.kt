@@ -62,6 +62,9 @@ class PhoneCodeTest {
     @Test
     fun `the code is read from Wathb's SMS, also in Arabic-Indic digits`() {
         assertEquals("123456", extractPhoneCode("رمز وثب: 123456\nلا تعطه لأحد."))
+        assertEquals("123456", extractPhoneCode("رمز التسجيل في تطبيق وثب: 123456\nلا تعطه لأحد."))
+        assertEquals("123456", extractPhoneCode("رمز استعادة كلمة السر في تطبيق وثب: 123456\nلا تعطه لأحد."))
+        assertEquals("123456", extractPhoneCode("رمز تأكيد رقمك في تطبيق وثب: 123456\nلا تعطه لأحد."))
         assertEquals("123456", extractPhoneCode("رمز وثب: ١٢٣٤٥٦\nلا تعطه لأحد."))
         assertNull(extractPhoneCode("رمز 12345"))
         assertNull(extractPhoneCode(null))

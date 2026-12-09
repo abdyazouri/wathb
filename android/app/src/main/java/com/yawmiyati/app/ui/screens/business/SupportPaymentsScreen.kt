@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,7 +43,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yawmiyati.app.data.api.DailySupportResponse
 import com.yawmiyati.app.data.api.SupportPaymentResponse
+import com.yawmiyati.app.data.programmes.DailySupportFormat
+import com.yawmiyati.app.data.programmes.SupportItem
 import com.yawmiyati.app.data.programmes.SupportPaymentFormat
 import com.yawmiyati.app.ui.components.EmptyState
 import com.yawmiyati.app.ui.components.ErrorMessage
@@ -59,7 +63,10 @@ import com.yawmiyati.app.viewmodels.SupportPaymentAnswer
 import com.yawmiyati.app.viewmodels.SupportPaymentsUiState
 import com.yawmiyati.app.viewmodels.SupportPaymentsViewModel
 
-/** «حسابي ← دفعات الدعم»: weekly payments an institution recorded for this business, to confirm or deny. */
+/**
+ * «حسابي ← دفعات الدعم»: weekly payments an institution recorded for this business and daily support
+ * from the Wathb fund, newest first, to confirm or deny.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupportPaymentsScreen(
@@ -69,7 +76,7 @@ fun SupportPaymentsScreen(
     val uiState by viewModel.uiState.collectAsState()
     val actionState by viewModel.actionState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    var notReceivedTarget by remember { mutableStateOf<SupportPaymentResponse?>(null) }
+    var notReceivedTarget by remember { mutableStateOf<SupportItem?>(null) }
 
     // The snackbar is shown before the state is reset: resetting first restarts this effect and cancels it.
     LaunchedEffect(actionState) {
@@ -126,16 +133,26 @@ fun SupportPaymentsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item { Spacer(Modifier.height(8.dp)) }
-                    items(state.payments, key = { it.id }) { payment ->
+                    items(state.items, key = { it.key }) { item ->
                         val busy = actionState is SupportPaymentActionState.Loading
-                        SupportPaymentCard(
-                            payment = payment,
-                            enabled = !busy,
-                            confirming = (actionState as? SupportPaymentActionState.Loading)
-                                ?.let { it.paymentId == payment.id && it.answer == SupportPaymentAnswer.CONFIRMED } == true,
-                            onConfirm = { viewModel.confirm(payment.id) },
-                            onNotReceived = { notReceivedTarget = payment }
-                        )
+                        val confirming = (actionState as? SupportPaymentActionState.Loading)
+                            ?.let { it.itemKey == item.key && it.answer == SupportPaymentAnswer.CONFIRMED } == true
+                        when (item) {
+                            is SupportItem.Weekly -> SupportPaymentCard(
+                                payment = item.payment,
+                                enabled = !busy,
+                                confirming = confirming,
+                                onConfirm = { viewModel.confirm(item) },
+                                onNotReceived = { notReceivedTarget = item }
+                            )
+                            is SupportItem.Daily -> DailySupportCard(
+                                day = item.day,
+                                enabled = !busy,
+                                confirming = confirming,
+                                onConfirm = { viewModel.confirm(item) },
+                                onNotReceived = { notReceivedTarget = item }
+                            )
+                        }
                     }
                     item { Spacer(Modifier.height(16.dp)) }
                 }
@@ -143,20 +160,22 @@ fun SupportPaymentsScreen(
         }
     }
 
-    notReceivedTarget?.let { payment ->
+    notReceivedTarget?.let { item ->
         val loading = actionState is SupportPaymentActionState.Loading
+        val daily = item is SupportItem.Daily
         AlertDialog(
             onDismissRequest = { if (!loading) notReceivedTarget = null },
-            title = { Text("لم تستلم الدفعة؟") },
+            title = { Text(if (daily) "لم تصلك حصة الدعم؟" else "لم تستلم الدفعة؟") },
             text = {
                 Text(
-                    "هل أنت متأكد أنك لم تستلم هذه الدفعة؟ سيتواصل فريق وَثْب معك ومع المؤسسة.",
+                    if (daily) "هل أنت متأكد أن حصة الدعم عن هذا اليوم لم تصلك؟ سيتواصل فريق وَثْب معك."
+                    else "هل أنت متأكد أنك لم تستلم هذه الدفعة؟ سيتواصل فريق وَثْب معك ومع المؤسسة.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.reportNotReceived(payment.id) }, enabled = !loading) {
-                    Text("نعم، لم أستلمها", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { viewModel.reportNotReceived(item) }, enabled = !loading) {
+                    Text(if (daily) "نعم، لم يصلني" else "نعم، لم أستلمها", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -232,17 +251,99 @@ private fun SupportPaymentCard(
 
 @Composable
 private fun SupportPaymentStatusBadge(payment: SupportPaymentResponse) {
-    val (container, content) = when (payment.status) {
-        "PENDING" -> WathbGoldLight to Color(0xFF6B4A00)
-        "CONFIRMED" -> WathbTealLight to WathbDeepTeal
-        "NOT_RECEIVED" -> ErrorRedContainer to ErrorRed
+    StatusBadge(SupportPaymentFormat.status(payment), payment.status)
+}
+
+/** The same badge colours for both kinds: answer states and the daily states (PAID, READY, WAITING, HELD). */
+@Composable
+private fun StatusBadge(text: String, status: String?) {
+    val (container, content) = when (status) {
+        "PENDING", "READY" -> WathbGoldLight to Color(0xFF6B4A00)
+        "CONFIRMED", "PAID" -> WathbTealLight to WathbDeepTeal
+        "NOT_RECEIVED", "HELD" -> ErrorRedContainer to ErrorRed
         else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(shape = MaterialTheme.shapes.small, color = container, contentColor = content) {
         Text(
-            SupportPaymentFormat.status(payment),
+            text,
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
+    }
+}
+
+/** A day of support from the Wathb fund: date, workers, amount, its state and, once paid, the business's answer. */
+@Composable
+private fun DailySupportCard(
+    day: DailySupportResponse,
+    enabled: Boolean,
+    confirming: Boolean,
+    onConfirm: () -> Unit,
+    onNotReceived: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    DailySupportFormat.TITLE,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusBadge(DailySupportFormat.state(day), day.state)
+            }
+            Text(
+                "${DailySupportFormat.date(day)} · ${DailySupportFormat.workers(day.workers)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            day.programme?.name?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                DailySupportFormat.amount(day),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            DailySupportFormat.reference(day)?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            DailySupportFormat.status(day)?.let { StatusBadge(it, day.status) }
+            if (day.canAnswer) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(onClick = onConfirm, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        if (confirming) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text("استلمت")
+                        }
+                    }
+                    OutlinedButton(onClick = onNotReceived, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        Text("لم يصلني")
+                    }
+                }
+            }
+        }
     }
 }

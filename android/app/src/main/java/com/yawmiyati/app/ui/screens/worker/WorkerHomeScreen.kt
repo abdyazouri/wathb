@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.data.api.JobListingResponse
+import com.yawmiyati.app.ui.components.SupportedNote
 import com.yawmiyati.app.ui.components.EmptyState
 import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
@@ -269,6 +270,10 @@ private fun JobCard(job: JobListingResponse, onClick: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            job.supportedNote?.let { note ->
+                Spacer(Modifier.height(8.dp))
+                SupportedNote(note)
             }
             if (job.isFunded) {
                 Spacer(Modifier.height(4.dp))

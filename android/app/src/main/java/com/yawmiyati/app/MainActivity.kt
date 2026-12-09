@@ -43,8 +43,12 @@ class MainActivity : FragmentActivity() {
         pushTarget(intent)?.let { pendingPush.value = it }
     }
 
+    /** A tapped push carries related_model (possibly empty) and, from newer servers, its type. */
     private fun pushTarget(intent: Intent?): PushTarget? {
-        val model = intent?.getStringExtra(PushRouting.EXTRA_MODEL) ?: return null
-        return PushTarget(model, intent.getStringExtra(PushRouting.EXTRA_ID).orEmpty())
+        intent ?: return null
+        val model = intent.getStringExtra(PushRouting.EXTRA_MODEL)
+        val type = intent.getStringExtra(PushRouting.EXTRA_TYPE)
+        if (model == null && type.isNullOrBlank()) return null
+        return PushTarget(model.orEmpty(), intent.getStringExtra(PushRouting.EXTRA_ID).orEmpty(), type)
     }
 }

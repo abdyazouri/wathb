@@ -26,6 +26,8 @@ import com.yawmiyati.app.data.auth.AuthRepository
 import com.yawmiyati.app.data.auth.ConsentGate
 import com.yawmiyati.app.data.auth.PasswordChange
 import com.yawmiyati.app.data.auth.SessionEventBus
+import com.yawmiyati.app.data.push.HomeTab
+import com.yawmiyati.app.data.push.NotificationDestination
 import com.yawmiyati.app.data.push.PushRouting
 import com.yawmiyati.app.data.push.PushTarget
 import com.yawmiyati.app.ui.screens.BlockedListScreen
@@ -58,6 +60,9 @@ fun startRouteFor(isLoggedIn: Boolean, biometricLogin: Boolean, homeRoute: Strin
 
 /** Set on the worker home entry after «حظر هذه المنشأة» so the list reloads. */
 private const val BLOCKED_BUSINESS_KEY = "blocked_business"
+
+/** Set on the home entry by a tapped notification: the tab to open (a [HomeTab] name). */
+private const val HOME_TAB_KEY = "home_tab"
 
 /** Routes where nobody is signed in yet (or the saved session is still locked). */
 private val signedOutRoutes = setOf(
@@ -98,13 +103,38 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
         }
     }
 
+    /** Opens where a tapped notification (push or in-app list) leads; see [PushRouting.destinationFor]. */
+    fun openNotification(target: PushTarget) {
+        val role = tokenManager.getRole()
+        when (val destination = PushRouting.destinationFor(role, target)) {
+            is NotificationDestination.Route -> {
+                val current = navController.currentBackStackEntry?.destination?.route
+                if (destination.route != current) navController.navigate(destination.route) { launchSingleTop = true }
+            }
+            is NotificationDestination.Home -> {
+                val home = when (role) {
+                    "WORKER" -> Screen.WorkerHome.route
+                    "BUSINESS" -> Screen.BusinessHome.route
+                    else -> return
+                }
+                // Back to the home screen already on the stack (or a fresh one); then its tab opens.
+                val onStack = runCatching { navController.getBackStackEntry(home) }.isSuccess
+                when {
+                    !onStack -> navController.navigate(home) { popUpTo(0) { inclusive = true } }
+                    navController.currentBackStackEntry?.destination?.route != home ->
+                        navController.popBackStack(home, inclusive = false)
+                }
+                navController.currentBackStackEntry?.savedStateHandle?.set(HOME_TAB_KEY, destination.tab.name)
+            }
+            null -> {}
+        }
+    }
+
     // A tapped push opens its screen once someone is signed in (after the lock screen if it is on).
     LaunchedEffect(pendingPush, signedIn, passwordChangeRequired, consentRequired) {
         val target = pendingPush ?: return@LaunchedEffect
         if (!signedIn || passwordChangeRequired || consentRequired) return@LaunchedEffect
-        PushRouting.routeFor(tokenManager.getRole(), target)
-            ?.takeIf { it != currentRoute }
-            ?.let { navController.navigate(it) { launchSingleTop = true } }
+        openNotification(target)
         onPushHandled()
     }
 
@@ -256,7 +286,10 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
 
         composable(Screen.WorkerHome.route) { entry ->
             val blockedBusiness by entry.savedStateHandle.getStateFlow(BLOCKED_BUSINESS_KEY, false).collectAsState()
+            val openTab by entry.savedStateHandle.getStateFlow<String?>(HOME_TAB_KEY, null).collectAsState()
             WorkerMainScreen(
+                openTab = openTab?.let { name -> HomeTab.entries.firstOrNull { it.name == name } },
+                onTabOpened = { entry.savedStateHandle[HOME_TAB_KEY] = null },
                 onJobClick = { jobId ->
                     navController.navigate(Screen.JobDetail.createRoute(jobId))
                 },
@@ -328,19 +361,29 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
         composable(Screen.WorkerNotifications.route) {
             NotificationsScreen(
                 onBack = { navController.popBackStack() },
-                onNavigate = { model, id ->
-                    when (model) {
-                        "JobListing" -> navController.navigate(Screen.JobDetail.createRoute(id))
-                        else -> {}
-                    }
-                }
+                onNavigate = { target -> openNotification(target) }
+            )
+        }
+
+        // From a notification about an assignment (absence, wage reminder): its id is all there is.
+        composable(
+            route = Screen.WorkerAssignmentById.route,
+            arguments = listOf(navArgument("assignmentId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val assignmentId = backStackEntry.arguments?.getString("assignmentId") ?: return@composable
+            WorkerAssignmentDetailScreen(
+                assignmentId = assignmentId,
+                onBack       = { navController.popBackStack() }
             )
         }
 
         // ── Business ────────────────────────────────────────────────────────────
 
-        composable(Screen.BusinessHome.route) {
+        composable(Screen.BusinessHome.route) { entry ->
+            val openTab by entry.savedStateHandle.getStateFlow<String?>(HOME_TAB_KEY, null).collectAsState()
             BusinessMainScreen(
+                openTab = openTab?.let { name -> HomeTab.entries.firstOrNull { it.name == name } },
+                onTabOpened = { entry.savedStateHandle[HOME_TAB_KEY] = null },
                 onCreateJob = { navController.navigate(Screen.JobCreate.route) },
                 onViewApplications = { jobId ->
                     navController.navigate(Screen.JobApplications.createRoute(jobId))
@@ -365,13 +408,21 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
         composable(Screen.BusinessNotifications.route) {
             com.yawmiyati.app.ui.screens.NotificationsScreen(
                 onBack = { navController.popBackStack() },
-                onNavigate = { model, id ->
-                    when (model) {
-                        "JobListing" -> navController.navigate(Screen.JobApplications.createRoute(id))
-                        "SupportPayment" -> navController.navigate(Screen.SupportPayments.route)
-                        else -> {}
-                    }
-                }
+                onNavigate = { target -> openNotification(target) }
+            )
+        }
+
+        // From a notification about an assignment (unpaid wage reminder): its id is all there is.
+        composable(
+            route = Screen.BusinessAssignmentById.route,
+            arguments = listOf(navArgument("assignmentId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val assignmentId = backStackEntry.arguments?.getString("assignmentId") ?: return@composable
+            BusinessAssignmentDetailScreen(
+                assignmentId  = assignmentId,
+                workerPhone   = "",
+                onBack        = { navController.popBackStack() },
+                onOpenPayment = { wageId -> navController.navigate(Screen.WagePayment.createRoute(wageId)) }
             )
         }
 

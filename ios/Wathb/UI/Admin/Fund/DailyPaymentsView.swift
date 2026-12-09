@@ -82,6 +82,9 @@ struct DailyPaymentsView: View {
                     .disabled(d.wallet == nil || d.blockedReason != nil)
             } else if let p = d.payment {
                 DetailRow(label: "دُفع", value: "\(d.amount.display) · \(p.reference)")
+                if let status = p.businessStatus, let label = p.businessStatusDisplay {
+                    StatusBadge(text: label, color: SupportPaymentsView.statusColor(status))
+                }
             } else if d.state == "HELD" {
                 Text("موقوف لشكوى مفتوحة على المنشأة حتى تُحل.").font(.wathb(13)).foregroundStyle(Brand.error)
             }

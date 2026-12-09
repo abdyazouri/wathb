@@ -1,5 +1,31 @@
 package com.yawmiyati.app.ui.utils
 
+import android.Manifest
+import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.Build
+
+// ── Device location: approximate only ──────────────────────────────────────────
+// The app never asks for or uses precise location (no ACCESS_FINE_LOCATION, no GPS, no high accuracy):
+// the map only needs the worker's area.
+
+/** The only location permission the app requests. */
+const val LOCATION_PERMISSION: String = Manifest.permission.ACCESS_COARSE_LOCATION
+
+/** Balanced power (about a city block or coarser), never high accuracy. Used on Android 12+ requests. */
+@Suppress("InlinedApi")
+const val LOCATION_QUALITY: Int = LocationRequest.QUALITY_BALANCED_POWER_ACCURACY
+
+/**
+ * Providers that work with approximate location only, tried in order. The network provider everywhere;
+ * from Android 12 also the fused provider, which hands an app with approximate location a coarsened fix.
+ * GPS is never used (before Android 12 it needs the precise permission, which the app does not hold).
+ */
+@Suppress("InlinedApi")
+fun approximateLocationProviders(sdkInt: Int = Build.VERSION.SDK_INT): List<String> =
+    if (sdkInt >= Build.VERSION_CODES.S) listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER)
+    else listOf(LocationManager.NETWORK_PROVIDER)
+
 data class CityLatLng(val lat: Double, val lng: Double)
 
 private val CITY_COORDS: Map<String, CityLatLng> = mapOf(
