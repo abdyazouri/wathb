@@ -3,9 +3,11 @@
 Money path: a donation (Chuffed) is "in transit" until a TransferBatch records the ILS that reached the fund's
 account; the batch is split over its donations by converted amount (largest remainder, so the parts add up
 exactly). A received donation with a category enters that category's pool (CREDIT, net of Wathb's declared fee,
-which is booked as FEE); without one it waits as "unassigned" and, after the fallback days, goes to the category
-whose waiting fund programmes lack the most money (FALLBACK), and the donor is told. The weekly check (fund.weekly)
-reserves programme quorums from the pools and releases what a settled week did not spend.
+which is booked as FEE); without one it waits as "unassigned". A donation recorded without a category keeps the
+neediest category of that moment as its suggested_category; fallback_hours after it was made (in transit or
+received) it gets that category while it still has a fund programme, else the neediest one (FALLBACK), and the donor
+is told. The weekly check (fund.weekly) reserves programme quorums from the pools and releases what a settled week
+did not spend.
 """
 import datetime
 import hashlib
@@ -13,6 +15,7 @@ import hmac
 import logging
 import secrets
 from collections import defaultdict
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -262,13 +265,15 @@ def record_direct(*, ils_received, received_on, email, wallet_reference, first_n
     if TransferBatch.objects.filter(direct=True, bank_reference=reference).exists():
         raise FundError("duplicate_wallet_reference")
     donor = donor_for(email, first_name)
+    suggested = "" if category else (neediest_category() or "")
     batch = TransferBatch.objects.create(received_on=received_on, ils_received=ils_received, bank_reference=reference,
                                          recorded_by=actor, direct=True)
     moment = (timezone.now() if received_on == timezone.localdate()
               else timezone.make_aware(datetime.datetime.combine(received_on, datetime.time(12))))
     donation = Donation.objects.create(
         campaign=None, source=DonationSource.DIRECT, amount=original_amount or ils_received, currency=currency,
-        donated_at=moment, donor=donor, transfer=batch, ils_received=ils_received, direct_fee=fee)
+        donated_at=moment, donor=donor, transfer=batch, ils_received=ils_received, direct_fee=fee,
+        suggested_category=suggested)
     audit(actor, "fund_direct_donation_recorded", "Donation", donation.pk, ils_received=ils_received, fee=fee,
           received_on=str(received_on), category=category, original_currency=currency if original_amount else "")
     if category:
@@ -311,7 +316,7 @@ def reverse_direct(donation, reason, actor=None):
     return donation
 
 
-# ── fallback (lazy, like the auto-confirm jobs) ─────────────────────────────────
+# ── fallback (from the cron, the lazy run and the weekly check) ─────────────────
 
 def neediest_category():
     """The category whose waiting fund programmes (not ended) lack the most money: their budgets minus what the
@@ -327,57 +332,225 @@ def neediest_category():
     return max(sorted(need), key=lambda c: need[c] - balance(c))
 
 
-def apply_fallbacks(today=None):
-    """Received donations still without a category after the fallback days go to the neediest category, and the
-    donor is told. Each in its own transaction; a failure is logged and retried on the next request."""
+def apply_fallbacks(now=None):
+    """Donations still without a category fallback_hours after both donated_at and created_at (in transit or
+    received, not reversed) get their suggested_category while it still has a fund programme that has not ended,
+    else the neediest category (none when no fund programme is waiting), and the donor is told. The later moment
+    counts, so a late CSV import or a delayed webhook still gets the full hours its thank-you email promised. Each in
+    its own transaction; a failure is logged and retried on the next run.
+
+    Never on the demo service (DEMO_MODE): its seeded story («one programme activates, the other waits») has
+    donations without a category dated weeks back, which would otherwise all be placed at once."""
+    if getattr(settings, "DEMO_MODE", False):
+        return 0
+    from fund.donor import choosable_categories
     from yawmiyati.lazy import run_item
-    today = today or timezone.localdate()
-    cutoff = today - datetime.timedelta(days=fund_settings().fallback_days)
-    due = list(Donation.objects.filter(transfer__isnull=False, category="", transfer__received_on__lte=cutoff,
-                                       reversed_at__isnull=True))
+    now = now or timezone.now()
+    hours = fund_settings().fallback_hours
+    cutoff = now - datetime.timedelta(hours=hours)
+    due = list(Donation.objects.filter(category="", reversed_at__isnull=True, donated_at__lte=cutoff,
+                                       created_at__lte=cutoff).select_related("donor"))
     if not due:
         return 0
-    category = neediest_category()
-    if category is None:
-        return 0
+    open_categories = set(choosable_categories())
+    neediest = []  # computed once, when a donation needs it
     done = 0
     for donation in due:
-        def action(d=donation):
-            set_category(d, category, CategorySource.FALLBACK)
-            outbox_fallback(d)
+        category = donation.suggested_category
+        if category not in open_categories:
+            if not neediest:
+                neediest.append(neediest_category())
+            category = neediest[0]
+        if category is None:
+            continue
+
+        def action(d=donation, c=category):
+            set_category(d, c, CategorySource.FALLBACK)
+            outbox_fallback(d, hours)
         done += run_item("fund fallback", donation.pk, action)
     return done
 
 
+# ── the thank-you email's impact line (an estimate in work days) ───────────────
+
+def _week_of(day):
+    """The Saturday that starts day's week."""
+    return day - datetime.timedelta(days=(day.weekday() - 5) % 7)
+
+
+def daily_support(category, today=None):
+    """Agorot per work day (Decimal): the support_rate of the category's fund programmes that have not ended. With
+    several, weighted by weekly capacity-days: their total weekly quorum ÷ their total capacity-days, for the current
+    week (or a programme's first week). None when there is none."""
+    from fund import weekly
+    from programmes.models import FundingPath, Programme
+    today = today or timezone.localdate()
+    programmes = list(Programme.objects.filter(funding_path=FundingPath.FUND, category=category, end_date__gte=today))
+    if not programmes:
+        return None
+    if len(programmes) == 1:
+        return Decimal(programmes[0].support_rate) or None
+    quorum, capacity_days = 0, 0
+    for p in programmes:
+        amount, details = weekly.quorum(p, _week_of(max(today, p.start_date)))
+        quorum += amount
+        capacity_days += details["worker_days"]
+    if not capacity_days:  # no business with a capacity yet: a plain average
+        return Decimal(sum(p.support_rate for p in programmes)) / len(programmes) or None
+    return Decimal(quorum) / capacity_days or None
+
+
+def realised_rate(currency):
+    """Agorot per minor unit of a campaign currency (Decimal): in the latest non-direct transfer whose donations are
+    all in that campaign currency, its ils_received ÷ their converted amounts. Before any, the setting
+    estimated_rate_agorot (per whole unit). 0 when unknown."""
+    others = Donation.objects.filter(transfer__isnull=False).exclude(campaign__currency=currency).values("transfer_id")
+    batch = (TransferBatch.objects.filter(direct=False, donations__campaign__currency=currency)
+             .exclude(pk__in=others).distinct().order_by("-received_on", "-created_at", "-pk").first())
+    if batch is not None:
+        converted = batch.donations.aggregate(s=Sum("converted_amount"))["s"] or 0
+        if converted:
+            return Decimal(batch.ils_received) / converted
+    return Decimal(fund_settings().estimated_rate_agorot) / (1 if currency in ZERO_DECIMAL else 100)
+
+
+def estimated_ils(donation):
+    """Agorot the donation brings to its pool (Decimal), or None: a direct donation's received shekels minus its
+    fee; otherwise converted_amount × the rate × (1 − fee_percent / 100)."""
+    if donation.is_direct:
+        return None if donation.ils_received is None else Decimal(donation.ils_received - donation.direct_fee)
+    if donation.converted_amount is None or donation.campaign is None:
+        return None
+    rate = realised_rate(donation.campaign.currency)
+    if not rate:
+        return None
+    return Decimal(donation.converted_amount) * rate * (100 - fund_settings().fee_percent) / 100
+
+
+def impact(donation, today=None):
+    """(work days, category) for the thank-you email, or None: D = the shekels ÷ the category's daily support, to
+    one decimal (half up), shown only when D ≥ 0.1. The category is the donation's, else its suggested one."""
+    category = donation.category or donation.suggested_category
+    if not category:
+        return None
+    support = daily_support(category, today)
+    ils = estimated_ils(donation)
+    if not support or ils is None:
+        return None
+    days = ils / support
+    if days < Decimal("0.1"):
+        return None
+    return days.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP), category
+
+
 # ── outbox ──────────────────────────────────────────────────────────────────────
 
+CATEGORY_AR_DEFINITE = {
+    "LOADING": "التحميل والتنزيل", "CLEANING": "التنظيف", "CONSTRUCTION": "البناء والترميم",
+    "AGRICULTURE": "الزراعة", "DELIVERY": "النقل والتوصيل", "FOOD": "المطاعم والمطابخ", "RETAIL": "المحلات والبيع",
+    "OTHER": "الأعمال الأخرى",
+}
+CURRENCY_SIGNS = {"USD": "$", "EUR": "€", "GBP": "£", "ILS": "₪", "AUD": "A$", "CAD": "C$", "NZD": "NZ$",
+                  "JPY": "¥"}
+
+
 def _labels(category):
+    """(English, Arabic with the article: «في التنظيف»)."""
     from jobs.models import JobCategory
-    ar = dict(JobCategory.choices).get(category, category)
+    ar = CATEGORY_AR_DEFINITE.get(category) or dict(JobCategory.choices).get(category, category)
     en = category.replace("_", " ").title()
     return en, ar
 
 
+def money_en(amount, currency):
+    """«$10.00», «£1,025.50», «2,500 JPY» (minor units, exact)."""
+    number = f"{amount:,}" if currency in ZERO_DECIMAL else f"{amount // 100:,}.{amount % 100:02d}"
+    sign = CURRENCY_SIGNS.get(currency)
+    return f"{sign}{number}" if sign else f"{number} {currency}"
+
+
+def money_ar(amount, currency):
+    """«١٠٫٠٠ $», «١٬٠٢٥٫٥٠ £»: Arabic-Indic digits and separators."""
+    from yawmiyati.money import to_arabic_indic
+    number = f"{amount:,}" if currency in ZERO_DECIMAL else f"{amount // 100:,}.{amount % 100:02d}"
+    number = to_arabic_indic(number.replace(",", "٬").replace(".", "٫"))
+    return f"{number} {CURRENCY_SIGNS.get(currency, currency)}"
+
+
+def hours_en(n):
+    return "1 hour" if n == 1 else f"{n} hours"
+
+
+def hours_ar(n):
+    """With Arabic number agreement, after «خلال» or «بعد»: «ساعة واحدة»، «ساعتين»، «٣ ساعات»، «١٢ ساعة»."""
+    from yawmiyati.money import to_arabic_indic
+    if n == 1:
+        return "ساعة واحدة"
+    if n == 2:
+        return "ساعتين"
+    return f"{to_arabic_indic(n)} {'ساعات' if 3 <= n <= 10 else 'ساعة'}"
+
+
+def _thanks_lines(donation):
+    """The thank-you email's extra paragraphs: (impact or None, choose, after the code: the category or the
+    fallback), each as (English, Arabic)."""
+    from yawmiyati.money import to_arabic_indic
+    estimate = impact(donation)
+    impact_line = None
+    if estimate:
+        days, category = estimate
+        en, ar = _labels(category)
+        impact_line = (
+            f"With today's numbers, your {money_en(donation.amount, donation.currency)} covers the fund's share of "
+            f"about {days} work days in {en}.",
+            f"بأرقام اليوم، يغطي تبرعك بمبلغ {money_ar(donation.amount, donation.currency)} حصة الصندوق من نحو "
+            f"{to_arabic_indic(str(days).replace('.', '٫'))} يوم عمل في {ar}.")
+    choose = ("You can choose the type of work your donation supports: open the link below and sign in.",
+              "يمكنك اختيار نوع العمل الذي يدعمه تبرعك: افتح الرابط في الأسفل وادخل.")
+    if donation.category:
+        en, ar = _labels(donation.category)
+        after = (f"Your donation goes to {en}. You can change this from the link until your donation is first used.",
+                 f"يذهب تبرعك إلى {ar}، ويمكنك تغيير ذلك من الرابط إلى أن يُستعمل تبرعك أول مرة.")
+    else:
+        hours = fund_settings().fallback_hours
+        if donation.suggested_category:
+            en, ar = _labels(donation.suggested_category)
+            after = (f"If you don't choose within {hours_en(hours)}, we'll place it in {en}, where fund programmes "
+                     "need it most right now.",
+                     f"إن لم تختر خلال {hours_ar(hours)}، نضعه في {ar}، حيث تحتاجه برامج الصندوق أكثر الآن.")
+        else:
+            after = (f"If you don't choose within {hours_en(hours)}, we'll place it where fund programmes need it most.",
+                     f"إن لم تختر خلال {hours_ar(hours)}، نضعه حيث تحتاجه برامج الصندوق أكثر.")
+    return impact_line, choose, after
+
+
 def outbox_thanks(donation, code, renewed=False):
     first = donation.donor.first_name or "friend"
-    amount = minor_display(donation.amount, donation.currency)
+    amount_en, amount_ar = money_en(donation.amount, donation.currency), money_ar(donation.amount, donation.currency)
     portal = settings.DONOR_PORTAL_URL
+    before_en = before_ar = after_en = after_ar = ""
     if renewed:
         subject = "Your new Wathb Fund reference code / رقمك المرجعي الجديد في صندوق وَثْب"
-        intro_en = f"Here is your new reference code for your donation of {amount}. The previous code no longer works."
-        intro_ar = f"هذا رقمك المرجعي الجديد لتبرعك بمبلغ {amount}. الرقم السابق لم يعد يعمل."
+        intro_en = (f"Here is your new reference code for your donation of {amount_en}. The previous code no longer "
+                    "works.")
+        intro_ar = f"هذا رقمك المرجعي الجديد لتبرعك بمبلغ {amount_ar}. الرقم السابق لم يعد يعمل."
     else:
         subject = "Thank you for supporting daily wages in Gaza / شكرًا لدعمك أجور اليومية في غزة"
-        intro_en = (f"Thank you for your donation of {amount} to the Wathb Fund. It pays part of the daily wage of "
+        intro_en = (f"Thank you for your donation of {amount_en} to the Wathb Fund. It pays part of the daily wage of "
                     "workers in Gaza, through small businesses, and only for days the worker confirmed.")
-        intro_ar = (f"شكرًا لتبرعك بمبلغ {amount} لصندوق وَثْب. يدفع جزءًا من أجر اليومية لعمال في غزة، "
+        intro_ar = (f"شكرًا لتبرعك بمبلغ {amount_ar} لصندوق وَثْب. يدفع جزءًا من أجر اليومية لعمال في غزة، "
                     "عبر منشآت صغيرة، وعن الأيام التي أكّدها العامل فقط.")
-    body = (f"Dear {first},\n\n{intro_en}\n\nYour reference code: {code}\n"
+        impact_line, choose, after = _thanks_lines(donation)
+        before = [line for line in (impact_line, choose) if line]
+        before_en = "".join(f"{en}\n\n" for en, _ in before)
+        before_ar = "".join(f"{ar}\n\n" for _, ar in before)
+        after_en, after_ar = f"\n{after[0]}\n", f"\n{after[1]}\n"
+    body = (f"Dear {first},\n\n{intro_en}\n\n{before_en}Your reference code: {code}\n"
             f"Follow where your donation goes: {portal}\n"
-            "To sign in, open the link and enter this email and your reference code.\n\n— The Wathb Fund\n\n"
-            f"────────\n\n{donation.donor.first_name or 'عزيزنا'}،\n\n{intro_ar}\n\n"
+            f"To sign in, open the link and enter this email and your reference code.\n{after_en}\n— The Wathb Fund\n\n"
+            f"────────\n\n{donation.donor.first_name or 'عزيزنا'}،\n\n{intro_ar}\n\n{before_ar}"
             f"رقمك المرجعي: {code}\nتابع أين يذهب تبرعك: {portal}\n"
-            "للدخول افتح الرابط واكتب عنوان بريدك هذا ورقمك المرجعي.\n\n— صندوق وَثْب")
+            f"للدخول افتح الرابط واكتب عنوان بريدك هذا ورقمك المرجعي.\n{after_ar}\n— صندوق وَثْب")
     return _queued(OutboxEmail.objects.create(to_email=donation.donor.email, subject=subject, body=body,
                                               kind="reference_renewed" if renewed else "donation_thanks",
                                               donation=donation))
@@ -389,13 +562,20 @@ def _queued(email):
     return email
 
 
-def outbox_fallback(donation):
+def outbox_fallback(donation, hours=None):
+    hours = fund_settings().fallback_hours if hours is None else hours
     en, ar = _labels(donation.category)
-    body = (f"Dear {donation.donor.first_name or 'friend'},\n\nYou did not choose a category for your donation, so "
-            f"after {fund_settings().fallback_days} days it went to «{en}», where fund programmes need the most "
-            "money now.\n\n— The Wathb Fund\n\n────────\n\n"
-            f"{donation.donor.first_name or 'عزيزنا'}،\n\nلم تختر فئة لتبرعك، فذهب بعد "
-            f"{fund_settings().fallback_days} يومًا إلى «{ar}»، حيث تحتاج برامج الصندوق المال أكثر الآن.\n\n— صندوق وَثْب")
+    portal = settings.DONOR_PORTAL_URL
+    amount_en, amount_ar = money_en(donation.amount, donation.currency), money_ar(donation.amount, donation.currency)
+    body = (f"Dear {donation.donor.first_name or 'friend'},\n\nYou did not choose a category for your donation of "
+            f"{amount_en}, so after {hours_en(hours)} we placed it in {en}, where fund programmes need it most now.\n\n"
+            f"You can still change it from the link until your donation is first used: {portal}\n"
+            "To sign in, open the link and enter this email and your reference code.\n\n— The Wathb Fund\n\n"
+            "────────\n\n"
+            f"{donation.donor.first_name or 'عزيزنا'}،\n\nلم تختر فئة لتبرعك بمبلغ {amount_ar}، فوضعناه بعد {hours_ar(hours)} في {ar}، "
+            "حيث تحتاجه برامج الصندوق أكثر الآن.\n\n"
+            f"يمكنك تغيير الفئة من الرابط إلى أن يُستعمل تبرعك أول مرة: {portal}\n"
+            "للدخول افتح الرابط واكتب عنوان بريدك هذا ورقمك المرجعي.\n\n— صندوق وَثْب")
     return _queued(OutboxEmail.objects.create(to_email=donation.donor.email, kind="category_fallback",
                                               donation=donation, subject="Your donation's category / فئة تبرعك",
                                               body=body))

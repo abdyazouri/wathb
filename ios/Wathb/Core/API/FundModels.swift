@@ -168,7 +168,11 @@ struct TestEmailResult: Decodable, Equatable {
 
 struct FundSettingsData: Codable, Equatable {
     var feePercent: Int
-    var fallbackDays: Int
+    /// «مهلة الفئة»: hours after the donation (1–168).
+    var fallbackHours: Int
+    /// Agorot per whole unit of a campaign currency (320 = 3.20 ₪ per dollar), for the thank-you email's estimate
+    /// until the first transfer in that currency (0–100000).
+    var estimatedRateAgorot: Int
 }
 
 // MARK: Requests

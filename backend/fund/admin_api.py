@@ -434,25 +434,29 @@ class OutboxTestView(FundAdminView):
 
 
 class FundSettingsView(FundAdminView):
-    """GET/PATCH settings/ {"fee_percent" (0–50), "fallback_days" (1–365)}."""
+    """GET/PATCH settings/ {"fee_percent" (0–50), "fallback_hours" (1–168), "estimated_rate_agorot" (0–100000)}."""
+    FIELDS = (("fee_percent", 0, 50), ("fallback_hours", 1, 168), ("estimated_rate_agorot", 0, 100_000))
+
+    @classmethod
+    def values(cls, s):
+        return {field: getattr(s, field) for field, _, _ in cls.FIELDS}
 
     def get(self, request):
         s = services.fund_settings()
-        return Response({"fee_percent": s.fee_percent, "fallback_days": s.fallback_days,
-                         "check_weekday": s.check_weekday, "check_time": s.check_time.strftime("%H:%M"),
-                         "priority_after_checks": s.priority_after_checks})
+        return Response({**self.values(s), "check_weekday": s.check_weekday,
+                         "check_time": s.check_time.strftime("%H:%M"), "priority_after_checks": s.priority_after_checks})
 
     def patch(self, request):
         s = services.fund_settings()
-        before = {"fee_percent": s.fee_percent, "fallback_days": s.fallback_days}
-        for field, low, high in (("fee_percent", 0, 50), ("fallback_days", 1, 365)):
+        before = self.values(s)
+        for field, low, high in self.FIELDS:
             if field in request.data:
                 value = request.data[field]
                 if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
                     return Response({"detail": f"{field} من {low} إلى {high}."}, status=400)
                 setattr(s, field, value)
         s.save()
-        after = {"fee_percent": s.fee_percent, "fallback_days": s.fallback_days}
+        after = self.values(s)
         services.audit(request.user, "fund_settings_changed", "FundSettings", s.pk, before=before, after=after)
         return Response({**after, "check_weekday": s.check_weekday, "check_time": s.check_time.strftime("%H:%M"),
                          "priority_after_checks": s.priority_after_checks})

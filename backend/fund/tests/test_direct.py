@@ -14,7 +14,7 @@ from audit.models import AuditEvent
 from fund import services
 from fund.models import (
     FEE_ACCOUNT, CategorySource, Donation, DonationSource, EntryKind, FundSettings, OutboxEmail, OutboxStatus,
-    PoolEntry, TransferBatch,
+    PoolEntry,
 )
 from fund.tests.test_fund import FundTestBase
 from programmes.models import FundingPath, Programme
@@ -63,7 +63,7 @@ class RecordTests(DirectTestBase):
                          ("مباشر إلى محفظة الصندوق", 0, True))
         email = OutboxEmail.objects.get(donation=d)
         self.assertEqual(email.kind, "donation_thanks")
-        self.assertIn("300.00 ILS", email.body)
+        self.assertIn("donation of ₪300.00", email.body)
         self.assertEqual(d.reference_hash, services.reference_hash(self.code(d)))
 
     def test_an_entered_fee_and_an_original_amount(self):
@@ -73,7 +73,7 @@ class RecordTests(DirectTestBase):
         self.assertEqual((d.amount, d.currency, d.ils_received), (10_000, "USD", 30_000))
         self.assertEqual(services.balance("CONSTRUCTION"), 28_500)
         self.assertEqual(services.balance(FEE_ACCOUNT), 1_500)
-        self.assertIn("100.00 USD", OutboxEmail.objects.get(donation=d).body)
+        self.assertIn("donation of $100.00", OutboxEmail.objects.get(donation=d).body)
 
     def test_without_a_category_it_waits_for_the_donor(self):
         r = self.record(category="")
@@ -186,7 +186,8 @@ class ReverseTests(DirectTestBase):
         self.assertNotRegex(email.body, CODE)
         self.assertEqual(services.unassigned_total(), 0)
         # the fallback never gives a reversed donation a category
-        TransferBatch.objects.filter(pk=d.transfer_id).update(received_on=TODAY - 90 * DAY)
+        Donation.objects.filter(pk=d.pk).update(donated_at=timezone.now() - 90 * DAY,
+                                                created_at=timezone.now() - 90 * DAY)
         self.assertEqual(services.apply_fallbacks(), 0)
 
     def test_not_once_used(self):
