@@ -141,10 +141,90 @@ class WebhookTests(FundTestBase):
         self.assertEqual(sorted(f.name for f in Donor._meta.get_fields() if f.concrete),
                          ["created_at", "email", "first_name", "id", "language"])
 
-    def test_unknown_campaign_is_refused_for_retry(self):
-        Campaign.objects.create(fund=self.fund, title_ar="ثانية", title_en="Second", status=CampaignStatus.LIVE)
-        r = self.post_hook(with_data(campaign={"id": "other", "title": "x"}))
+
+
+class CampaignBindingTests(FundTestBase):
+    """Webhooks are set per Chuffed campaign in a partner's account that has other campaigns: a donation is recorded
+    only on the Campaign carrying its campaign id; an unknown id binds the only unbound LIVE campaign, else 400."""
+
+    def unbound(self, title="Pilot"):
+        return Campaign.objects.create(fund=self.fund, title_ar="حملة", title_en=title, status=CampaignStatus.LIVE)
+
+    def refused(self, payload):
+        """400 no_campaign, and nothing stored: no donation, donor, email or campaign change."""
+        before = (Donation.objects.count(), Donor.objects.count(), OutboxEmail.objects.count(),
+                  list(Campaign.objects.values_list("pk", "chuffed_campaign_id")))
+        r = self.post_hook(payload)
         self.assertEqual((r.status_code, r.json()["status"]), (400, "no_campaign"))
+        self.assertEqual((Donation.objects.count(), Donor.objects.count(), OutboxEmail.objects.count(),
+                          list(Campaign.objects.values_list("pk", "chuffed_campaign_id"))), before)
+
+    def test_an_id_that_matches_is_recorded_on_it(self):
+        other = self.unbound()  # a second LIVE campaign does not matter
+        self.assertEqual(self.post_hook(CONFIRMED).json()["status"], "created")
+        self.assertEqual(Donation.objects.get().campaign, self.campaign)
+        other.refresh_from_db()
+        self.assertEqual(other.chuffed_campaign_id, "")
+        self.assertFalse(AuditEvent.objects.filter(action="fund_campaign_bound").exists())
+
+    def test_the_first_donation_binds_the_only_unbound_live_campaign(self):
+        self.campaign.status = CampaignStatus.CLOSED  # bound campaigns that are not LIVE are not candidates
+        self.campaign.save()
+        pilot = self.unbound()
+        Campaign.objects.create(fund=self.fund, title_ar="مسودة", title_en="Draft")  # unbound but not LIVE
+        r = self.post_hook(with_data(id=701, campaign={"id": "777", "title": "Back a day of work"}))
+        self.assertEqual(r.json()["status"], "created")
+        pilot.refresh_from_db()
+        self.assertEqual(pilot.chuffed_campaign_id, "777")
+        self.assertEqual(Donation.objects.get(chuffed_donation_id="701").campaign, pilot)
+        bound = AuditEvent.objects.get(action="fund_campaign_bound")
+        self.assertEqual((bound.model_name, bound.object_id), ("Campaign", str(pilot.pk)))
+        self.assertEqual(bound.details, {"chuffed_campaign_id": "777", "chuffed_campaign_title": "Back a day of work"})
+        # the next one from the same campaign matches without binding again
+        self.assertEqual(self.post_hook(with_data(id=702, campaign={"id": "777"})).json()["status"], "created")
+        self.assertEqual(AuditEvent.objects.filter(action="fund_campaign_bound").count(), 1)
+
+    def test_after_binding_another_campaign_id_is_refused(self):
+        self.campaign.delete()
+        pilot = self.unbound()
+        self.post_hook(with_data(id=701, campaign={"id": "777", "title": "Ours"}))
+        self.refused(with_data(id=801, campaign={"id": "888", "title": "Someone else's campaign"}))
+        pilot.refresh_from_db()
+        self.assertEqual((pilot.status, pilot.chuffed_campaign_id), (CampaignStatus.LIVE, "777"))
+        self.assertEqual(Donation.objects.count(), 1)
+        refused = AuditEvent.objects.get(action="fund_webhook_no_campaign")
+        self.assertEqual(refused.details, {"chuffed_donation_id": "801", "chuffed_campaign_id": "888",
+                                           "chuffed_campaign_title": "Someone else's campaign"})
+
+    def test_an_unknown_id_with_two_unbound_live_campaigns_is_refused(self):
+        first, second = self.unbound("One"), self.unbound("Two")
+        self.refused(with_data(id=901, campaign={"id": "999", "title": "x"}))
+        self.assertEqual(Campaign.objects.filter(pk__in=[first.pk, second.pk], chuffed_campaign_id="").count(), 2)
+        self.assertFalse(AuditEvent.objects.filter(action="fund_campaign_bound").exists())
+
+    def test_an_unknown_id_with_no_unbound_live_campaign_is_refused(self):
+        self.refused(with_data(id=902, campaign={"id": "999", "title": "x"}))  # self.campaign is LIVE but bound
+
+    def test_no_campaign_id_uses_the_single_live_campaign(self):
+        r = self.post_hook(with_data(id=1001, campaign=None, recipient=None))
+        self.assertEqual(r.json()["status"], "created")
+        self.assertEqual(Donation.objects.get(chuffed_donation_id="1001").campaign, self.campaign)
+        self.assertFalse(AuditEvent.objects.filter(action="fund_campaign_bound").exists())
+        self.unbound()  # two LIVE campaigns: refused as before
+        self.refused(with_data(id=1002, campaign=None))
+
+    def test_the_audit_events_carry_no_personal_data(self):
+        self.campaign.delete()
+        self.unbound()
+        self.post_hook(with_data(id=1101, campaign={"id": "777", "title": "Ours"}))
+        self.post_hook(with_data(id=1102, campaign={"id": "888", "title": "Theirs"}))
+        events = AuditEvent.objects.filter(action__in=["fund_campaign_bound", "fund_webhook_no_campaign"])
+        self.assertEqual(events.count(), 2)
+        details = json.dumps(list(events.values_list("details", flat=True)))
+        identity = CONFIRMED["data"]["identity"]
+        for personal in (identity["email"], identity["email"].lower(), identity["first_name"], identity["last_name"],
+                         "Secret Street", "5551234567", "email", "name", "address", "phone"):
+            self.assertNotIn(personal, details)
 
 
 class CsvTests(FundTestBase):
