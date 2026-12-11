@@ -3,7 +3,7 @@
     python manage.py run_fund_check              # whatever is due now; nothing when nothing is
     python manage.py run_fund_check --week 2026-12-12   # the check of a given target week (a Saturday)
 
-Each run, idempotently: the weekly check whose time (Wednesday 18:00 Asia/Gaza) has passed, if it has not run;
+Each run, idempotently: the category of donations past the deadline (fallback_hours); the weekly check whose time (Wednesday 18:00 Asia/Gaza) has passed, if it has not run;
 the settlement of weeks that ended seven days ago or more; the evening reminders of the daily support payments
 (each sent once); the pending fund emails (retried, spaced out, five attempts at most); the queued SMS and the
 HotSMS account check (every six hours). Running it often is safe: it decides itself whether anything is due.
@@ -24,6 +24,9 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         from fund import daily, mailer
+        fallbacks = services.apply_fallbacks()
+        if fallbacks:
+            self.stdout.write(f"Donations given a category after the deadline: {fallbacks}.")
         reminders = daily.send_reminders()
         if reminders:
             self.stdout.write(f"Daily support reminders sent: {reminders}.")

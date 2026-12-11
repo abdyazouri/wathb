@@ -335,7 +335,7 @@ class MoneyTests(FundTestBase):
 
 
 class FallbackTests(FundTestBase):
-    def test_unassigned_after_the_fallback_days_goes_to_the_neediest_category(self):
+    def test_unassigned_after_the_fallback_hours_goes_to_the_neediest_category(self):
         for category, budget in (("CONSTRUCTION", 500_000), ("CLEANING", 200_000)):
             Programme.objects.create(institution=self.fund, name=category, start_date=TODAY + DAY,
                                      end_date=TODAY + 30 * DAY, reference_daily_wage=4000, support_per_day=2000,
@@ -346,6 +346,8 @@ class FallbackTests(FundTestBase):
         services.record_transfer(TODAY - 31 * DAY, 10_000, "B", [late])
         recent = self.donation(email="recent@example.com")
         services.record_transfer(TODAY - 5 * DAY, 10_000, "C", [recent])
+        Donation.objects.filter(pk=late.pk).update(donated_at=timezone.now() - datetime.timedelta(hours=13))
+        Donation.objects.filter(pk=recent.pk).update(donated_at=timezone.now() - datetime.timedelta(hours=11))
         self.assertEqual(services.apply_fallbacks(), 1)
         late.refresh_from_db(); recent.refresh_from_db()
         # Construction lacks 500,000 − 400,000 = 100,000; cleaning lacks 200,000: cleaning is the neediest.
@@ -357,6 +359,7 @@ class FallbackTests(FundTestBase):
     def test_no_waiting_fund_programme_keeps_it_unassigned(self):
         late = self.donation()
         services.record_transfer(TODAY - 60 * DAY, 10_000, "B", [late])
+        Donation.objects.filter(pk=late.pk).update(donated_at=timezone.now() - 60 * DAY)
         self.assertEqual(services.apply_fallbacks(), 0)
         late.refresh_from_db()
         self.assertEqual(late.category, "")

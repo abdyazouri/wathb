@@ -224,7 +224,8 @@ def webhook_campaign(parsed, actor=None):
 
 def record(parsed, campaign, source, actor=None):
     """Creates the donation (a known Chuffed id is a no-op: returns (existing, False)), the donor, the category the
-    donor chose, the reference code and its thank-you email."""
+    donor chose (or, without one, the neediest category as its suggested_category), the reference code and its
+    thank-you email."""
     existing = Donation.objects.filter(chuffed_donation_id=parsed.donation_id).first()
     if existing is not None:
         return existing, False
@@ -237,7 +238,8 @@ def record(parsed, campaign, source, actor=None):
                 campaign=campaign, chuffed_donation_id=parsed.donation_id, source=source, amount=parsed.amount,
                 currency=parsed.currency, converted_amount=converted, donated_at=parsed.donated_at,
                 donor=services.donor_for(parsed.email, parsed.first_name),
-                category=parsed.category, category_source=CategorySource.DONOR if parsed.category else "")
+                category=parsed.category, category_source=CategorySource.DONOR if parsed.category else "",
+                suggested_category="" if parsed.category else (services.neediest_category() or ""))
             services.audit(actor, "fund_donation_received", "Donation", donation.pk, source=source,
                            amount=donation.amount, currency=donation.currency, campaign_id=campaign.pk,
                            category=donation.category)

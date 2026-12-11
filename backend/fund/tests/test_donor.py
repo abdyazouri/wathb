@@ -46,7 +46,7 @@ class DonorTestBase(TestCase):
         programme_services.add_business(self.programme, self.business, self.programme.start_date)
         self.donation = self.give("ada@example.com", 10_000, "CONSTRUCTION", n=1)
         self.other = self.give("other@example.com", 10_000, "CONSTRUCTION", n=2)
-        self.unassigned = self.give("ada@example.com", 5_000, "", n=3)
+        self.unassigned = self.give("ada@example.com", 5_000, "", n=3, age=datetime.timedelta(hours=1))  # in time
         services.record_transfer(PAST - 3 * DAY, 100_000, "BOP-1", [self.donation, self.other, self.unassigned])
         weekly.run_check(PAST, CheckTrigger.DEMO)  # reserves 12,000 (1 worker × 6 days × 2,000)
         self.worker = make_worker("+970599123456", name="عامل سري")
@@ -55,10 +55,10 @@ class DonorTestBase(TestCase):
         payment = daily.record_payment(self.programme, self.business, PAST + DAY, "FUND-REF-SECRET", self.admin)
         self.paid = payment.amount
 
-    def give(self, email, amount, category, n):
+    def give(self, email, amount, category, n, age=None):
         parsed = chuffed.Parsed(donation_id=f"t-{n}", campaign_id="", amount=amount, currency="USD",
                                 converted_amount=amount, email=email, first_name="Ada", category=category,
-                                donated_at=timezone.now() - datetime.timedelta(days=30 - n))
+                                donated_at=timezone.now() - (age or datetime.timedelta(days=30 - n)))
         return chuffed.record(parsed, self.campaign, "CSV")[0]
 
     def sign_in(self, email="ada@example.com", code=None, **extra):

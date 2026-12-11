@@ -141,6 +141,8 @@ def run_check(target_week, trigger, actor=None):
     existing = WeeklyCheck.objects.filter(target_week=target_week).first()
     if existing:
         return existing, False
+    if trigger != CheckTrigger.DEMO:  # a demo check replays a chosen (often past) week of the seeded story
+        services.apply_fallbacks()  # donations past the category deadline reach their pools before any selection
     settle_due(actor=actor)
     try:
         with transaction.atomic():
@@ -322,9 +324,13 @@ def reconcile_settled(actor=None):
 
 
 def lazy(now=None):
-    """On admin fund API and app-config calls, so also from the 15-minute cron (it pings app/config): settle what is
-    due, run a check whose time has passed, send the evening reminders, retry the outbox and start the SMS run.
-    Never breaks the request it runs in."""
+    """On admin fund API and app-config calls, so also from the 15-minute cron (it pings app/config): give a category
+    to donations past the deadline, settle what is due, run a check whose time has passed, send the evening
+    reminders, retry the outbox and start the SMS run. Never breaks the request it runs in."""
+    try:
+        services.apply_fallbacks(now)
+    except Exception:
+        logger.exception("Fund category fallback failed; it will be retried on the next request")
     try:
         target = due_check(now)
         if target is not None:

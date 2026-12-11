@@ -14,7 +14,7 @@ from audit.models import AuditEvent
 from fund import services
 from fund.models import (
     FEE_ACCOUNT, CategorySource, Donation, DonationSource, EntryKind, FundSettings, OutboxEmail, OutboxStatus,
-    PoolEntry, TransferBatch,
+    PoolEntry,
 )
 from fund.tests.test_fund import FundTestBase
 from programmes.models import FundingPath, Programme
@@ -186,7 +186,7 @@ class ReverseTests(DirectTestBase):
         self.assertNotRegex(email.body, CODE)
         self.assertEqual(services.unassigned_total(), 0)
         # the fallback never gives a reversed donation a category
-        TransferBatch.objects.filter(pk=d.transfer_id).update(received_on=TODAY - 90 * DAY)
+        Donation.objects.filter(pk=d.pk).update(donated_at=timezone.now() - 90 * DAY)
         self.assertEqual(services.apply_fallbacks(), 0)
 
     def test_not_once_used(self):

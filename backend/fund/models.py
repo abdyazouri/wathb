@@ -111,6 +111,10 @@ class Donation(models.Model):
     donor = models.ForeignKey(Donor, on_delete=models.PROTECT, related_name="donations")
     category = models.CharField(max_length=20, blank=True, help_text="A JobCategory value; empty until chosen.")
     category_source = models.CharField(max_length=10, choices=CategorySource.choices, blank=True)
+    suggested_category = models.CharField(
+        max_length=20, blank=True,
+        help_text="A JobCategory value: the neediest category when it was recorded without one (never updated). "
+                  "Named in the thank-you email, and what the fallback assigns while it still has a fund programme.")
     reference_hash = models.CharField(max_length=64, blank=True, db_index=True,
                                       help_text="HMAC-SHA256 of the donor's reference code; the code is never stored.")
     reference_issued_at = models.DateTimeField(null=True, blank=True)
@@ -144,7 +148,11 @@ class FundSettings(models.Model):
     """One row (fund.services.settings)."""
 
     fee_percent = models.PositiveSmallIntegerField(default=0, help_text="Wathb's declared fee, whole percent.")
-    fallback_days = models.PositiveSmallIntegerField(default=30)
+    fallback_hours = models.PositiveSmallIntegerField(
+        default=12, help_text="A donation still without a category this long after donated_at gets one (FALLBACK).")
+    estimated_rate_agorot = models.PositiveIntegerField(
+        default=0, help_text="Agorot per whole unit of a campaign currency (320 = 3.20 ILS per USD), for the "
+                             "thank-you email's estimate until a transfer in that currency gives a realised rate.")
     check_weekday = models.PositiveSmallIntegerField(default=2, help_text="Python weekday (Monday 0): 2 = Wednesday.")
     check_time = models.TimeField(default=datetime.time(18, 0), help_text="Asia/Gaza.")
     priority_after_checks = models.PositiveSmallIntegerField(
