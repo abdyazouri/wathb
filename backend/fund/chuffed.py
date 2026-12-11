@@ -11,8 +11,10 @@ address, phone, subscriptions}, and `perk` (null or {title, multiplier, answer})
   (the page does not say which), compared in constant time.
 - Amounts are minor units and must be integers: anything else is refused (400) and logged, never guessed.
 - Answer 2xx within 10 seconds or Chuffed retries (5 attempts); the same donation id twice is a no-op.
-- Only the id, campaign id, `donation` and `donation_converted`, `created_at`, the email and first name, and the
-  perk (for the category) are read. Address, phone, last name and the raw payload are never stored.
+- Only the id, campaign id and title, `donation` and `donation_converted`, `created_at`, the email and first name,
+  and the perk (for the category) are read. Address, phone, last name and the raw payload are never stored.
+- Webhooks are set per Chuffed campaign, and the partner's account has other campaigns: a payload is recorded only
+  on the Campaign whose chuffed_campaign_id it carries (see webhook_campaign; the first one binds).
 
 CSV: a human-readable export; amounts are whole units («12.95») converted exactly (Decimal) to minor units.
 """
@@ -53,6 +55,7 @@ class Parsed:
     email: str
     first_name: str
     category: str
+    campaign_title: str = ""  # only for the audit when it binds or matches nothing
 
 
 # ── signature ───────────────────────────────────────────────────────────────────
@@ -180,21 +183,43 @@ def parse(payload):
     perk = data.get("perk") if isinstance(data.get("perk"), dict) else {}
     category = to_category(perk.get("answer") or "") or to_category(perk.get("title") or "")
     return Parsed(
-        donation_id=str(donation_id).strip(), campaign_id=str(campaign.get("id") or ""), amount=amount,
+        donation_id=str(donation_id).strip(), campaign_id=str(campaign.get("id") or "").strip()[:64], amount=amount,
         currency=currency, converted_amount=converted,
         donated_at=to_datetime(data.get("created_at")) or timezone.now(),
-        email=email, first_name=str(identity.get("first_name") or "").strip()[:100], category=category)
+        email=email, first_name=str(identity.get("first_name") or "").strip()[:100], category=category,
+        campaign_title=str(campaign.get("title") or "").strip()[:200])
 
 
 # ── intake ──────────────────────────────────────────────────────────────────────
 
-def campaign_for(campaign_id):
-    if campaign_id:
-        found = Campaign.objects.filter(chuffed_campaign_id=campaign_id).first()
-        if found:
-            return found
-    live = list(Campaign.objects.filter(status=CampaignStatus.LIVE)[:2])
-    return live[0] if len(live) == 1 else None
+def webhook_campaign(parsed, actor=None):
+    """The Campaign a webhook donation belongs to, or None. Call inside a transaction (the binding is saved with the
+    donation).
+
+    - A campaign id that a Campaign has: that Campaign.
+    - A campaign id that none has: the only LIVE Campaign with no chuffed_campaign_id is bound to it (audited); with
+      none or several, None. Never the single LIVE campaign: another campaign in the partner's account that got our
+      URL and secret would otherwise be recorded as ours.
+    - No campaign id: the single LIVE campaign, as before.
+    """
+    campaign_id = parsed.campaign_id
+    if not campaign_id:
+        live = list(Campaign.objects.filter(status=CampaignStatus.LIVE)[:2])
+        return live[0] if len(live) == 1 else None
+    found = Campaign.objects.filter(chuffed_campaign_id=campaign_id).first()
+    if found:
+        return found
+    unbound = list(Campaign.objects.select_for_update()
+                   .filter(status=CampaignStatus.LIVE, chuffed_campaign_id="")[:2])
+    found = Campaign.objects.filter(chuffed_campaign_id=campaign_id).first()  # bound meanwhile by the same campaign
+    if found or len(unbound) != 1:
+        return found
+    campaign = unbound[0]
+    campaign.chuffed_campaign_id = campaign_id
+    campaign.save(update_fields=["chuffed_campaign_id"])
+    services.audit(actor, "fund_campaign_bound", "Campaign", campaign.pk, chuffed_campaign_id=campaign_id,
+                   chuffed_campaign_title=parsed.campaign_title)
+    return campaign
 
 
 def record(parsed, campaign, source, actor=None):
@@ -239,11 +264,14 @@ def handle_webhook(raw_body, signature_header, source=DonationSource.WEBHOOK, ac
         logger.warning("Chuffed webhook refused: %s", exc)  # a reason code only, never the payload
         services.audit(actor, "fund_webhook_unparsed", "Donation", "", reason=str(exc))
         return 400, str(exc)
-    campaign = campaign_for(parsed.campaign_id)
+    with transaction.atomic():
+        campaign = webhook_campaign(parsed, actor)
+        if campaign is not None:
+            _, created = record(parsed, campaign, source, actor)
     if campaign is None:
-        services.audit(actor, "fund_webhook_no_campaign", "Donation", "", chuffed_donation_id=parsed.donation_id)
+        services.audit(actor, "fund_webhook_no_campaign", "Donation", "", chuffed_donation_id=parsed.donation_id,
+                       chuffed_campaign_id=parsed.campaign_id, chuffed_campaign_title=parsed.campaign_title)
         return 400, "no_campaign"
-    _, created = record(parsed, campaign, source, actor)
     return 200, "created" if created else "duplicate"
 
 
