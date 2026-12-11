@@ -1,5 +1,6 @@
-"""The thank-you email's impact line (estimated work days), the suggested category saved at recording, the fallback
-in hours (from the cron, before the weekly selection), the two new settings, and no personal data in the emails."""
+"""The thank-you email's impact line (estimated work days) and its amount format, the suggested category saved at
+recording, the fallback in hours (from the later of donated_at and created_at; from the cron, before the weekly
+selection; never on the demo service), the two new settings, and no personal data in the emails."""
 import datetime
 import json
 from decimal import Decimal
@@ -43,13 +44,18 @@ class ImpactBase(WeeklyBase):
             donation_id=f"i-{ImpactBase.n}", campaign_id="", amount=amount, currency=currency,
             converted_amount=converted, donated_at=timezone.now() - (age or datetime.timedelta(minutes=5)),
             email=f"d{ImpactBase.n}@example.com", first_name="Dana", category=category)
-        return chuffed.record(parsed, campaign or self.usd, DonationSource.WEBHOOK)[0]
+        donation = chuffed.record(parsed, campaign or self.usd, DonationSource.WEBHOOK)[0]
+        if age:  # recorded then too
+            Donation.objects.filter(pk=donation.pk).update(created_at=parsed.donated_at)
+            donation.refresh_from_db()
+        return donation
 
     def thanks(self, donation):
         return OutboxEmail.objects.get(donation=donation, kind="donation_thanks").body
 
     def age(self, donation, delta):
-        Donation.objects.filter(pk=donation.pk).update(donated_at=timezone.now() - delta)
+        Donation.objects.filter(pk=donation.pk).update(donated_at=timezone.now() - delta,
+                                                       created_at=timezone.now() - delta)
 
 
 class ImpactLineTests(ImpactBase):
@@ -283,14 +289,77 @@ class FallbackHoursTests(ImpactBase):
         self.assertTrue(ProgrammeWeek.objects.filter(programme=p, week_start=PAST).exists())
         self.assertEqual(services.balance("CLEANING"), 0)
 
-    def test_a_demo_check_replays_the_week_without_it(self):
+    def test_never_on_the_demo_service(self):
         p = self.programme([1], support=2000, category="CLEANING")
-        d = self.give(converted=10_000, age=13 * HOUR)
+        d = self.give(converted=10_000, age=30 * DAY)
         services.record_transfer(PAST - 7 * DAY, 12_000, "T", [d])
-        weekly.run_check(PAST, CheckTrigger.DEMO)
+        with override_settings(DEMO_MODE=True):
+            self.assertEqual(services.apply_fallbacks(timezone.now() + 30 * DAY), 0)
+            call_command("run_fund_check", stdout=StringIO())
+            weekly.lazy()
+            for path in ("donations/", "pools/"):
+                self.assertEqual(self.client.get(f"/api/v1/admin/fund/{path}", **self.auth()).status_code, 200)
+            weekly.run_check(PAST, CheckTrigger.DEMO)
+            d.refresh_from_db()
+            self.assertEqual(d.category, "")
+            self.assertFalse(OutboxEmail.objects.filter(kind="category_fallback").exists())
+            self.assertFalse(ProgrammeWeek.objects.filter(programme=p).exists())  # the pool stayed empty
+        self.assertEqual(services.apply_fallbacks(), 1)  # outside it, as before
         d.refresh_from_db()
-        self.assertEqual(d.category, "")
-        self.assertFalse(ProgrammeWeek.objects.filter(programme=p).exists())
+        self.assertEqual((d.category, d.category_source), ("CLEANING", CategorySource.FALLBACK))
+
+    def test_a_late_import_gets_the_full_hours_from_when_it_was_recorded(self):
+        self.programme([1], category="CLEANING")
+        made = (timezone.now() - 3 * DAY).strftime("%Y-%m-%d %H:%M:%S")
+        chuffed.import_csv(f"ID,Email,Donation,Currency,Date (UTC)\n8801,late@example.com,5.00,USD,{made}\n",
+                           self.usd)
+        d = Donation.objects.get(chuffed_donation_id="8801")
+        self.assertLess(d.donated_at, timezone.now() - 2 * DAY)  # made three days ago
+        self.assertIn("If you don't choose within 12 hours", self.thanks(d))
+        self.assertEqual(services.apply_fallbacks(), 0)
+        self.assertEqual(services.apply_fallbacks(timezone.now() + 11 * HOUR), 0)
+        self.assertEqual(services.apply_fallbacks(timezone.now() + 12 * HOUR + datetime.timedelta(minutes=1)), 1)
+        d.refresh_from_db()
+        self.assertEqual(d.category, "CLEANING")
+
+    def test_a_webhook_donation_behaves_as_before(self):
+        self.programme([1], category="CLEANING")
+        made = timezone.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+        raw, signature = sign(with_data(id=8802, created_at=made, campaign=None, perk=None))
+        self.client.post("/hooks/chuffed/", raw, content_type="application/json", HTTP_SIGNATURE=signature)
+        d = Donation.objects.get(chuffed_donation_id="8802")
+        self.assertEqual(services.apply_fallbacks(timezone.now() + 11 * HOUR + 58 * datetime.timedelta(minutes=1)), 0)
+        self.assertEqual(services.apply_fallbacks(timezone.now() + 12 * HOUR + datetime.timedelta(minutes=1)), 1)
+        d.refresh_from_db()
+        self.assertEqual(d.category, "CLEANING")
+
+
+class AmountFormatTests(ImpactBase):
+    def test_one_amount_format_in_every_fund_email(self):
+        self.programme([1], support=2000, category="CLEANING")
+        self.settings_row(estimated_rate_agorot=320)
+        d = self.give(amount=1000, converted=1000)
+        body = self.thanks(d)
+        # the intro and the impact line show the same amount, in both languages
+        self.assertIn("Thank you for your donation of $10.00 to the Wathb Fund.", body)
+        self.assertIn("With today's numbers, your $10.00 covers", body)
+        self.assertIn("شكرًا لتبرعك بمبلغ ١٠٫٠٠ $ لصندوق وَثْب.", body)
+        self.assertIn("بأرقام اليوم، يغطي تبرعك بمبلغ ١٠٫٠٠ $ حصة", body)
+        self.assertNotIn("USD", body)
+        services.issue_reference(d, kind="reference_renewed")
+        renewed = OutboxEmail.objects.get(donation=d, kind="reference_renewed").body
+        self.assertIn("for your donation of $10.00.", renewed)
+        self.assertIn("لتبرعك بمبلغ ١٠٫٠٠ $.", renewed)
+        self.age(d, 13 * HOUR)
+        services.apply_fallbacks()
+        notice = OutboxEmail.objects.get(donation=d, kind="category_fallback").body
+        self.assertIn("for your donation of $10.00, so after 12 hours", notice)
+        self.assertIn("لم تختر فئة لتبرعك بمبلغ ١٠٫٠٠ $، فوضعناه بعد ١٢ ساعة", notice)
+        for email in (body, renewed, notice):
+            self.assertNotIn("10.00 USD", email)
+        gbp = Campaign.objects.create(fund=self.fund, title_ar="ح", title_en="GBP", status=CampaignStatus.LIVE,
+                                      currency="GBP")
+        self.assertIn("donation of £1,025.50", self.thanks(self.give(amount=102_550, currency="GBP", campaign=gbp)))
 
 
 class SettingsApiTests(ImpactBase):

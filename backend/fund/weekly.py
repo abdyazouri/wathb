@@ -141,8 +141,7 @@ def run_check(target_week, trigger, actor=None):
     existing = WeeklyCheck.objects.filter(target_week=target_week).first()
     if existing:
         return existing, False
-    if trigger != CheckTrigger.DEMO:  # a demo check replays a chosen (often past) week of the seeded story
-        services.apply_fallbacks()  # donations past the category deadline reach their pools before any selection
+    services.apply_fallbacks()  # donations past the category deadline reach their pools before any selection
     settle_due(actor=actor)
     try:
         with transaction.atomic():

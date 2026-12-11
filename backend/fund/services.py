@@ -333,16 +333,23 @@ def neediest_category():
 
 
 def apply_fallbacks(now=None):
-    """Donations still without a category fallback_hours after donated_at (in transit or received, not reversed) get
-    their suggested_category while it still has a fund programme that has not ended, else the neediest category
-    (none when no fund programme is waiting), and the donor is told. Each in its own transaction; a failure is
-    logged and retried on the next run."""
+    """Donations still without a category fallback_hours after both donated_at and created_at (in transit or
+    received, not reversed) get their suggested_category while it still has a fund programme that has not ended,
+    else the neediest category (none when no fund programme is waiting), and the donor is told. The later moment
+    counts, so a late CSV import or a delayed webhook still gets the full hours its thank-you email promised. Each in
+    its own transaction; a failure is logged and retried on the next run.
+
+    Never on the demo service (DEMO_MODE): its seeded story («one programme activates, the other waits») has
+    donations without a category dated weeks back, which would otherwise all be placed at once."""
+    if getattr(settings, "DEMO_MODE", False):
+        return 0
     from fund.donor import choosable_categories
     from yawmiyati.lazy import run_item
     now = now or timezone.now()
     hours = fund_settings().fallback_hours
-    due = list(Donation.objects.filter(category="", reversed_at__isnull=True,
-                                       donated_at__lte=now - datetime.timedelta(hours=hours)).select_related("donor"))
+    cutoff = now - datetime.timedelta(hours=hours)
+    due = list(Donation.objects.filter(category="", reversed_at__isnull=True, donated_at__lte=cutoff,
+                                       created_at__lte=cutoff).select_related("donor"))
     if not due:
         return 0
     open_categories = set(choosable_categories())
@@ -519,18 +526,19 @@ def _thanks_lines(donation):
 
 def outbox_thanks(donation, code, renewed=False):
     first = donation.donor.first_name or "friend"
-    amount = minor_display(donation.amount, donation.currency)
+    amount_en, amount_ar = money_en(donation.amount, donation.currency), money_ar(donation.amount, donation.currency)
     portal = settings.DONOR_PORTAL_URL
     before_en = before_ar = after_en = after_ar = ""
     if renewed:
         subject = "Your new Wathb Fund reference code / رقمك المرجعي الجديد في صندوق وَثْب"
-        intro_en = f"Here is your new reference code for your donation of {amount}. The previous code no longer works."
-        intro_ar = f"هذا رقمك المرجعي الجديد لتبرعك بمبلغ {amount}. الرقم السابق لم يعد يعمل."
+        intro_en = (f"Here is your new reference code for your donation of {amount_en}. The previous code no longer "
+                    "works.")
+        intro_ar = f"هذا رقمك المرجعي الجديد لتبرعك بمبلغ {amount_ar}. الرقم السابق لم يعد يعمل."
     else:
         subject = "Thank you for supporting daily wages in Gaza / شكرًا لدعمك أجور اليومية في غزة"
-        intro_en = (f"Thank you for your donation of {amount} to the Wathb Fund. It pays part of the daily wage of "
+        intro_en = (f"Thank you for your donation of {amount_en} to the Wathb Fund. It pays part of the daily wage of "
                     "workers in Gaza, through small businesses, and only for days the worker confirmed.")
-        intro_ar = (f"شكرًا لتبرعك بمبلغ {amount} لصندوق وَثْب. يدفع جزءًا من أجر اليومية لعمال في غزة، "
+        intro_ar = (f"شكرًا لتبرعك بمبلغ {amount_ar} لصندوق وَثْب. يدفع جزءًا من أجر اليومية لعمال في غزة، "
                     "عبر منشآت صغيرة، وعن الأيام التي أكّدها العامل فقط.")
         impact_line, choose, after = _thanks_lines(donation)
         before = [line for line in (impact_line, choose) if line]
@@ -558,12 +566,13 @@ def outbox_fallback(donation, hours=None):
     hours = fund_settings().fallback_hours if hours is None else hours
     en, ar = _labels(donation.category)
     portal = settings.DONOR_PORTAL_URL
-    body = (f"Dear {donation.donor.first_name or 'friend'},\n\nYou did not choose a category for your donation, so "
-            f"after {hours_en(hours)} we placed it in {en}, where fund programmes need it most now.\n\n"
+    amount_en, amount_ar = money_en(donation.amount, donation.currency), money_ar(donation.amount, donation.currency)
+    body = (f"Dear {donation.donor.first_name or 'friend'},\n\nYou did not choose a category for your donation of "
+            f"{amount_en}, so after {hours_en(hours)} we placed it in {en}, where fund programmes need it most now.\n\n"
             f"You can still change it from the link until your donation is first used: {portal}\n"
             "To sign in, open the link and enter this email and your reference code.\n\n— The Wathb Fund\n\n"
             "────────\n\n"
-            f"{donation.donor.first_name or 'عزيزنا'}،\n\nلم تختر فئة لتبرعك، فوضعناه بعد {hours_ar(hours)} في {ar}، "
+            f"{donation.donor.first_name or 'عزيزنا'}،\n\nلم تختر فئة لتبرعك بمبلغ {amount_ar}، فوضعناه بعد {hours_ar(hours)} في {ar}، "
             "حيث تحتاجه برامج الصندوق أكثر الآن.\n\n"
             f"يمكنك تغيير الفئة من الرابط إلى أن يُستعمل تبرعك أول مرة: {portal}\n"
             "للدخول افتح الرابط واكتب عنوان بريدك هذا ورقمك المرجعي.\n\n— صندوق وَثْب")

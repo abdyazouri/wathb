@@ -346,8 +346,9 @@ class FallbackTests(FundTestBase):
         services.record_transfer(TODAY - 31 * DAY, 10_000, "B", [late])
         recent = self.donation(email="recent@example.com")
         services.record_transfer(TODAY - 5 * DAY, 10_000, "C", [recent])
-        Donation.objects.filter(pk=late.pk).update(donated_at=timezone.now() - datetime.timedelta(hours=13))
-        Donation.objects.filter(pk=recent.pk).update(donated_at=timezone.now() - datetime.timedelta(hours=11))
+        thirteen, eleven = timezone.now() - datetime.timedelta(hours=13), timezone.now() - datetime.timedelta(hours=11)
+        Donation.objects.filter(pk=late.pk).update(donated_at=thirteen, created_at=thirteen)
+        Donation.objects.filter(pk=recent.pk).update(donated_at=eleven, created_at=eleven)
         self.assertEqual(services.apply_fallbacks(), 1)
         late.refresh_from_db(); recent.refresh_from_db()
         # Construction lacks 500,000 − 400,000 = 100,000; cleaning lacks 200,000: cleaning is the neediest.
@@ -359,7 +360,8 @@ class FallbackTests(FundTestBase):
     def test_no_waiting_fund_programme_keeps_it_unassigned(self):
         late = self.donation()
         services.record_transfer(TODAY - 60 * DAY, 10_000, "B", [late])
-        Donation.objects.filter(pk=late.pk).update(donated_at=timezone.now() - 60 * DAY)
+        Donation.objects.filter(pk=late.pk).update(donated_at=timezone.now() - 60 * DAY,
+                                                   created_at=timezone.now() - 60 * DAY)
         self.assertEqual(services.apply_fallbacks(), 0)
         late.refresh_from_db()
         self.assertEqual(late.category, "")
