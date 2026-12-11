@@ -897,6 +897,7 @@ struct TestEmailSheet: View {
 struct FundSettingsView: View {
     @State private var settings: FundSettingsData?
     @State private var saved: FundSettingsData?
+    @State private var rate = ""
     @State private var error: String?
     @State private var busy = false
     @State private var toast: String?
@@ -909,10 +910,15 @@ struct FundSettingsView: View {
                         Text("رسوم وَثْب المعلنة: \(binding.wrappedValue.feePercent.arabic)٪").font(.wathb(16))
                     }
                     Text("تُخصم من حصة كل تبرع حين يدخل وعاءه، وتُسجّل في حساب الرسوم.").font(.wathb(13)).foregroundStyle(Brand.muted)
-                    Stepper(value: binding.fallbackDays, in: 1...365) {
-                        Text("مهلة اختيار الفئة: \(binding.wrappedValue.fallbackDays.arabic) يومًا").font(.wathb(16))
+                    Stepper(value: binding.fallbackHours, in: 1...168) {
+                        Text("مهلة الفئة (ساعات): \(binding.wrappedValue.fallbackHours.arabic)").font(.wathb(16))
                     }
-                    Text("بعدها يذهب التبرع الواصل بلا فئة إلى الفئة الأحوج، ويُبلَّغ المتبرّع.").font(.wathb(13)).foregroundStyle(Brand.muted)
+                    Text("تُحسب من وقت التبرع. بعدها يأخذ التبرع بلا فئة فئته المقترحة، أو الفئة الأحوج إن لم يبقَ فيها برنامج، ويُبلَّغ المتبرّع.")
+                        .font(.wathb(13)).foregroundStyle(Brand.muted)
+                    FormField(label: "سعر الصرف التقديري (أغورة لكل وحدة من عملة الحملة)", text: $rate,
+                              keyboard: .numberPad, arabicDigits: true)
+                        .onChange(of: rate) { _, value in settings?.estimatedRateAgorot = Self.agorot(value) }
+                    Text(rateNote(binding.wrappedValue.estimatedRateAgorot)).font(.wathb(13)).foregroundStyle(Brand.muted)
                     FieldError(text: error)
                     LoadingButton(title: "حفظ", loading: busy) { save() }.disabled(settings == saved)
                 } else if let error {
@@ -930,8 +936,21 @@ struct FundSettingsView: View {
         .toast($toast)
     }
 
+    /// What the admin typed → agorot, at most 100000 (the server's limit).
+    static func agorot(_ text: String) -> Int { min(Int(String(text.asciiDigits.prefix(6))) ?? 0, 100_000) }
+
+    private func rateNote(_ agorot: Int) -> String {
+        let use = "لسطر «أيام العمل» في رسالة الشكر، إلى أن يصل أول تحويل بعملة الحملة فيُستعمل سعره الفعلي."
+        guard agorot > 0 else { return "صفر: لا يظهر السطر قبل أول تحويل. " + use }
+        let shekels = "\(agorot / 100)٫\(String(format: "%02d", agorot % 100))".arabicDigits
+        return "\(shekels) ₪ لكل وحدة (مثل الدولار). " + use
+    }
+
     private func load() async {
-        do { settings = try await API.fundSettings(); saved = settings; error = nil }
+        do {
+            settings = try await API.fundSettings(); saved = settings; error = nil
+            rate = settings.map { String($0.estimatedRateAgorot).arabicDigits } ?? ""
+        }
         catch { self.error = error.localizedDescription }
     }
 
@@ -940,7 +959,10 @@ struct FundSettingsView: View {
         busy = true
         Task {
             defer { busy = false }
-            do { saved = try await API.saveFundSettings(settings); self.settings = saved; toast = "حُفظت الإعدادات"; error = nil }
+            do {
+                saved = try await API.saveFundSettings(settings); self.settings = saved; toast = "حُفظت الإعدادات"; error = nil
+                rate = saved.map { String($0.estimatedRateAgorot).arabicDigits } ?? rate
+            }
             catch { self.error = error.localizedDescription }
         }
     }
