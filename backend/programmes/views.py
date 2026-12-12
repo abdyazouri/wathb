@@ -5,7 +5,6 @@ dashboard. Each page checks the member's role on the server and is written to th
 filters, as is every download, upload and payment. Phone numbers, wallets, Jawwal Pay transaction numbers,
 dispute texts and locations are never shown; workers appear under their programme pseudonym.
 """
-import csv
 import datetime
 import io
 import mimetypes
@@ -42,6 +41,7 @@ from programmes.i18n import MONTHS, text
 from programmes.models import (
     BusinessConfirmation, EligibleWorker, MemberRole, ProgrammeBusiness, SupportPayment,
 )
+from yawmiyati import csv_safe
 from yawmiyati.money import to_arabic_indic
 
 LOGIN_WINDOW_SECONDS = 15 * 60
@@ -673,9 +673,7 @@ def reports(request, member, programme, ctx):
 
 def _csv_response(request, member, programme, kind, header, rows):
     out = io.StringIO()
-    writer = csv.writer(out)
-    writer.writerow(header)
-    writer.writerows(rows)
+    csv_safe.write(out, header, rows)  # names and notes never run as formulas; wallets keep their digits
     log(request, "org_download", kind=kind, programme_id=programme.pk,
         filters={k: v[:50] for k, v in request.GET.items() if k in LOGGED_FILTERS and v})
     response = HttpResponse("﻿" + out.getvalue(), content_type="text/csv; charset=utf-8")

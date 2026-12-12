@@ -63,6 +63,13 @@
 - Token refresh: throttled similarly.
 - Registration: throttled per IP.
 
+## CSV exports
+
+Every CSV the server writes goes through `backend/yawmiyati/csv_safe.py`. That covers the institution files under `/org/` and the admin's reconciliation, fund daily and pilot summary files.
+
+- **Formula injection.** A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`. This applies to business and programme names, notes, and anything else people typed. Excel never runs it as a formula.
+- **Wallets and references.** Cells in the `wallet` and `reference` columns that hold only digits (an optional leading `+` is allowed) are written as `="0599123456"`. Excel then keeps the leading zero, never switches to scientific notation, and copies the number exactly. The formula contains nothing but those digits.
+
 ## Admin and Audit
 
 - Django admin interface restricted to `is_staff=True` users.

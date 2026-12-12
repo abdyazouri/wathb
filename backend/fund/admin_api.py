@@ -767,7 +767,6 @@ class DailyReadyFileView(FundAdminView):
     The download is audited, never with the wallets."""
 
     def get(self, request):
-        import csv
         import io
         from django.http import HttpResponse
         from fund import daily
@@ -784,15 +783,16 @@ class DailyReadyFileView(FundAdminView):
         if request.query_params.get("programme", "").isdigit():
             programmes = programmes.filter(pk=request.query_params["programme"])
         days = [d for d in daily.business_days(programmes, start, end) if d.state == "READY"]
+        from yawmiyati import csv_safe
         out = io.StringIO()
-        writer = csv.writer(out)
-        writer.writerow(DAILY_FILE_HEADER)
+        rows = []
         for d in sorted(days, key=lambda d: (d.date, d.programme.pk, d.business.pk)):
             wallet = d.business.support_wallet
             note = "over_reserve" if daily.over_reserve(d) else ("" if wallet else "no_wallet")
-            writer.writerow([d.key, d.date.isoformat(), d.programme.name, d.business.pk, d.business.legal_name,
-                             d.confirmed, d.counted, shekels(d.rate), shekels(d.amount), wallet or "",
-                             d.business.support_wallet_provider if wallet else "", note])
+            rows.append([d.key, d.date.isoformat(), d.programme.name, d.business.pk, d.business.legal_name,
+                         d.confirmed, d.counted, shekels(d.rate), shekels(d.amount), wallet or "",
+                         d.business.support_wallet_provider if wallet else "", note])
+        csv_safe.write(out, DAILY_FILE_HEADER, rows)
         services.audit(request.user, "fund_daily_file_downloaded", "DailyPayment", "", start=start.isoformat(),
                        end=end.isoformat(), rows=len(days))
         response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")

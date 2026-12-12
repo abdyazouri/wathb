@@ -37,7 +37,7 @@ class DailyFileTests(DailyBase):
         row = dict(zip(header, lines[0]))
         self.assertEqual((row["date"], row["confirmed_workers"], row["counted_workers"], row["rate_ils"],
                           row["amount_ils"], row["wallet"], row["wallet_provider"], row["note"]),
-                         (D1.isoformat(), "3", "2", "20.00", "40.00", "0599111222", "JAWWAL_PAY", ""))
+                         (D1.isoformat(), "3", "2", "20.00", "40.00", '="0599111222"', "JAWWAL_PAY", ""))  # as text
         content = r.content.decode("utf-8")
         for w in workers:
             self.assertNotIn(w.worker_profile.full_name, content)
@@ -69,3 +69,10 @@ class DailyFileTests(DailyBase):
         from programmes.tests.helpers import make_business
         user, _ = make_business("+970599777001")
         self.assertEqual(self.download(user=user).status_code, 403)
+
+    def test_a_name_never_runs_as_a_formula(self):
+        self.b.legal_name = "=HYPERLINK(\"http://x\",\"y\")"
+        self.b.save(update_fields=["legal_name"])
+        self.work(self.worker())
+        header, line = self.rows(self.download())
+        self.assertEqual(dict(zip(header, line))["business"], "'=HYPERLINK(\"http://x\",\"y\")")

@@ -1,4 +1,3 @@
-import csv
 from django.http import HttpResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -8,6 +7,7 @@ from assignments.models import Assignment, AssignmentStatus
 from wages.models import WageObligation, WageObligationStatus
 from disputes.models import Dispute, DisputeStatus
 from jobs.models import JobListing, JobListingStatus, JobApplication
+from yawmiyati import csv_safe
 
 
 def _auto_confirm_all_pending():
@@ -42,10 +42,7 @@ class PilotSummaryExportView(APIView):
         data = _compute_pilot_summary()
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = 'attachment; filename="pilot_summary.csv"'
-        writer = csv.writer(response)
-        writer.writerow(["Metric", "Value"])
-        for key, value in data.items():
-            writer.writerow([key, value])
+        csv_safe.write(response, ["Metric", "Value"], data.items())
         return response
 
 
@@ -146,10 +143,8 @@ class ReconciliationExportView(APIView):
             return Response({"detail": "الأسبوع بصيغة YYYY-MM-DD."}, status=400)
         report = reconciliation.for_admin(week)
         out = io.StringIO()
-        writer = csv.writer(out)
-        writer.writerow(reconciliation.CSV_HEADER)
         rows = reconciliation.csv_rows(report)
-        writer.writerows(rows)
+        csv_safe.write(out, reconciliation.CSV_HEADER, rows)
         AuditEvent.objects.create(actor=request.user, action="reconciliation_downloaded", model_name="Report",
                                   object_id=report["week_start"], details={"rows": len(rows)},
                                   ip_address=client_ip(request))

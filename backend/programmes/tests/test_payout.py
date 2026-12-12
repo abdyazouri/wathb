@@ -66,7 +66,7 @@ class FinanceFileTests(PayoutBase):
                                   "business", "amount_ils", "wallet", "wallet_provider", "status"])
         by_business = {row["business"]: row for row in rows}
         self.assertEqual((by_business["منشأة 0"]["wallet"], by_business["منشأة 0"]["wallet_provider"],
-                          by_business["منشأة 0"]["status"]), ("0599000111", "PALPAY", "ready"))
+                          by_business["منشأة 0"]["status"]), ('="0599000111"', "PALPAY", "ready"))  # Excel keeps the 0
         self.assertEqual((by_business["منشأة 1"]["wallet"], by_business["منشأة 1"]["status"]), ("", "no_consent"))
         self.assertEqual((by_business["منشأة 2"]["wallet"], by_business["منشأة 2"]["status"]), ("", "no_wallet"))
         self.assertEqual(by_business["منشأة 0"]["amount_ils"], "25.00")
