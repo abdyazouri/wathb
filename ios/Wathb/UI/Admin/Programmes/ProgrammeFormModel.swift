@@ -19,13 +19,13 @@ final class ProgrammeFormModel {
     }
 
     enum Field: String, CaseIterable {
-        case name, institution, fundingPath = "funding_path", category, startDate = "start_date", endDate = "end_date"
+        case name, institution, fundingPath = "funding_path", payer, category, startDate = "start_date", endDate = "end_date"
         case referenceWage = "reference_daily_wage", supportPerDay = "support_per_day"
         case operatingDays = "operating_days_per_week", budget = "support_budget"
 
         var step: Step {
             switch self {
-            case .name, .institution, .fundingPath, .category: return .basics
+            case .name, .institution, .fundingPath, .payer, .category: return .basics
             default: return .money
             }
         }
@@ -40,7 +40,14 @@ final class ProgrammeFormModel {
             if !allowedFundingPaths.contains(fundingPath) { fundingPath = allowedFundingPaths.first ?? "" }
         }
     }
-    var fundingPath = "INSTITUTION_INDIRECT" { didSet { serverErrors[.fundingPath] = nil } }
+    var fundingPath = "INSTITUTION_INDIRECT" {
+        didSet {
+            serverErrors[.fundingPath] = nil
+            if fundingPath == "FUND" { payer = "INSTITUTION" }
+        }
+    }
+    /// Who pays the businesses: INSTITUTION, or WATHB («وَثْب يدفع عنكم», only with app/config wathb_pays_enabled).
+    var payer = "INSTITUTION" { didSet { serverErrors[.payer] = nil } }
     var category = "" { didSet { serverErrors[.category] = nil } }
     var startDate: Date { didSet { serverErrors[.startDate] = nil; serverErrors[.endDate] = nil } }
     var endDate: Date { didSet { serverErrors[.startDate] = nil; serverErrors[.endDate] = nil } }
@@ -120,7 +127,8 @@ final class ProgrammeFormModel {
             name: name.trimmingCharacters(in: .whitespacesAndNewlines), institution: institution.id,
             fundingPath: fundingPath, category: category, startDate: APIDate.string(startDate),
             endDate: APIDate.string(endDate), referenceDailyWage: wage, supportPerDay: support,
-            operatingDaysPerWeek: operatingDays, supportBudget: budget)
+            operatingDaysPerWeek: operatingDays, supportBudget: budget,
+            payer: payer == "WATHB" && fundingPath != "FUND" ? "WATHB" : nil)
     }
 
     /// The server's {"errors": {field: [message]}} (or {"invalid": [...]}): shown on their fields, and the form goes

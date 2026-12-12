@@ -146,6 +146,13 @@ struct ProgrammeWizardView: View {
                   options: ProgrammeLabels.fundingPaths.filter { model.allowedFundingPaths.contains($0.0) })
         if model.institution?.kind == "WATHB_FUND" {
             Text("برامج صندوق وَثْب مسارها «صندوق وَثْب» فقط.").font(.wathb(13)).foregroundStyle(Brand.muted)
+        } else if Session.shared.wathbPaysEnabled {
+            MenuField(label: "من يدفع للمنشآت", selection: $model.payer, options: ProgrammeLabels.payers)
+            Text(model.payer == "WATHB"
+                 ? "تحوّل المؤسسة ميزانية الدعم كاملة إلى وَثْب قبل البداية، ويدفع وَثْب لكل منشأة يوميًا من رصيد البرنامج. لا يجري البرنامج حتى يغطي الوارد الميزانية."
+                 : "تدفع المؤسسة حصتها لكل منشأة كل أسبوع، ووَثْب لا يلمس المال.")
+                .font(.wathb(13)).foregroundStyle(Brand.muted)
+            FieldError(text: shown(.payer))
         } else {
             Text("في الحالتين تدفع المؤسسة حصتها لكل منشأة كل أسبوع، ووَثْب لا يلمس المال.")
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
@@ -209,6 +216,9 @@ struct ProgrammeWizardView: View {
             DetailRow(label: "الاسم", value: model.name.trimmed)
             DetailRow(label: "المؤسسة", value: model.institution?.name ?? "—")
             DetailRow(label: "مسار التمويل", value: ProgrammeLabels.fundingPath(model.fundingPath))
+            if model.fundingPath != "FUND" {
+                DetailRow(label: "من يدفع للمنشآت", value: ProgrammeLabels.payer(model.payer))
+            }
             DetailRow(label: "الفئة", value: ProgrammeLabels.category(model.category))
             DetailRow(label: "المدة", value: "\(ArabicFormat.date(APIDate.string(model.startDate))) – \(ArabicFormat.date(APIDate.string(model.endDate)))")
             DetailRow(label: "الأجر المرجعي", value: amount(model.referenceWageAgorot))

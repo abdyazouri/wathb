@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from jobs.models import JobCategory
 from programmes import ledger as L
+from programmes import payout
 from yawmiyati.money import format_money
 
 NOT_FOUND = {"detail": "غير موجود."}
@@ -723,7 +724,9 @@ def business_day_json(d, reminders=None):
                     if d.payment.admin_resolved_at else None,
                     "admin_resolution_notes": d.payment.admin_resolution_notes}
         if d.payment else None,
-        "blocked_reason": "يتجاوز المبلغ المحجوز لهذا الأسبوع" if daily.over_reserve(d) else None,
+        "blocked_reason": daily.blocked_reason(d),
+        # who pays (optional for the apps): FUND, or WATHB («وَثْب يدفع عنكم», from the programme's own balance)
+        "payer": "WATHB" if d.programme.payer == "WATHB" and d.programme.funding_path != "FUND" else "FUND",
         "workers": [{"assignment_id": str(w.assignment_id), "name": w.name, "status": w.status,
                      "status_display": daily.WORKER_LABELS[w.status],
                      "call": {"name": w.name, "phone": w.phone} if w.call else None,
@@ -745,7 +748,7 @@ class DailyListView(FundAdminView):
             end = datetime.date.fromisoformat(request.query_params["to"]) if request.query_params.get("to") else today
         except ValueError:
             return Response({"detail": "التاريخ بصيغة YYYY-MM-DD."}, status=400)
-        programmes = Programme.objects.filter(funding_path=FundingPath.FUND)
+        programmes = Programme.objects.filter(payout.daily_paid_q())
         if request.query_params.get("programme", "").isdigit():
             programmes = programmes.filter(pk=request.query_params["programme"])
         groups = {}
@@ -757,7 +760,7 @@ class DailyListView(FundAdminView):
 
 
 DAILY_FILE_HEADER = ["key", "date", "programme", "business_id", "business", "confirmed_workers", "counted_workers",
-                     "rate_ils", "amount_ils", "wallet", "wallet_provider", "note"]
+                     "rate_ils", "amount_ils", "wallet", "wallet_provider", "note", "payer"]
 
 
 class DailyReadyFileView(FundAdminView):
@@ -779,7 +782,7 @@ class DailyReadyFileView(FundAdminView):
             end = datetime.date.fromisoformat(request.query_params["to"]) if request.query_params.get("to") else today
         except ValueError:
             return Response({"detail": "التاريخ بصيغة YYYY-MM-DD."}, status=400)
-        programmes = Programme.objects.filter(funding_path=FundingPath.FUND)
+        programmes = Programme.objects.filter(payout.daily_paid_q())
         if request.query_params.get("programme", "").isdigit():
             programmes = programmes.filter(pk=request.query_params["programme"])
         days = [d for d in daily.business_days(programmes, start, end) if d.state == "READY"]
@@ -791,7 +794,8 @@ class DailyReadyFileView(FundAdminView):
             note = "over_reserve" if daily.over_reserve(d) else ("" if wallet else "no_wallet")
             rows.append([d.key, d.date.isoformat(), d.programme.name, d.business.pk, d.business.legal_name,
                          d.confirmed, d.counted, shekels(d.rate), shekels(d.amount), wallet or "",
-                         d.business.support_wallet_provider if wallet else "", note])
+                         d.business.support_wallet_provider if wallet else "", note,
+                         "wathb_pays" if payout.wathb_pays(d.programme) else "fund"])
         csv_safe.write(out, DAILY_FILE_HEADER, rows)
         services.audit(request.user, "fund_daily_file_downloaded", "DailyPayment", "", start=start.isoformat(),
                        end=end.isoformat(), rows=len(days))
@@ -809,7 +813,7 @@ class DailyPayView(FundAdminView):
         from fund import daily
         from programmes.models import FundingPath, Programme
         d = request.data
-        programme = Programme.objects.filter(pk=d.get("programme"), funding_path=FundingPath.FUND).first() \
+        programme = Programme.objects.filter(payout.daily_paid_q(), pk=d.get("programme")).first() \
             if str(d.get("programme", "")).isdigit() else None
         business = BusinessProfile.objects.filter(pk=d.get("business")).first() \
             if str(d.get("business", "")).isdigit() else None
@@ -824,7 +828,8 @@ class DailyPayView(FundAdminView):
         except daily.DailyError as exc:
             messages = {"reference_required": "رقم التحويل مطلوب.", "no_day": "لا يوم عمل لهذه المنشأة في هذا التاريخ.",
                         "already_paid": "دُفع هذا اليوم من قبل.", "not_ready": "اليوم ليس جاهزًا للدفع بعد.",
-                        "over_reserve": "يتجاوز المبلغ المحجوز لهذا الأسبوع"}
+                        "over_reserve": "يتجاوز رصيد البرنامج" if payout.wathb_pays(programme)
+                        else "يتجاوز المبلغ المحجوز لهذا الأسبوع"}
             return Response({"error": str(exc), "detail": messages.get(str(exc), str(exc))},
                             status={"no_day": 404, "already_paid": 409}.get(str(exc), 400))
         return Response(business_day_json(daily.business_day(programme, business, date)), status=201)

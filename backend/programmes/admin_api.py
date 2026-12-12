@@ -6,6 +6,7 @@ it and is never written to a log or to the audit trail.
 """
 import datetime
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Q
@@ -21,8 +22,8 @@ from observers.audit import client_ip
 from observers.models import ObserverLanguage
 from programmes import services
 from programmes.models import (
-    Eligibility, FundingPath, Institution, InstitutionKind, InstitutionMember, MemberRole, Programme,
-    ProgrammeBusiness, Stage,
+    Eligibility, FundingPath, Institution, InstitutionKind, InstitutionMember, MemberRole, Payer, Programme,
+    ProgrammeBusiness, ProgrammeMoney, Stage,
 )
 from programmes.summary import money, summary
 from programmes.tokens import new_link
@@ -35,9 +36,16 @@ DEFAULT_SHARE_METHOD = {
     FundingPath.INSTITUTION_INDIRECT: "تدفع المؤسسة حصتها لكل منشأة أسبوعيًا من تمويل مانحها، بعد كشف الأيام الموثّقة.",
     FundingPath.INSTITUTION_DIRECT: "تدفع المؤسسة حصتها لكل منشأة أسبوعيًا من ميزانيتها، بعد كشف الأيام الموثّقة.",
 }
+WATHB_SHARE_METHOD = ("يدفع وَثْب حصة المؤسسة لكل منشأة يوميًا من رصيد البرنامج الذي حوّلته المؤسسة إليه، بعد أن "
+                      "يؤكد العمال استلام أجورهم.")
+PAYER_DISABLED = "«وَثْب يدفع عنكم» غير متاح بعد."
+
+
+def default_share_method(funding_path, payer):
+    return WATHB_SHARE_METHOD if payer == Payer.WATHB else DEFAULT_SHARE_METHOD[funding_path]
 # Fields the admin sets on a simple programme. Before the start date any of them may change; after it,
 # only a later end_date and a higher support_budget.
-EDITABLE = ("name", "institution", "funding_path", "category", "start_date", "end_date", "reference_daily_wage",
+EDITABLE = ("name", "institution", "funding_path", "payer", "category", "start_date", "end_date", "reference_daily_wage",
             "support_per_day", "operating_days_per_week", "support_budget", "eligibility", "share_payment_method")
 AFTER_START = ("end_date", "support_budget")
 
@@ -77,6 +85,9 @@ def programme_json(p, with_businesses=False):
     data = {
         "id": p.pk, "name": p.name, "institution": institution_json(p.institution),
         "funding_path": p.funding_path, "funding_path_display": p.get_funding_path_display(),
+        # Who pays the businesses (optional for the apps): INSTITUTION, or WATHB («وَثْب يدفع عنكم»).
+        "payer": p.payer, "payer_display": p.get_payer_display(),
+        "cancelled_on": p.cancelled_on.isoformat() if p.cancelled_on else None,
         "category": p.category, "category_display": dict(JobCategory.choices).get(p.category, ""),
         "start_date": p.start_date.isoformat(), "end_date": p.end_date.isoformat(),
         "stage": p.stage, "stage_display": Stage(p.stage).label,
@@ -242,8 +253,8 @@ def _parse(field, value):
         if institution is None:
             raise ValueError(field)
         return institution
-    if field in ("funding_path", "eligibility"):
-        choices = FundingPath.values if field == "funding_path" else Eligibility.values
+    if field in ("funding_path", "eligibility", "payer"):
+        choices = {"funding_path": FundingPath.values, "eligibility": Eligibility.values, "payer": Payer.values}[field]
         if value not in choices:
             raise ValueError(field)
         return value
@@ -294,7 +305,11 @@ class ProgrammeListView(APIView):
                           else FundingPath.INSTITUTION_INDIRECT)
         values.setdefault("eligibility", Eligibility.OPEN)
         values.setdefault("operating_days_per_week", 6)
-        values["share_payment_method"] = values.get("share_payment_method") or DEFAULT_SHARE_METHOD[values["funding_path"]]
+        values.setdefault("payer", Payer.INSTITUTION)
+        if values["payer"] == Payer.WATHB and not settings.WATHB_PAYS_ENABLED:
+            return Response({"error": "payer", "detail": PAYER_DISABLED}, status=status.HTTP_400_BAD_REQUEST)
+        values["share_payment_method"] = values.get("share_payment_method") or default_share_method(
+            values["funding_path"], values["payer"])
         try:
             programme = services.create_programme(actor=request.user, support_cap_per_day=values["support_per_day"],
                                                   **values)
@@ -325,6 +340,13 @@ class ProgrammeDetailView(APIView):
                 return Response({"detail": "تحقق من البيانات.", "invalid": bad + unknown},
                                 status=status.HTTP_400_BAD_REQUEST)
             started = programme.stage != Stage.BEFORE_START
+            if values.get("payer") == Payer.WATHB and programme.payer != Payer.WATHB \
+                    and not settings.WATHB_PAYS_ENABLED:
+                return Response({"error": "payer", "detail": PAYER_DISABLED}, status=status.HTTP_400_BAD_REQUEST)
+            if "payer" in values and values["payer"] != programme.payer and (
+                    started or ProgrammeMoney.objects.filter(programme=programme).exists()):
+                return Response({"error": "payer", "detail": "لا يتغيّر الدافع بعد بداية البرنامج أو بعد تسجيل أي تحويل.",
+                                 "locked_fields": ["payer"]}, status=status.HTTP_400_BAD_REQUEST)
             if started:
                 locked = [k for k in values if k not in AFTER_START]
                 if "end_date" in values and values["end_date"] <= programme.end_date:
@@ -340,7 +362,10 @@ class ProgrammeDetailView(APIView):
             for k, v in values.items():
                 setattr(programme, k, v)
             if not programme.share_payment_method:  # emptied by the admin: the path's default text
-                programme.share_payment_method = DEFAULT_SHARE_METHOD[programme.funding_path]
+                programme.share_payment_method = default_share_method(programme.funding_path, programme.payer)
+            elif "payer" in changes and programme.share_payment_method in (
+                    WATHB_SHARE_METHOD, *DEFAULT_SHARE_METHOD.values()):
+                programme.share_payment_method = default_share_method(programme.funding_path, programme.payer)
             programme.support_cap_per_day = programme.support_per_day
             try:
                 programme.full_clean()

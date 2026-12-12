@@ -295,7 +295,7 @@ private fun DailySupportCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    DailySupportFormat.TITLE,
+                    DailySupportFormat.title(day),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f)
                 )

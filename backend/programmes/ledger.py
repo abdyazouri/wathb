@@ -291,8 +291,12 @@ class PaymentError(Exception):
 
 
 def record_payment(programme, week, business_id, reference, actor, ip=None):
-    """Freezes the line (days and amount) and records the payment for exactly its amount due."""
+    """Freezes the line (days and amount) and records the payment for exactly its amount due. Never for a programme
+    Wathb pays (fund.daily pays it day by day)."""
+    from programmes import payout
     from programmes.services import audit
+    if not payout.payer_is_institution(programme):
+        raise PaymentError("wathb_pays")
     reference = (reference or "").strip()
     if not reference:
         raise PaymentError("reference_required")

@@ -469,6 +469,13 @@ struct DailySupportDay: Decodable, Identifiable, Hashable {
     let statusDisplay: String?
     let respondedAt: String?
     let canRespond: Bool
+    /// Who pays: «دعم يومي من {المؤسسة}، يدفعه وَثْب» or «دعم يومي من صندوق وَثْب»; absent from an older server.
+    var sourceDisplay: String? = nil
+
+    var title: String {
+        guard let s = sourceDisplay, !s.isBlank else { return "دعم يومي من صندوق وَثْب" }
+        return s
+    }
 }
 
 // MARK: - Notifications
@@ -499,6 +506,8 @@ struct AppConfig: Decodable {
     var iosMinSupportedBuild: Int? = nil
     /// The update button's link; empty or absent: the screen shows only the text.
     var iosAppStoreUrl: String? = nil
+    /// «وَثْب يدفع عنكم» offered in the admin's programme form.
+    var wathbPaysEnabled: Bool? = nil
 }
 
 struct Empty: Decodable {}

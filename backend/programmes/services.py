@@ -74,7 +74,7 @@ def create_programme(*, actor=None, **fields):
           name=programme.name, start_date=str(programme.start_date), end_date=str(programme.end_date),
           support_per_day=programme.support_per_day, support_cap_per_day=programme.support_cap_per_day,
           support_budget=programme.support_budget,
-          weekly_days_cap_per_business=programme.weekly_days_cap_per_business)
+          weekly_days_cap_per_business=programme.weekly_days_cap_per_business, payer=programme.payer)
     return programme
 
 
@@ -146,19 +146,31 @@ def relink_open_jobs(business, actor=None, reason=""):
     changed = 0
     for job in JobListing.objects.filter(business=business, status=JobListingStatus.PUBLISHED,
                                          applications__isnull=True).select_related("business"):
-        programme = programme_for(business, job.work_date)
+        programme = programme_for(business, job.work_date, job=job)
         if job.programme_id != (programme.pk if programme else None):
             _set_job_programme(job, programme, actor, reason)
             changed += 1
     return changed
 
 
-def programme_for(business, work_date):
+def programme_for(business, work_date, job=None):
     """The programme a business's work opportunity on work_date belongs to, or None. A FUND programme supports
-    only its operating days in the weeks the fund's weekly check activated (fund.ProgrammeWeek)."""
-    for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme"):
+    only its operating days in the weeks the fund's weekly check activated (fund.ProgrammeWeek). A «وَثْب يدفع عنكم»
+    programme supports only its operating days from the day it was funded, and only while the money not yet committed
+    covers the opportunity (programmes.wathb.can_link): we never promise support that is not there."""
+    for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme__institution"):
         if m.covers(work_date):
+            from programmes import payout
             from programmes.models import FundingPath
+            if payout.wathb_pays(m.programme):
+                from fund.daily import operating_day
+                from programmes import wathb
+                if not operating_day(m.programme, work_date):
+                    return None
+                if job is None:
+                    from jobs.models import JobListing
+                    job = JobListing(business=business, work_date=work_date, num_workers_needed=1)
+                return m.programme if wathb.can_link(m.programme, job) else None
             if m.programme.funding_path == FundingPath.FUND:
                 from fund.models import ProgrammeWeek
                 from programmes.ledger import week_start

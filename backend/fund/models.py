@@ -233,6 +233,11 @@ class OutboxEmail(models.Model):
     next_attempt_at = models.DateTimeField(null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     last_error = models.CharField(max_length=200, blank=True, help_text="Short, in Arabic: never the body or address.")
+    # The sender's display name for this email (same address as DEFAULT_FROM_EMAIL); empty: DEFAULT_FROM_EMAIL as it
+    # is. The institutions' programme emails say «وَثْب» / "Wathb", never the fund's name.
+    from_name = models.CharField(max_length=50, blank=True, default="", db_default="")
+    # "ar" or "en" for an email in one language (its HTML direction); empty: the donors' English-then-Arabic email.
+    language = models.CharField(max_length=2, blank=True, default="", db_default="")
 
     class Meta:
         ordering = ["-created_at", "-pk"]

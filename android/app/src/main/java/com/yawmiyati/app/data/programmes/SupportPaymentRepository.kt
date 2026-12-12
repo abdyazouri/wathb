@@ -127,9 +127,12 @@ object SupportList {
         items.map { if (it.key == updated.key) updated else it }
 }
 
-/** The text on a daily fund support card. */
+/** The text on a daily support card. */
 object DailySupportFormat {
     const val TITLE = "دعم يومي من صندوق وَثْب"
+
+    /** Who pays, as the server says; the fund when an older server does not say. */
+    fun title(d: DailySupportResponse): String = d.sourceDisplay?.takeIf { it.isNotBlank() } ?: TITLE
 
     /** «١٦ أكتوبر ٢٠٢٦». */
     fun date(d: DailySupportResponse): String = formatArabicDate(d.date)
@@ -154,6 +157,7 @@ object DailySupportFormat {
             "READY" -> "جاهزة للصرف"
             "WAITING" -> "بانتظار تأكيد العمال"
             "HELD" -> "موقوفة للمراجعة"
+            "CLOSED" -> "أُغلقت بلا دعم"
             else -> d.state
         }
 

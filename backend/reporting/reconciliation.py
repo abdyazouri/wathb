@@ -7,9 +7,13 @@ match yet.
 - duplicate_references: a transaction reference used for more than one wage, institution support payment or fund
   daily payment (compared after normalising: digits, case, spaces and separators). Shown in every week one of its
   uses falls in.
-- fund_unconfirmed / institution_unconfirmed: a support payment the business has neither confirmed nor answered
-  «لم يصلني» after RECONCILIATION_SUPPORT_DAYS.
-- fund_not_received / institution_not_received: «لم يصلني» that the admin has not marked «تم الحل».
+- fund_unconfirmed / wathb_unconfirmed / institution_unconfirmed: a support payment the business has neither
+  confirmed nor answered «لم يصلني» after RECONCILIATION_SUPPORT_DAYS (the fund's daily payments, Wathb's daily
+  payments for an institution, the institution's weekly ones).
+- fund_not_received / wathb_not_received / institution_not_received: «لم يصلني» that the admin has not marked
+  «تم الحل».
+- programme_returns_due: a «وَثْب يدفع عنكم» programme that ended (or was cancelled) by the week's end and still has
+  money to send back, not kept for the next programme (date: the deadline; status: due or overdue).
 
 for_admin(week) is everything; for_institution(programme, week) is that programme's support payments and its days held
 by a dispute, without wage references or worker data.
@@ -23,7 +27,8 @@ from django.conf import settings
 from django.utils import timezone
 
 SECTIONS = ("wages_unconfirmed", "wages_disputed", "duplicate_references", "fund_unconfirmed", "fund_not_received",
-            "institution_unconfirmed", "institution_not_received")
+            "wathb_unconfirmed", "wathb_not_received", "institution_unconfirmed", "institution_not_received",
+            "programme_returns_due")
 CSV_HEADER = ["section", "item_id", "date", "business_id", "business", "programme", "amount_ils", "status", "waiting",
               "reference", "detail"]
 
@@ -98,16 +103,20 @@ def _support(start, end, now, programme=None):
     from fund.models import DailyPayment
     from programmes.models import BusinessConfirmation, SupportPayment
     cutoff = now - datetime.timedelta(days=settings.RECONCILIATION_SUPPORT_DAYS)
-    out = {"fund_unconfirmed": [], "fund_not_received": [], "institution_unconfirmed": [],
-           "institution_not_received": []}
-    if programme is None:
-        for p in DailyPayment.objects.filter(work_date__range=(start, end)).select_related("business", "programme"):
-            section = ("fund_unconfirmed" if p.business_status == BusinessConfirmation.PENDING and p.recorded_at <= cutoff
-                       else "fund_not_received" if p.business_status == BusinessConfirmation.NOT_RECEIVED
-                       and p.admin_resolved_at is None else None)
-            if section:
-                out[section].append(_item(section, p.pk, p.work_date, p.business, p.amount, p.business_status,
-                                          _hours(p.recorded_at, now), p.reference, p.programme.name))
+    from programmes.models import FundingPath
+    out = {"fund_unconfirmed": [], "fund_not_received": [], "wathb_unconfirmed": [], "wathb_not_received": [],
+           "institution_unconfirmed": [], "institution_not_received": []}
+    daily_rows = DailyPayment.objects.filter(work_date__range=(start, end)).select_related("business", "programme")
+    if programme is not None:
+        daily_rows = daily_rows.filter(programme=programme)
+    for p in daily_rows:
+        kind = "fund" if p.programme.funding_path == FundingPath.FUND else "wathb"
+        section = (f"{kind}_unconfirmed" if p.business_status == BusinessConfirmation.PENDING and p.recorded_at <= cutoff
+                   else f"{kind}_not_received" if p.business_status == BusinessConfirmation.NOT_RECEIVED
+                   and p.admin_resolved_at is None else None)
+        if section:
+            out[section].append(_item(section, p.pk, p.work_date, p.business, p.amount, p.business_status,
+                                      _hours(p.recorded_at, now), p.reference, p.programme.name))
     rows = SupportPayment.objects.filter(line__statement__week_start__range=(start, end)).select_related(
         "line__business", "line__statement__programme")
     if programme is not None:
@@ -144,6 +153,11 @@ def _duplicates(start, end):
         uses[normalise(p.reference)][("fund_daily", str(p.pk))] = {
             "kind": "fund_daily", "id": str(p.pk), "date": p.work_date, "business": p.business, "amount": p.amount,
             "reference": p.reference}
+    from programmes.models import ProgrammeMoney
+    for m in ProgrammeMoney.objects.filter(voided_at__isnull=True).exclude(reference=""):
+        uses[normalise(m.reference)][("programme_money", str(m.pk))] = {
+            "kind": "programme_money", "id": str(m.pk), "date": m.on_date, "business": None, "amount": m.amount,
+            "reference": m.reference}
     items = []
     for reference, found in sorted(uses.items()):
         if not reference or len(found) < 2:
@@ -156,8 +170,25 @@ def _duplicates(start, end):
                            sum(u["amount"] for u in group), f"{len(group)} uses", None, first["reference"],
                            detail=", ".join(f"{u['kind']}:{u['id']}" for u in group),
                            uses=[{"kind": u["kind"], "id": u["id"], "date": u["date"].isoformat(),
-                                  "business": {"id": u["business"].pk, "name": u["business"].legal_name},
+                                  "business": {"id": u["business"].pk, "name": u["business"].legal_name}
+                                  if u["business"] else None,
                                   "amount": u["amount"], "reference": u["reference"]} for u in group]))
+    return items
+
+
+def _returns_due(end, today):
+    """«وَثْب يدفع عنكم» programmes finished by the week's end with money still to send back (not kept)."""
+    from programmes import payout, wathb
+    from programmes.models import Programme
+    items = []
+    for p in Programme.objects.filter(payout.daily_paid_q()).select_related("institution"):
+        if not payout.wathb_pays(p) or wathb.last_day(p) > end:
+            continue
+        b = wathb.balance(p, today)
+        if b["return_due"]:
+            items.append(_item("programme_returns_due", p.pk, b["return_deadline"], None, b["returnable"],
+                               "overdue" if b["overdue"] else "due", None, programme=p.name,
+                               detail=p.institution.name))
     return items
 
 
@@ -167,7 +198,8 @@ def for_admin(week, now=None):
     end = start + datetime.timedelta(days=6)
     unconfirmed, disputed = _wages(start, end, now)
     sections = {"wages_unconfirmed": unconfirmed, "wages_disputed": disputed,
-                "duplicate_references": _duplicates(start, end), **_support(start, end, now)}
+                "duplicate_references": _duplicates(start, end), **_support(start, end, now),
+                "programme_returns_due": _returns_due(end, timezone.localdate())}
     return {"week_start": start.isoformat(), "week_end": end.isoformat(),
             "thresholds": {"wage_hours": settings.RECONCILIATION_WAGE_HOURS,
                            "support_days": settings.RECONCILIATION_SUPPORT_DAYS},
@@ -184,8 +216,10 @@ def for_institution(programme, week, now=None):
     support = _support(start, end, now, programme=programme)
     ledger = L.Ledger(programme)
     held = sum(1 for d in ledger.days if start <= d.work_date <= end and d.pending_reason == L.OPEN_DISPUTE)
-    return {"week_start": start.isoformat(), "unconfirmed": support["institution_unconfirmed"],
-            "not_received": support["institution_not_received"], "days_held_by_dispute": held,
+    return {"week_start": start.isoformat(),
+            "unconfirmed": support["institution_unconfirmed"] + support["wathb_unconfirmed"],
+            "not_received": support["institution_not_received"] + support["wathb_not_received"],
+            "days_held_by_dispute": held,
             "support_days": settings.RECONCILIATION_SUPPORT_DAYS}
 
 

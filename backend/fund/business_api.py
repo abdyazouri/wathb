@@ -12,13 +12,21 @@ from observers.audit import client_ip
 from programmes.models import BusinessConfirmation
 from yawmiyati.money import format_money, to_arabic_indic
 
-STATES = {daily.PAID: "وصلتكم", daily.READY: "بانتظار التحويل", daily.HELD: "موقوفة لشكوى"}
+STATES = {daily.PAID: "وصلتكم", daily.READY: "بانتظار التحويل", daily.HELD: "موقوفة لشكوى",
+          daily.CLOSED: "أُغلقت بلا دعم: لم يؤكد العمال خلال المهلة"}
 STATUS_LABELS = {BusinessConfirmation.PENDING: "بانتظار تأكيدك", BusinessConfirmation.CONFIRMED: "أكّدت الاستلام",
                  BusinessConfirmation.NOT_RECEIVED: "قلت إنها لم تصلك"}
 
 
 def mask_reference(reference):
     return f"••••{reference[-4:]}" if reference else None
+
+
+def source_display(programme):
+    from programmes import payout
+    if payout.wathb_pays(programme):
+        return f"دعم يومي من {programme.institution.name}، يدفعه وَثْب"
+    return "دعم يومي من صندوق وَثْب"
 
 
 def day_json(d):
@@ -30,6 +38,8 @@ def day_json(d):
     return {
         "id": d.key, "payment_id": p.pk if p else None, "date": d.date.isoformat(),
         "programme": {"id": d.programme.pk, "name": d.programme.name},
+        # Who pays (optional for the apps, which wrote «دعم يومي من صندوق وَثْب» before it existed).
+        "source_display": source_display(d.programme),
         "workers": p.confirmed_workers if p else d.counted,
         "amount": d.amount, "amount_display": format_money(d.amount),
         "state": d.state, "state_display": state_display,

@@ -14,6 +14,7 @@ from moderation.views import AdminReportListView, AdminReportResolveView
 from notifications.announcements import AdminAnnouncementView
 from programmes.api import AdminSupportPaymentIssuesView, AdminSupportPaymentResolveView
 from programmes import admin_api as programmes_admin
+from programmes import wathb_api
 
 urlpatterns = [
     path("businesses/", AdminBusinessListView.as_view(), name="admin-business-list"),
@@ -66,6 +67,19 @@ urlpatterns = [
          programmes_admin.PayoutConsentView.as_view(withdraw=True), name="admin-payout-consent-withdraw"),
     path("programmes/<int:pk>/businesses/<int:pb_id>/leave/", programmes_admin.ProgrammeBusinessLeaveView.as_view(),
          name="admin-programme-business-leave"),
+    path("programmes/<int:pk>/money/", wathb_api.MoneyView.as_view(), name="admin-programme-money"),
+    path("programmes/<int:pk>/money/incoming/", wathb_api.MoneyActionView.as_view(action="incoming"),
+         name="admin-programme-money-incoming"),
+    path("programmes/<int:pk>/money/returns/", wathb_api.MoneyActionView.as_view(action="returns"),
+         name="admin-programme-money-returns"),
+    path("programmes/<int:pk>/money/keep-for-next/", wathb_api.MoneyActionView.as_view(action="keep"),
+         name="admin-programme-money-keep"),
+    path("programmes/<int:pk>/money/carry/", wathb_api.MoneyActionView.as_view(action="carry"),
+         name="admin-programme-money-carry"),
+    path("programmes/<int:pk>/money/cancel/", wathb_api.MoneyActionView.as_view(action="cancel"),
+         name="admin-programme-money-cancel"),
+    path("programmes/<int:pk>/money/entries/<int:entry>/void/", wathb_api.MoneyActionView.as_view(action="void"),
+         name="admin-programme-money-void"),
     path("programmes/<int:pk>/summary/", programmes_admin.ProgrammeSummaryView.as_view(),
          name="admin-programme-summary"),
     path("demo/simulate-week/", programmes_admin.DemoSimulateWeekView.as_view(), name="admin-demo-simulate-week"),

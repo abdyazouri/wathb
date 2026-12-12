@@ -23,6 +23,9 @@ enum ProgrammeLabels {
     static func role(_ v: String) -> String { label(roles, v) }
     static func fundingPath(_ v: String) -> String { label(fundingPaths, v) }
 
+    static let payers: [(String, String)] = [("INSTITUTION", "المؤسسة تدفع بنفسها"), ("WATHB", "وَثْب يدفع عنكم")]
+    static func payer(_ v: String) -> String { label(payers, v) }
+
     /// The stage the API computes from the dates.
     static func stage(_ v: String) -> String {
         switch v {

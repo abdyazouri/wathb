@@ -348,6 +348,11 @@ def lazy(now=None):
         support_reminders.send(now)
     except Exception:
         logger.exception("Support payment reminders failed; they will be retried on the next request")
+    try:
+        from programmes import wathb
+        wathb.send_reminders(now)
+    except Exception:
+        logger.exception("Programme balance reminders failed; they will be retried on the next request")
     from fund import mailer
     mailer.send_due()  # never raises
     from sms import outbox

@@ -90,6 +90,12 @@ struct ProgrammeInfo: Decodable, Hashable, Identifiable {
     let eligibilityDisplay: String
     let sharePaymentMethod: String
     let businesses: [ProgrammeMembership]?
+    /// INSTITUTION or WATHB («وَثْب يدفع عنكم»); absent from an older server.
+    var payer: String? = nil
+    var payerDisplay: String? = nil
+    var cancelledOn: String? = nil
+
+    var wathbPays: Bool { payer == "WATHB" && fundingPath != "FUND" }
 }
 
 struct SuggestedBusiness: Decodable, Hashable, Identifiable {
@@ -144,6 +150,8 @@ struct ProgrammeCreateRequest: Encodable, Equatable {
     let supportPerDay: Int
     let operatingDaysPerWeek: Int
     let supportBudget: Int
+    /// "WATHB" for «وَثْب يدفع عنكم»; nil (left out) for the institution paying itself.
+    var payer: String? = nil
 }
 
 /// Only the fields that changed are sent (nil is left out).

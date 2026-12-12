@@ -42,6 +42,8 @@ class NotificationType(models.TextChoices):
     PAYEE_WALLET_CHANGED = "PAYEE_WALLET_CHANGED", "المشرف غيّر محفظة العامل لفرصة عمل"
     DAILY_SUPPORT_REMINDER = "DAILY_SUPPORT_REMINDER", "تذكير بتأكيد حصة دعم يومية"
     SUPPORT_PAYMENT_REMINDER = "SUPPORT_PAYMENT_REMINDER", "تذكير بتأكيد دفعة دعم من مؤسسة"
+    WATHB_RETURN_DUE = "WATHB_RETURN_DUE", "موعد إعادة رصيد برنامج إلى المؤسسة"
+    WATHB_KEPT_MONEY = "WATHB_KEPT_MONEY", "رصيد محجوز لبرنامج المؤسسة القادم"
 
 
 class Notification(models.Model):
