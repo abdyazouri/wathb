@@ -93,6 +93,17 @@ class TransferBatch(models.Model):
     recorded_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     direct = models.BooleanField(default=False, help_text="One direct donation (no Chuffed): its wallet transfer.")
+    # The crypto route (Chuffed → crypto → a broker in Gaza → the fund's wallet), all optional and only as stated on
+    # the transfer and the broker's receipt; ils_received stays the net amount that reached the wallet. Text columns
+    # have a database default so older code can still insert rows.
+    crypto_transaction_id = models.CharField(max_length=128, blank=True, default="", db_default="")
+    crypto_asset = models.CharField(max_length=10, blank=True, default="", db_default="", help_text="e.g. USDT.")
+    crypto_amount = models.CharField(max_length=40, blank=True, default="", db_default="",
+                                     help_text="As stated on the transfer (a decimal number, kept as text).")
+    broker_rate_agorot = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Agorot per 1 unit of the campaign currency, as on the broker's receipt.")
+    broker_fee_agorot = models.PositiveBigIntegerField(null=True, blank=True, help_text="Agorot.")
+    broker_receipt_reference = models.CharField(max_length=100, blank=True, default="", db_default="")
 
     class Meta:
         ordering = ["-received_on", "-created_at"]
@@ -122,6 +133,8 @@ class Donation(models.Model):
     transfer = models.ForeignKey(TransferBatch, on_delete=models.PROTECT, null=True, blank=True,
                                  related_name="donations")
     ils_received = models.PositiveBigIntegerField(null=True, blank=True, help_text="Agorot: its share of the batch.")
+    broker_fee_share = models.PositiveBigIntegerField(
+        null=True, blank=True, help_text="Agorot: its share of the batch's broker fee, split like ils_received.")
     created_at = models.DateTimeField(auto_now_add=True)
     # A direct donation (source DIRECT): the fee the admin entered (none by default), and its reversal: a mistake
     # before use is cancelled by reversing entries, never deleted.

@@ -404,3 +404,44 @@ class PrivacyTests(ImpactBase):
         identity = CONFIRMED["data"]["identity"]
         for personal in (identity["last_name"], "Secret Street", "Springfield", "12345", "5551234567", "+1555"):
             self.assertNotIn(personal, stored)
+
+
+class WorkDaysWordingTests(ImpactBase):
+    """Funded days: whole numbers without a decimal, fractions with one, and Arabic number agreement in sentences."""
+
+    def test_numbers(self):
+        from fractions import Fraction
+        for value, en, ar in [(1.0, "1", "١"), (Decimal("1.0"), "1", "١"), (1.5, "1.5", "١٫٥"), (0, "0", "٠"),
+                              (Fraction(3, 2), "1.5", "١٫٥"), (Fraction(2, 3), "0.7", "٠٫٧"), (1.04, "1", "١"),
+                              (1.05, "1.1", "١٫١"), (1250, "1,250", "١٢٥٠")]:
+            with self.subTest(value=value):
+                self.assertEqual((services.days_number_en(value), services.days_number_ar(value)), (en, ar))
+
+    def test_sentences(self):
+        cases = [(1, "1 work day", "يوم عمل واحد", "يوم عمل واحد"),
+                 (Decimal("2.0"), "2 work days", "يوما عمل", "يومي عمل"),
+                 (3, "3 work days", "٣ أيام عمل", "٣ أيام عمل"),
+                 (10, "10 work days", "١٠ أيام عمل", "١٠ أيام عمل"),
+                 (11, "11 work days", "١١ يوم عمل", "١١ يوم عمل"),
+                 (100, "100 work days", "١٠٠ يوم عمل", "١٠٠ يوم عمل"),
+                 (103, "103 work days", "١٠٣ أيام عمل", "١٠٣ أيام عمل"),
+                 (1.5, "1.5 work days", "١٫٥ يوم عمل", "١٫٥ يوم عمل"),
+                 (0.5, "0.5 work days", "٠٫٥ يوم عمل", "٠٫٥ يوم عمل")]
+        for value, en, ar, oblique in cases:
+            with self.subTest(value=value):
+                self.assertEqual(services.work_days_en(value), en)
+                self.assertEqual(services.work_days_ar(value), ar)
+                self.assertEqual(services.work_days_ar(value, oblique=True), oblique)
+
+    def test_the_email_impact_line_with_whole_days(self):
+        self.programme([1], support=2000, category="CLEANING")
+        self.settings_row(estimated_rate_agorot=400)
+        one = self.give(amount=500, converted=500, category="CLEANING")  # 2000 ÷ 2000 = 1
+        body = self.thanks(one)
+        self.assertIn("covers the fund's share of about 1 work day in Cleaning.", body)
+        self.assertIn("حصة الصندوق من نحو يوم عمل واحد في التنظيف.", body)
+        two = self.give(amount=1000, converted=1000, category="CLEANING")  # 4000 ÷ 2000 = 2
+        body = self.thanks(two)
+        self.assertIn("about 2 work days in Cleaning.", body)
+        self.assertIn("من نحو يومي عمل في التنظيف.", body)
+        self.assertNotIn("2.0", body)

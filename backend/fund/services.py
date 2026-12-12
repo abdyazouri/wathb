@@ -13,9 +13,11 @@ import datetime
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -189,8 +191,47 @@ def in_transit():
 
 # ── transfers ───────────────────────────────────────────────────────────────────
 
+ROUTE_FIELDS = ("crypto_transaction_id", "crypto_asset", "crypto_amount", "broker_rate_agorot", "broker_fee_agorot",
+                "broker_receipt_reference")
+
+
+def _optional_int(value, error, minimum):
+    if value is None or value == "":
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
+        raise FundError(error)
+    return value
+
+
+def transfer_route(data):
+    """The optional crypto route of a transfer, checked: {field: value} for TransferBatch (ROUTE_FIELDS). The crypto
+    amount is a decimal number as text (never a float), kept as stated."""
+    data = data or {}
+    tx = str(data.get("crypto_transaction_id") or "").strip()
+    if len(tx) > 128:
+        raise FundError("bad_crypto_transaction_id")
+    asset = str(data.get("crypto_asset") or "").strip().upper()
+    if len(asset) > 10 or not all(c.isascii() and (c.isalnum() or c in "-.") for c in asset):
+        raise FundError("bad_crypto_asset")
+    amount = data.get("crypto_amount")
+    if isinstance(amount, bool) or not isinstance(amount, (int, str, type(None))):
+        raise FundError("bad_crypto_amount")
+    amount = str(amount if amount is not None else "").strip()
+    if amount and (len(amount) > 40 or not re.fullmatch(r"[0-9]+(\.[0-9]+)?", amount) or Decimal(amount) <= 0):
+        raise FundError("bad_crypto_amount")
+    receipt = str(data.get("broker_receipt_reference") or "").strip()
+    if len(receipt) > 100:
+        raise FundError("bad_broker_receipt_reference")
+    return {"crypto_transaction_id": tx, "crypto_asset": asset, "crypto_amount": amount,
+            "broker_rate_agorot": _optional_int(data.get("broker_rate_agorot"), "bad_broker_rate", 1),
+            "broker_fee_agorot": _optional_int(data.get("broker_fee_agorot"), "bad_broker_fee", 0),
+            "broker_receipt_reference": receipt}
+
+
 @transaction.atomic
-def record_transfer(received_on, ils_received, bank_reference, donations, actor=None):
+def record_transfer(received_on, ils_received, bank_reference, donations, actor=None, route=None):
+    """route: the optional crypto route (transfer_route). Its broker fee is split over the donations the same way as
+    ils_received (each donation's broker_fee_share), for the donor portal."""
     donations = list(donations)
     if ils_received <= 0:
         raise FundError("ils_required")
@@ -202,15 +243,19 @@ def record_transfer(received_on, ils_received, bank_reference, donations, actor=
         raise FundError("already_transferred")
     if any(d.converted_amount is None for d in donations):
         raise FundError("converted_amount_missing")
+    route = transfer_route(route)
     batch = TransferBatch.objects.create(received_on=received_on, ils_received=ils_received,
-                                         bank_reference=bank_reference.strip()[:100], recorded_by=actor)
-    shares = split_largest_remainder(ils_received, {d.pk: d.converted_amount for d in donations})
+                                         bank_reference=bank_reference.strip()[:100], recorded_by=actor, **route)
+    weights = {d.pk: d.converted_amount for d in donations}
+    shares = split_largest_remainder(ils_received, weights)
+    fees = (split_largest_remainder(route["broker_fee_agorot"], weights)
+            if route["broker_fee_agorot"] is not None else {})
     for d in donations:
-        d.transfer, d.ils_received = batch, shares[d.pk]
-        d.save(update_fields=["transfer", "ils_received"])
+        d.transfer, d.ils_received, d.broker_fee_share = batch, shares[d.pk], fees.get(d.pk)
+        d.save(update_fields=["transfer", "ils_received", "broker_fee_share"])
         credit(d, actor, reason="transfer")
     audit(actor, "fund_transfer_recorded", "TransferBatch", batch.pk, ils_received=ils_received,
-          donations=len(donations), received_on=str(received_on))
+          donations=len(donations), received_on=str(received_on), **route)
     return batch
 
 
@@ -491,10 +536,48 @@ def hours_ar(n):
     return f"{to_arabic_indic(n)} {'ساعات' if 3 <= n <= 10 else 'ساعة'}"
 
 
+def _days(value):
+    """Work days (float, Fraction or Decimal) to one decimal, half up: an int when whole, else a Decimal."""
+    exact = (Decimal(value.numerator) / Decimal(value.denominator) if isinstance(value, Fraction)
+             else Decimal(str(value)))
+    d = exact.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return int(d) if d == d.to_integral_value() else d
+
+
+def days_number_en(value):
+    """«1», «1.5», «1,250»: whole numbers without a decimal, fractions with one."""
+    n = _days(value)
+    return f"{n:,}" if isinstance(n, int) else str(n)
+
+
+def days_number_ar(value):
+    """«١»، «١٫٥»: Arabic-Indic digits, whole numbers without a decimal, fractions with one."""
+    from yawmiyati.money import to_arabic_indic
+    return to_arabic_indic(str(_days(value)).replace(".", "٫"))
+
+
+def work_days_en(value):
+    """«1 work day», «2 work days», «1.5 work days»."""
+    return f"{days_number_en(value)} work {'day' if _days(value) == 1 else 'days'}"
+
+
+def work_days_ar(value, oblique=False):
+    """With Arabic number agreement: «يوم عمل واحد»، «يوما عمل»، «٣ أيام عمل»، «١١ يوم عمل»، «١٫٥ يوم عمل». oblique: the
+    dual after a preposition or as an object («من نحو يومي عمل»); the other forms do not change."""
+    n = _days(value)
+    if isinstance(n, int):
+        if n == 1:
+            return "يوم عمل واحد"
+        if n == 2:
+            return "يومي عمل" if oblique else "يوما عمل"
+        if 3 <= n % 100 <= 10:
+            return f"{days_number_ar(n)} أيام عمل"
+    return f"{days_number_ar(n)} يوم عمل"
+
+
 def _thanks_lines(donation):
     """The thank-you email's extra paragraphs: (impact or None, choose, after the code: the category or the
     fallback), each as (English, Arabic)."""
-    from yawmiyati.money import to_arabic_indic
     estimate = impact(donation)
     impact_line = None
     if estimate:
@@ -502,9 +585,9 @@ def _thanks_lines(donation):
         en, ar = _labels(category)
         impact_line = (
             f"With today's numbers, your {money_en(donation.amount, donation.currency)} covers the fund's share of "
-            f"about {days} work days in {en}.",
+            f"about {work_days_en(days)} in {en}.",
             f"بأرقام اليوم، يغطي تبرعك بمبلغ {money_ar(donation.amount, donation.currency)} حصة الصندوق من نحو "
-            f"{to_arabic_indic(str(days).replace('.', '٫'))} يوم عمل في {ar}.")
+            f"{work_days_ar(days, oblique=True)} في {ar}.")
     choose = ("You can choose the type of work your donation supports: open the link below and sign in.",
               "يمكنك اختيار نوع العمل الذي يدعمه تبرعك: افتح الرابط في الأسفل وادخل.")
     if donation.category:

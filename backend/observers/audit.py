@@ -1,9 +1,5 @@
 from audit.models import AuditEvent
-
-
-def client_ip(request):
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    return (forwarded.split(",")[0].strip() if forwarded else request.META.get("REMOTE_ADDR")) or None
+from yawmiyati.request_ip import client_ip  # noqa: F401 (the one client_ip; imported from here across the apps)
 
 
 def log(request, action, user=None, **details):

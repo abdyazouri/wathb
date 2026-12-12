@@ -43,6 +43,14 @@ class Fmt:
     def n(self, value):
         return to_arabic_indic(value) if self.lang == "ar" else f"{value:,}" if isinstance(value, int) else str(value)
 
+    def days(self, value):
+        """Funded work days as a number: «١», «١٫٥» (whole numbers without a decimal)."""
+        return services.days_number_ar(value) if self.lang == "ar" else services.days_number_en(value)
+
+    def work_days(self, value):
+        """In a sentence: «يوم عمل واحد»، «يوما عمل»، «٣ أيام عمل»; "1 work day", "1.5 work days"."""
+        return services.work_days_ar(value) if self.lang == "ar" else services.work_days_en(value)
+
     def date(self, day):
         if day is None:
             return ""
@@ -95,14 +103,16 @@ def display_card(card, fmt, t):
             detail = fmt.date(day)
         elif key in ("fund", "direct") and done:
             detail = f"{fmt.date(day)}{t['sep']}{fmt.money(card['ils_received'] or 0)}"
+            if key == "fund" and card.get("broker_fee"):
+                detail += f" {t['after_broker_fee'].format(fee=fmt.money(card['broker_fee']))}"
         elif key == "wages" and done:
-            detail = f"{fmt.money(card['used'])}{t['sep']}{fmt.n(card['days_funded'])} {t['days_funded'].lower()}"
+            detail = f"{fmt.money(card['used'])}{t['sep']}{fmt.work_days(card['days_funded'])}"
         steps.append({"label": labels[key], "done": done, "detail": detail})
     return {**card, "date": fmt.date(card["date"]), "timeline": steps,
             "campaign": card["campaign"] or t["direct_donation"],
             "credited_text": fmt.money(card["credited"]), "used_text": fmt.money(card["used"]),
-            "days_text": fmt.n(card["days_funded"]),
-            "weeks": [{"start": fmt.date(w["start"]), "amount": fmt.money(w["amount"]), "days": fmt.n(w["days"])}
+            "days_text": fmt.days(card["days_funded"]),
+            "weeks": [{"start": fmt.date(w["start"]), "amount": fmt.money(w["amount"]), "days": fmt.days(w["days"])}
                       for w in card["weeks"]]}
 
 

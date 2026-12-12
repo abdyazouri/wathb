@@ -162,6 +162,8 @@ def donation_card(donation, uses, lang, names):
         "category": donation.category, "category_label": category_label(donation.category, lang) if donation.category else "",
         "can_change": can_change(donation, uses), "in_transit": donation.transfer is None,
         "ils_received": donation.ils_received, "credited": use.credited if use else 0, "used": use.used if use else 0,
+        # Its share of the broker's fee in Gaza (Chuffed donations; never the crypto id or the receipt reference).
+        "broker_fee": donation.broker_fee_share if not donation.is_direct else None,
         "days_funded": use.days_funded if use else 0, "fully_used": bool(use and use.fully_used),
         "weeks": [{"start": w, "amount": v["amount"], "days": float(round(v["days"] * 10 + 0) / 10) if v["days"] else 0}
                   for w, v in sorted(by_week.items())],

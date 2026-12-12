@@ -44,6 +44,18 @@
 | `CHUFFED_WEBHOOK_SECRET` | حين يُعدّ الـwebhook على Chuffed | Chuffed لا يُصدره: تولّده أنت بالأمر أدناه، وتكتب القيمة نفسها في حقل **Signing secret** عند إضافة الـwebhook على Chuffed وفي Render | `/hooks/chuffed/` يرد 503 |
 | `ELIGIBILITY_HASH_KEY` | قبل أول رفع لقائمة مؤسسة (برامج LIST)، ولا يُغيَّر بعده | سلسلة عشوائية طويلة | رفع القائمة يفشل برسالة |
 | `OBSERVER_BASE_URL` (موجود) | روابط تعيين كلمة المرور لأعضاء المؤسسات | `https://wathb-api2.onrender.com` (الافتراضي) | — |
+| `TRUSTED_PROXY_HOPS` | لا يلزم إن صحّ الافتراضي (انظر أدناه) | عدد صحيح: كم مدخلًا من يمين X-Forwarded-For أضافه وكلاء Render | الافتراضي ١: آخر مدخل، الذي يضيفه وكيل Render |
+
+**عنوان العميل (`yawmiyati/request_ip.py`):** دالة واحدة لكل سجلات التدقيق والحدود لكل عنوان (قفل دخول المتبرّع، وحد رموز SMS، وحد محاولات الدخول، وقفل دخول المؤسسات والمراقبين). تأخذ المدخل رقم `TRUSTED_PROXY_HOPS` من يمين X-Forwarded-For، لا أول مدخل: أول مدخل يكتبه العميل كما يشاء.
+- **وثائق Render لا تذكر** X-Forwarded-For ولا أي ترويسة لعنوان العميل (لا True-Client-IP ولا CF-Connecting-IP). تقول فقط إن موازن الحمل ينهي TLS ويمرّر الطلب إلى الخدمة، وإن حماية DDoS عبر Cloudflare «خلف الكواليس». فعدد الوكلاء غير موثّق، والافتراضي ١ هو الآمن: لا يمكن خداعه ما دام وكيل Render يضيف إلى اليمين.
+- **التحقق بعد النشر، مرة واحدة**، من Terminal عندك (القيمة تبقى في Terminal):
+  ```
+  read -s TOKEN   # رمز دخول المشرف (access token)، يُلصق ولا يظهر
+  curl -s -H "Authorization: Bearer $TOKEN" -H "X-Forwarded-For: 203.0.113.9" https://wathb-api2.onrender.com/api/v1/admin/request-ip/
+  ```
+  - إن كان `client_ip` عنوانك أنت (قارنه بـ https://ifconfig.me): الافتراضي صحيح، ولا تضبط شيئًا.
+  - إن كان عنوانًا ليس لك (عنوان Cloudflare مثلًا) وعنوانك قبله في `x_forwarded_for`: اضبط `TRUSTED_PROXY_HOPS` = ٢ وأعد التحقق.
+  - إن كان `203.0.113.9`: الإعداد يثق بمدخل كتبه العميل، فأنقص العدد.
 
 **التوليد**، في Terminal عندك، والقيمة تُلصق مباشرة في Render دون أن تمرّ بأحد:
 ```
