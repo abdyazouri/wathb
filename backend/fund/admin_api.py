@@ -752,6 +752,50 @@ class DailyListView(FundAdminView):
         return Response([{"date": day.isoformat(), "days": rows} for day, rows in sorted(groups.items(), reverse=True)])
 
 
+DAILY_FILE_HEADER = ["key", "date", "programme", "business_id", "business", "confirmed_workers", "counted_workers",
+                     "rate_ils", "amount_ils", "wallet", "wallet_provider", "note"]
+
+
+class DailyReadyFileView(FundAdminView):
+    """GET daily/ready.csv?from&to&programme — the business-days «جاهز للدفع», one line each, for paying from Wathb's
+    wallet: support wallet and provider, the confirmed and counted workers (counts only) and the rate, so amount =
+    counted × rate can be checked. No worker names or phones. Recording stays one reference per day (daily/pay/).
+    The download is audited, never with the wallets."""
+
+    def get(self, request):
+        import csv
+        import io
+        from django.http import HttpResponse
+        from fund import daily
+        from programmes.models import FundingPath, Programme
+        from programmes.payout import shekels
+        today = timezone.localdate()
+        try:
+            start = datetime.date.fromisoformat(request.query_params["from"]) if request.query_params.get("from") \
+                else today - datetime.timedelta(days=21)
+            end = datetime.date.fromisoformat(request.query_params["to"]) if request.query_params.get("to") else today
+        except ValueError:
+            return Response({"detail": "التاريخ بصيغة YYYY-MM-DD."}, status=400)
+        programmes = Programme.objects.filter(funding_path=FundingPath.FUND)
+        if request.query_params.get("programme", "").isdigit():
+            programmes = programmes.filter(pk=request.query_params["programme"])
+        days = [d for d in daily.business_days(programmes, start, end) if d.state == "READY"]
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(DAILY_FILE_HEADER)
+        for d in sorted(days, key=lambda d: (d.date, d.programme.pk, d.business.pk)):
+            wallet = d.business.support_wallet
+            note = "over_reserve" if daily.over_reserve(d) else ("" if wallet else "no_wallet")
+            writer.writerow([d.key, d.date.isoformat(), d.programme.name, d.business.pk, d.business.legal_name,
+                             d.confirmed, d.counted, shekels(d.rate), shekels(d.amount), wallet or "",
+                             d.business.support_wallet_provider if wallet else "", note])
+        services.audit(request.user, "fund_daily_file_downloaded", "DailyPayment", "", start=start.isoformat(),
+                       end=end.isoformat(), rows=len(days))
+        response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="wathb-fund-daily-{start}-{end}.csv"'
+        return response
+
+
 class DailyPayView(FundAdminView):
     """POST daily/pay/ {"programme", "business", "date", "reference"} — a READY business-day, paid from Wathb's
     wallet to the business's support wallet; the business is told."""

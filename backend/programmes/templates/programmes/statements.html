@@ -9,6 +9,7 @@
   {% for w in weeks %}<a class="chip" href="?week={{ w.value }}" aria-current="{% if w.current %}true{% else %}false{% endif %}">{{ w.label }}<small>{{ w.sub }}</small></a>{% endfor %}
 </div>
 <p class="card" style="font-weight:600">{{ totals }}</p>
+{% if payments_file %}<p><a class="btn ghost" href="{% url 'programmes:statement-payments-csv' %}?week={{ week }}">{{ t.download_payments }}</a><br><small class="note">{{ t.payments_file_note }}</small></p>{% endif %}
 <div class="frame card" style="padding:0">
 <table>
   <thead><tr><th scope="col">{{ t.business }}</th><th scope="col">{{ t.verified_days }}</th><th scope="col">{{ t.other_days }}</th><th scope="col">{{ t.pending_days }}</th><th scope="col">{{ t.amount_due }}</th><th scope="col">{{ t.status }}</th></tr></thead>

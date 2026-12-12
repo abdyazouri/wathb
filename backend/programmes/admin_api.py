@@ -64,9 +64,13 @@ def member_json(m):
 
 
 def membership_json(m):
+    """payout_wallet_consent (optional for the apps): null, or when and how the business agreed that this
+    programme's institution sees its support wallet in the payments file."""
     return {"id": m.pk, "business_id": m.business_id, "name": m.business.legal_name, "joined_on": m.joined_on.isoformat(),
             "left_on": m.left_on.isoformat() if m.left_on else None, "weekly_cap": m.weekly_cap,
-            "capacity": m.business.capacity}
+            "capacity": m.business.capacity,
+            "payout_wallet_consent": {"at": m.payout_wallet_consent_at.isoformat(),
+                                      "note": m.payout_wallet_consent_note} if m.payout_wallet_consent_at else None}
 
 
 def programme_json(p, with_businesses=False):
@@ -439,6 +443,44 @@ class ProgrammeBusinessesView(APIView):
                 transaction.set_rollback(True)
                 return Response({"detail": "لم تُضَف أي منشأة.", "errors": errors}, status=status.HTTP_400_BAD_REQUEST)
         return Response([membership_json(m) for m in added], status=status.HTTP_201_CREATED)
+
+
+class PayoutConsentView(APIView):
+    """POST /api/v1/admin/programmes/<id>/businesses/<pb_id>/payout-consent/ {"note"} — the business agreed (how,
+    in the note) that the programme's institution sees its support wallet in the FINANCE payments file.
+    POST …/payout-consent/withdraw/ {"note"?} — consent withdrawn. Both audited, never with the wallet."""
+    permission_classes = [IsAdminRole]
+    withdraw = False
+
+    def post(self, request, pk, pb_id):
+        from programmes import payout
+        membership = ProgrammeBusiness.objects.select_related("programme", "business").filter(
+            pk=pb_id, programme_id=pk).first()
+        if membership is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        note = str(request.data.get("note") or "").strip()[:300]
+        if self.withdraw:
+            if not membership.payout_wallet_consent_at:
+                return Response({"detail": "لا موافقة مسجّلة."}, status=status.HTTP_409_CONFLICT)
+            membership.payout_wallet_consent_at = membership.payout_wallet_consent_by = None
+            membership.payout_wallet_consent_note = ""
+            action = "payout_wallet_consent_withdrawn"
+        else:
+            if not payout.payer_is_institution(membership.programme):
+                return Response({"detail": "برامج الصندوق يدفعها وَثْب، فلا ملف دفع للمؤسسة."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if not note:
+                return Response({"error": "note", "detail": "اكتب كيف وافقت المنشأة، مثل «وافق بالتلفون يوم كذا»."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            membership.payout_wallet_consent_at = timezone.now()
+            membership.payout_wallet_consent_by = request.user
+            membership.payout_wallet_consent_note = note
+            action = "payout_wallet_consent_recorded"
+        membership.save(update_fields=["payout_wallet_consent_at", "payout_wallet_consent_by",
+                                       "payout_wallet_consent_note"])
+        _audit(request, action, "ProgrammeBusiness", membership.pk, programme_id=membership.programme_id,
+               business_id=membership.business_id, note=note)
+        return Response(membership_json(membership))
 
 
 class ProgrammeBusinessLeaveView(APIView):

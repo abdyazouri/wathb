@@ -35,7 +35,7 @@ from observers.audit import client_ip
 from observers.models import ObserverLevel
 from programmes.tokens import institution_password_token
 from programmes import ledger as L
-from programmes import services
+from programmes import payout, services
 from programmes.backends import InstitutionEmailBackend
 from programmes.i18n import MONTHS, text
 from programmes.models import (
@@ -551,8 +551,25 @@ def statements(request, member, programme, ctx):
                "pending": fmt.n(sum(l.pending_days for l in lines)), "due": fmt.money(due)},
         adjustments=fmt.money(adjustments) if adjustments else "",
         unplaced=t["unplaced"].format(n=fmt.n(sum(n for _, n in ledger.unplaced))) if ledger.unplaced else "",
-        is_finance=member.role == F)
+        is_finance=member.role == F,
+        payments_file=member.role == F and payout.payer_is_institution(programme)
+        and any(l.amount_due > 0 and l.payment is None for l in lines))
     return render(request, "programmes/statements.html", ctx)
+
+
+@org_page("statements")
+def statement_payments_csv(request, member, programme, ctx):
+    """FINANCE only: the week's unpaid lines for a bulk transfer (programmes.payout). A business's support wallet
+    appears only where it consented for this programme."""
+    if member.role != F or not payout.payer_is_institution(programme):
+        log(request, "org_payments_file_denied", role=member.role)
+        return render(request, "programmes/forbidden.html", ctx, status=403)
+    ledger = L.Ledger(programme)
+    week = _parse_date(request.GET.get("week"))
+    if week not in ledger.weeks:
+        week = L.current_week(programme, ledger.today)
+    rows = payout.statement_rows(programme, week)
+    return _csv_response(request, member, programme, f"payments-{week.isoformat()}", payout.STATEMENT_HEADER, rows)
 
 
 # ── 6. التقارير ──────────────────────────────────────────────────────────────────

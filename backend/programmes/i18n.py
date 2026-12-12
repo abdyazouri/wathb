@@ -113,6 +113,9 @@ TEXT = {
         "proofs": {"WORKER_ACK": "إقرار العامل", "ADMIN_PHONE": "اتصال المشرف", "DISPUTE_RESOLVED": "حسم اعتراض",
                    "PROVIDER_CONFIRMED": "تأكيد مزوّد الدفع", "UNKNOWN": "غير معروف"},
         "week_totals": "مستحق الأسبوع {due} · مدفوع {paid} · بانتظار الدفع {awaiting}",
+        "download_payments": "تنزيل ملف الدفع (CSV)",
+        "payments_file_note": "ما لم يُدفع من هذا الأسبوع، سطر لكل منشأة. تظهر محفظة المنشأة فقط إن وافقت على مشاركتها "
+                              "مع مؤسستكم. سجّلوا رقم كل دفعة هنا بعد التحويل.",
         "amount_due": "المستحق",
         "status": "الحالة",
         "statuses": {"AWAITING_PAYMENT": "بانتظار الدفع", "NOTHING_DUE": "لا مستحق",
@@ -300,6 +303,10 @@ TEXT = {
         "proofs": {"WORKER_ACK": "Worker confirmed", "ADMIN_PHONE": "Admin phone call", "DISPUTE_RESOLVED": "Dispute resolved",
                    "PROVIDER_CONFIRMED": "Payment provider", "UNKNOWN": "Unknown"},
         "week_totals": "Due this week {due} · paid {paid} · awaiting payment {awaiting}",
+        "download_payments": "Download the payments file (CSV)",
+        "payments_file_note": "This week's unpaid lines, one per business. A business's wallet appears only if it "
+                              "agreed to share it with your institution. Record each payment's reference here after "
+                              "the transfer.",
         "amount_due": "Due",
         "status": "Status",
         "statuses": {"AWAITING_PAYMENT": "Awaiting payment", "NOTHING_DUE": "Nothing due",

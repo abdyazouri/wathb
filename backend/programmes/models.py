@@ -174,6 +174,12 @@ class ProgrammeBusiness(models.Model):
         null=True, blank=True, help_text="Most supported days in one week: the business's capacity × the programme's "
                                          "operating days, set when it joins. Empty: the programme-wide cap, if any.")
     created_at = models.DateTimeField(auto_now_add=True)
+    # The business agreed that this programme's institution sees its support wallet in the FINANCE payments file
+    # (programmes.payout). Recorded by the admin on its behalf, with how it was given; withdrawn by clearing them.
+    payout_wallet_consent_at = models.DateTimeField(null=True, blank=True)
+    payout_wallet_consent_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True,
+                                                 related_name="+")
+    payout_wallet_consent_note = models.CharField(max_length=300, blank=True, default="", db_default="")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["programme", "business"], name="business_once_per_programme")]

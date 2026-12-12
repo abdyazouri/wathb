@@ -137,6 +137,21 @@ GET /api/v1/admin/programmes/12/suggested-businesses/
 200 [{"id": 41, "name": "مخبز مثال", "capacity": 1, "supported_days_30": 0, "is_test": false}, …]
 ```
 
+## ملف الدفع لدور FINANCE (`programmes/payout.py`)
+لبرامج تدفعها المؤسسة بنفسها (المساران ٢ و٣، `payer_is_institution`). برامج الصندوق يدفعها وَثْب يوميًا. ومسار «وثب بيدفع عنكم» القادم لن يغيّر إلا جواب `payer_is_institution`.
+- **التنزيل:** «تنزيل ملف الدفع (CSV)» في صفحة «الكشوف»، لدور FINANCE فقط (`/org/statements/payments.csv?week=`).
+- **الأسطر:** ما فيه مستحق ولم يُدفع من الأسبوع، سطر لكل منشأة.
+- **الأعمدة:** `statement_reference` (`WTHB-P<البرنامج>-<بداية الأسبوع>-B<المنشأة>`)، و`programme`، و`week_start`، و`week_end`، و`business_id`، و`business`، و`amount_ils`، و`wallet`، و`wallet_provider`، و`status`.
+  - `status` قيمه: `ready`، أو `no_consent`، أو `no_wallet`.
+  - لا اسم عامل ولا هاتفه ولا محفظته ولا عدد العمال.
+- **المحفظة** هي `support_wallet` للمنشأة، ولا تظهر إلا إن وافقت المنشأة على مشاركتها مع مؤسسة هذا البرنامج.
+  - يسجّل المشرف الموافقة عنها من الآيفون (صفحة البرنامج ← المنشأة)، مع ملاحظة إلزامية عن طريقة الموافقة، مثل «وافق بالتلفون يوم كذا».
+  - ويستطيع سحبها.
+  - كلاهما في سجل التدقيق دون المحفظة.
+  - الطلبات: `POST /api/v1/admin/programmes/<id>/businesses/<pb_id>/payout-consent/` `{"note"}` و`…/payout-consent/withdraw/`.
+  - تظهر في `membership_json` تحت `payout_wallet_consent` (`{"at", "note"}` أو `null`).
+- **التحويل:** في غزة لا دفع جماعي، فيبقى تسجيل الدفع رقمًا لكل سطر كما هو.
+
 ## واجهة الجهة (`/api/v1/org/`، دور INSTITUTION فقط)
 
 | الطلب | MANAGER | ME | FINANCE |
@@ -266,6 +281,7 @@ POST /api/v1/org/statement-lines/12-20270123-17/payment/
   - إعداد `Release` لم يتغيّر.
 
 ## الترحيلات
+- `programmes 0005_payout_wallet_consent`: `ProgrammeBusiness.payout_wallet_consent_at` و`_by` و`_note`. كلها اختيارية، والملاحظة بقيمة افتراضية فارغة في قاعدة البيانات.
 - `programmes 0002_simple_programmes`:
   - حقول البرنامج: `funding_path`، و`category`، و`operating_days_per_week`، و`eligibility` (`LIST` للموجود و`OPEN` للجديد).
   - `ProgrammeBusiness.weekly_cap`.
