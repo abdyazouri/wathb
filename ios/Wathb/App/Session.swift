@@ -20,6 +20,8 @@ final class Session {
     var smsOtpEnabled = false
     /// app/config phone_verification_required: registration needs a confirmed number (no «المتابعة دون تأكيد الرقم»).
     var phoneVerificationRequired = false
+    /// app/config wage_wallet_choice_enabled: «محفظة استلام الأجر» appears on a worker's «حسابي».
+    var wageWalletChoiceEnabled = false
     /// An admin reset the password: «اختر كلمة مرور جديدة» replaces the home screen until it is done.
     var mustChangePassword = false
     /// The account has not accepted the current consent: it replaces the home screen until accepted.
@@ -108,6 +110,7 @@ final class Session {
             demoMode = config.demoMode ?? false
             smsOtpEnabled = config.smsOtpEnabled ?? false
             phoneVerificationRequired = config.phoneVerificationRequired ?? false
+            wageWalletChoiceEnabled = config.wageWalletChoiceEnabled ?? false
         }
     }
 }

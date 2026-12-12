@@ -278,6 +278,15 @@ struct PaymentInfo: Decodable {
     let businessWallet: String?
     let needsWallet: Bool
     let attempt: PaymentAttempt?
+    /// Where the worker receives this wage, frozen at acceptance: "Jawwal Pay", "PalPay", «بنك فلسطين» (absent from an
+    /// older server).
+    var workerWalletProviderName: String? = nil
+
+    /// The provider to name on the screen; Jawwal Pay when the server does not say.
+    var walletProviderName: String {
+        guard let name = workerWalletProviderName, !name.isBlank else { return "Jawwal Pay" }
+        return name
+    }
 }
 
 struct PaymentAttempt: Decodable {
@@ -484,6 +493,8 @@ struct AppConfig: Decodable {
     /// Phone codes by SMS: code at registration, «نسيت كلمة السر؟», «تأكيد رقمي» (absent from an older server).
     let smsOtpEnabled: Bool?
     let phoneVerificationRequired: Bool?
+    /// «محفظة استلام الأجر» in the worker's account (absent from an older server: hidden).
+    var wageWalletChoiceEnabled: Bool? = nil
 }
 
 struct Empty: Decodable {}
