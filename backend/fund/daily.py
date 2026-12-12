@@ -1,8 +1,11 @@
-"""Daily support payments of FUND programmes: the fund pays each business its share day by day, once every worker
-it employed that day under the programme has confirmed receiving the full wage. Wathb's wallet pays the business
-owner's support wallet; the admin records the transfer reference.
+"""Daily support payments: Wathb pays each business its share day by day, once every worker it employed that day
+under the programme has confirmed receiving the full wage. Wathb's wallet pays the business owner's support wallet;
+the admin records the transfer reference. Two kinds of programme are paid this way (programmes.payout.daily_paid):
+FUND programmes, from the fund's weekly reserve, and «وَثْب يدفع عنكم» programmes, from the programme's own balance
+(programmes.wathb), never above it and never above the budget.
 
-A business-day = one business, one operating date, in an activated week. Its workers: the assignments that day on
+A business-day = one business, one operating date: in an activated week (FUND), or from the day the money received
+covered the budget to the programme's last day (WATHB). Its workers: the assignments that day on
 the business's jobs in the programme (accepted, active or completed). Each worker is:
 - CONFIRMED: wage VERIFIED_PAID with proof WORKER_ACK, ADMIN_PHONE or DISPUTE_RESOLVED;
 - ABSENT: marked absent by the admin on the business's word (not counted, does not block the day);
@@ -33,6 +36,8 @@ CONFIRMING_PROOFS = ("WORKER_ACK", "ADMIN_PHONE", "DISPUTE_RESOLVED")
 CONFIRMED, ABSENT, DISPUTED, AWAITING_WORKER, NOT_DECLARED = (
     "CONFIRMED", "ABSENT", "DISPUTED", "AWAITING_WORKER", "NOT_DECLARED")
 READY, WAITING, HELD, PAID = "READY", "WAITING", "HELD", "PAID"
+# WATHB only: a day still waiting 7 days after the programme's last day (and no dispute) closes without support.
+CLOSED = "CLOSED"
 REMINDER_HOUR = 18  # «that evening», Gaza time
 WORKER_LABELS = {CONFIRMED: "أكّد الاستلام", ABSENT: "غائب", DISPUTED: "اعتراض مفتوح",
                  AWAITING_WORKER: "بانتظار تأكيده", NOT_DECLARED: "لم تسجّل المنشأة الدفع"}
@@ -60,6 +65,7 @@ class BusinessDay:
     workers: list = field(default_factory=list)
     held: bool = False
     payment: object = None
+    closed: bool = False  # WATHB: past programmes.wathb.closes_on
 
     @property
     def key(self):
@@ -94,7 +100,7 @@ class BusinessDay:
             return HELD
         if not self.blocking and self.confirmed > 0:
             return READY
-        return WAITING
+        return CLOSED if self.closed else WAITING
 
 
 def _worker_status(task, absent_ids, disputed_ids):
@@ -133,10 +139,24 @@ def week_paid(programme, week):
 
 
 def over_reserve(day):
-    """A ready day whose payment would take the week's daily payments above the week's reserve."""
+    """A ready day whose payment would take the week's daily payments above the week's reserve (FUND), or the
+    programme's payments above its spend cap: the budget and the money received less what went back (WATHB)."""
+    from programmes import payout, wathb
     from programmes.ledger import week_start
+    if day.state != READY:
+        return False
+    if payout.wathb_pays(day.programme):
+        totals = wathb.money(day.programme)
+        return totals["paid"] + day.amount > wathb.spend_cap(day.programme, totals)
     week = week_start(day.date)
-    return day.state == READY and week_paid(day.programme, week) + day.amount > week_reserve(day.programme, week)
+    return week_paid(day.programme, week) + day.amount > week_reserve(day.programme, week)
+
+
+def blocked_reason(day):
+    if not over_reserve(day):
+        return None
+    from programmes import payout
+    return "يتجاوز رصيد البرنامج" if payout.wathb_pays(day.programme) else "يتجاوز المبلغ المحجوز لهذا الأسبوع"
 
 
 def call_due(day, now=None):
@@ -146,14 +166,17 @@ def call_due(day, now=None):
 
 
 def business_days(programmes=None, date_from=None, date_to=None, now=None):
-    """The business-days of FUND programmes in activated weeks, oldest first."""
+    """The business-days of daily-paid programmes (FUND in activated weeks, WATHB from the day it was funded to its
+    last day), oldest first."""
     from assignments.models import Assignment, AssignmentStatus
     from disputes.models import Dispute, DisputeStatus
+    from programmes import payout, wathb
     from programmes.ledger import week_start
-    from programmes.models import FundingPath, Programme
+    from programmes.models import Programme
     if programmes is None:
-        programmes = Programme.objects.filter(funding_path=FundingPath.FUND)
+        programmes = Programme.objects.filter(payout.daily_paid_q())
     programmes = list(programmes)
+    today = (now or timezone.now()).astimezone(GAZA).date()
     weeks = defaultdict(set)
     for programme_id, start in ProgrammeWeek.objects.filter(programme__in=programmes).values_list(
             "programme_id", "week_start"):
@@ -166,7 +189,12 @@ def business_days(programmes=None, date_from=None, date_to=None, now=None):
         tasks = tasks.filter(job__work_date__gte=date_from)
     if date_to:
         tasks = tasks.filter(job__work_date__lte=date_to)
-    tasks = [t for t in tasks if week_start(t.job.work_date) in weeks[t.job.programme_id]
+    def covered(programme, day):
+        if payout.wathb_pays(programme):
+            return programme.wathb_funded_on is not None and programme.wathb_funded_on <= day <= wathb.last_day(programme)
+        return week_start(day) in weeks[programme.pk]
+
+    tasks = [t for t in tasks if covered(t.job.programme, t.job.work_date)
              and operating_day(t.job.programme, t.job.work_date)]
     ids = [t.pk for t in tasks]
     absent_ids = set(WorkerAbsence.objects.filter(assignment_id__in=ids).values_list("assignment_id", flat=True))
@@ -183,7 +211,9 @@ def business_days(programmes=None, date_from=None, date_to=None, now=None):
         key = (t.job.programme_id, t.job.business_id, t.job.work_date)
         if key not in days:
             days[key] = BusinessDay(t.job.programme, t.job.business, t.job.work_date,
-                                    held=t.job.business_id in held_businesses, payment=payments.get(key))
+                                    held=t.job.business_id in held_businesses, payment=payments.get(key),
+                                    closed=payout.wathb_pays(t.job.programme)
+                                    and today > wathb.closes_on(t.job.programme))
         status = _worker_status(t, absent_ids, disputed_ids)
         profile = getattr(t.worker, "worker_profile", None)
         days[key].workers.append(Worker(t.pk, t.worker_id, getattr(profile, "full_name", "") or "", t.worker.phone,
@@ -215,13 +245,17 @@ def totals(programme):
 
 @transaction.atomic
 def record_payment(programme, business, date, reference, actor):
-    """Records the transfer for a READY business-day (its amount, never more) and tells the business."""
+    """Records the transfer for a READY business-day (its amount, never more) and tells the business. The programme
+    row is locked first, so two payments at once can never take it above its reserve or balance."""
     from notifications.models import Notification, NotificationType
+    from programmes import payout
+    from programmes.models import Programme
     from programmes.views import Fmt
     from yawmiyati.money import format_money
     reference = (reference or "").strip()
     if not reference:
         raise DailyError("reference_required")
+    programme = Programme.objects.select_for_update().select_related("institution").get(pk=programme.pk)
     day = business_day(programme, business, date)
     if day is None:
         raise DailyError("no_day")
@@ -238,14 +272,17 @@ def record_payment(programme, business, date, reference, actor):
                 amount=day.amount, reference=reference[:100], recorded_by=actor)
     except IntegrityError:
         raise DailyError("already_paid")
+    wathb_pays = payout.wathb_pays(programme)
     services.audit(actor, "fund_daily_payment_recorded", "DailyPayment", payment.pk, programme_id=programme.pk,
                    business_id=business.pk, work_date=str(date), amount=payment.amount,
-                   confirmed_workers=payment.confirmed_workers)
+                   confirmed_workers=payment.confirmed_workers, payer="WATHB" if wathb_pays else "FUND")
+    body = f"وصلتكم حصة الدعم عن يوم {Fmt('ar').date(date)}: {format_money(payment.amount)}"
+    if wathb_pays:
+        body = (f"وصلتكم حصة الدعم من {programme.institution.name} عن يوم {Fmt('ar').date(date)}: "
+                f"{format_money(payment.amount)}، دفعها وَثْب عنها.")
     Notification.objects.create(
         recipient=business.user, notification_type=NotificationType.DAILY_SUPPORT_PAID,
-        title="حصة دعم يومية",
-        body=f"وصلتكم حصة الدعم عن يوم {Fmt('ar').date(date)}: {format_money(payment.amount)}",
-        related_model="Programme", related_id=str(programme.pk))
+        title="حصة دعم يومية", body=body, related_model="Programme", related_id=str(programme.pk))
     return payment
 
 
@@ -254,8 +291,9 @@ def mark_absent(assignment, actor):
     """On the business's word: the worker is not counted and does not block the day. He is told, and may dispute."""
     from notifications.models import Notification, NotificationType
     from programmes.views import Fmt
+    from programmes import payout
     if not hasattr(assignment.job, "programme") or assignment.job.programme is None \
-            or assignment.job.programme.funding_path != "FUND":
+            or not payout.daily_paid(assignment.job.programme):
         raise DailyError("not_fund")
     if DailyPayment.objects.filter(programme=assignment.job.programme, business=assignment.job.business,
                                    work_date=assignment.job.work_date).exists():
@@ -341,9 +379,10 @@ def worker_sms(days):
 # ── the business's side («دفعات الدعم») ──────────────────────────────────────────
 
 def business_support_days(business, now=None):
-    """The business's own days in the fund's activated weeks, newest first."""
-    from programmes.models import FundingPath, Programme
-    programmes = Programme.objects.filter(funding_path=FundingPath.FUND, memberships__business=business).distinct()
+    """The business's own days in daily-paid programmes (the fund's activated weeks, and WATHB), newest first."""
+    from programmes import payout
+    from programmes.models import Programme
+    programmes = Programme.objects.filter(payout.daily_paid_q(), memberships__business=business).distinct()
     days = [d for d in business_days(programmes, now=now) if d.business.pk == business.pk]
     return sorted(days, key=lambda d: (d.date, d.programme.pk), reverse=True)
 

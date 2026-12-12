@@ -32,12 +32,14 @@ class DailyFileTests(DailyBase):
         self.assertEqual((r.status_code, r["Content-Type"]), (200, "text/csv; charset=utf-8"))
         header, *lines = self.rows(r)
         self.assertEqual(header, ["key", "date", "programme", "business_id", "business", "confirmed_workers",
-                                  "counted_workers", "rate_ils", "amount_ils", "wallet", "wallet_provider", "note"])
+                                  "counted_workers", "rate_ils", "amount_ils", "wallet", "wallet_provider", "note",
+                                  "payer"])
         self.assertEqual(len(lines), 1)
         row = dict(zip(header, lines[0]))
         self.assertEqual((row["date"], row["confirmed_workers"], row["counted_workers"], row["rate_ils"],
                           row["amount_ils"], row["wallet"], row["wallet_provider"], row["note"]),
                          (D1.isoformat(), "3", "2", "20.00", "40.00", '="0599111222"', "JAWWAL_PAY", ""))  # as text
+        self.assertEqual(row["payer"], "fund")
         content = r.content.decode("utf-8")
         for w in workers:
             self.assertNotIn(w.worker_profile.full_name, content)

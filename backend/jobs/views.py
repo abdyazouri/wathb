@@ -604,7 +604,7 @@ def _refresh_programme(job, actor):
     """A published opportunity of a business in an institution programme, for a day within it, is a
     supported one (programmes). Checked again if a published opportunity's date is edited."""
     from programmes.services import programme_for, audit
-    programme = programme_for(job.business, job.work_date)
+    programme = programme_for(job.business, job.work_date, job=job)
     if job.programme_id != (programme.pk if programme else None):
         job.programme = programme
         job.save(update_fields=["programme"])
