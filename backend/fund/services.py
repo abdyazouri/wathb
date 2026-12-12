@@ -13,6 +13,7 @@ import datetime
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
@@ -189,8 +190,47 @@ def in_transit():
 
 # ── transfers ───────────────────────────────────────────────────────────────────
 
+ROUTE_FIELDS = ("crypto_transaction_id", "crypto_asset", "crypto_amount", "broker_rate_agorot", "broker_fee_agorot",
+                "broker_receipt_reference")
+
+
+def _optional_int(value, error, minimum):
+    if value is None or value == "":
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
+        raise FundError(error)
+    return value
+
+
+def transfer_route(data):
+    """The optional crypto route of a transfer, checked: {field: value} for TransferBatch (ROUTE_FIELDS). The crypto
+    amount is a decimal number as text (never a float), kept as stated."""
+    data = data or {}
+    tx = str(data.get("crypto_transaction_id") or "").strip()
+    if len(tx) > 128:
+        raise FundError("bad_crypto_transaction_id")
+    asset = str(data.get("crypto_asset") or "").strip().upper()
+    if len(asset) > 10 or not all(c.isascii() and (c.isalnum() or c in "-.") for c in asset):
+        raise FundError("bad_crypto_asset")
+    amount = data.get("crypto_amount")
+    if isinstance(amount, bool) or not isinstance(amount, (int, str, type(None))):
+        raise FundError("bad_crypto_amount")
+    amount = str(amount if amount is not None else "").strip()
+    if amount and (len(amount) > 40 or not re.fullmatch(r"[0-9]+(\.[0-9]+)?", amount) or Decimal(amount) <= 0):
+        raise FundError("bad_crypto_amount")
+    receipt = str(data.get("broker_receipt_reference") or "").strip()
+    if len(receipt) > 100:
+        raise FundError("bad_broker_receipt_reference")
+    return {"crypto_transaction_id": tx, "crypto_asset": asset, "crypto_amount": amount,
+            "broker_rate_agorot": _optional_int(data.get("broker_rate_agorot"), "bad_broker_rate", 1),
+            "broker_fee_agorot": _optional_int(data.get("broker_fee_agorot"), "bad_broker_fee", 0),
+            "broker_receipt_reference": receipt}
+
+
 @transaction.atomic
-def record_transfer(received_on, ils_received, bank_reference, donations, actor=None):
+def record_transfer(received_on, ils_received, bank_reference, donations, actor=None, route=None):
+    """route: the optional crypto route (transfer_route). Its broker fee is split over the donations the same way as
+    ils_received (each donation's broker_fee_share), for the donor portal."""
     donations = list(donations)
     if ils_received <= 0:
         raise FundError("ils_required")
@@ -202,15 +242,19 @@ def record_transfer(received_on, ils_received, bank_reference, donations, actor=
         raise FundError("already_transferred")
     if any(d.converted_amount is None for d in donations):
         raise FundError("converted_amount_missing")
+    route = transfer_route(route)
     batch = TransferBatch.objects.create(received_on=received_on, ils_received=ils_received,
-                                         bank_reference=bank_reference.strip()[:100], recorded_by=actor)
-    shares = split_largest_remainder(ils_received, {d.pk: d.converted_amount for d in donations})
+                                         bank_reference=bank_reference.strip()[:100], recorded_by=actor, **route)
+    weights = {d.pk: d.converted_amount for d in donations}
+    shares = split_largest_remainder(ils_received, weights)
+    fees = (split_largest_remainder(route["broker_fee_agorot"], weights)
+            if route["broker_fee_agorot"] is not None else {})
     for d in donations:
-        d.transfer, d.ils_received = batch, shares[d.pk]
-        d.save(update_fields=["transfer", "ils_received"])
+        d.transfer, d.ils_received, d.broker_fee_share = batch, shares[d.pk], fees.get(d.pk)
+        d.save(update_fields=["transfer", "ils_received", "broker_fee_share"])
         credit(d, actor, reason="transfer")
     audit(actor, "fund_transfer_recorded", "TransferBatch", batch.pk, ils_received=ils_received,
-          donations=len(donations), received_on=str(received_on))
+          donations=len(donations), received_on=str(received_on), **route)
     return batch
 
 

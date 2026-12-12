@@ -47,6 +47,12 @@ ERRORS = {
     "reason_required": "اكتب سبب الإلغاء.",
     "already_used": "استُعمل من هذا التبرع شيء في الأجور، فلا يُلغى.",
     "pool_below_zero": "المال محجوز لبرامج هذا الأسبوع، فلا يُلغى الآن.",
+    "bad_crypto_transaction_id": "رقم المعاملة المشفّرة أطول من ١٢٨ حرفًا.",
+    "bad_crypto_asset": "اكتب رمز العملة المشفّرة بالحروف الإنجليزية، مثل USDT (١٠ أحرف على الأكثر).",
+    "bad_crypto_amount": "اكتب المبلغ المشفّر رقمًا موجبًا كما في التحويل، مثل 1250.5.",
+    "bad_broker_rate": "سعر الصرّاف أغورات لكل وحدة من عملة الحملة، أكبر من صفر.",
+    "bad_broker_fee": "رسوم الصرّاف أغورات، من صفر فأكثر.",
+    "bad_broker_receipt_reference": "رقم إيصال الصرّاف أطول من ١٠٠ حرف.",
 }
 # Demo only: rough rates to the campaign currency for simulated donations (Chuffed sends the real converted amount).
 DEMO_RATES_TO_USD = {"USD": 1.0, "GBP": 1.27, "EUR": 1.08, "AUD": 0.66, "CAD": 0.73, "ILS": 0.27}
@@ -118,10 +124,20 @@ def donation_json(d, uses=None):
 
 
 def transfer_json(t):
-    ids = list(t.donations.values_list("pk", flat=True))
+    """The crypto route fields are optional for the apps (empty text or null when not recorded); "currency" is the
+    campaign currency of its donations, when they share one (the unit of the broker's rate)."""
+    rows = list(t.donations.values_list("pk", "campaign__currency"))
+    ids = [pk for pk, _ in rows]
+    currencies = {c for _, c in rows if c}
     return {"id": t.pk, "received_on": t.received_on.isoformat(), "ils_received": ils(t.ils_received),
             "bank_reference": t.bank_reference, "donations_count": len(ids), "donation_ids": ids,
-            "created_at": t.created_at.isoformat(), "direct": t.direct}
+            "created_at": t.created_at.isoformat(), "direct": t.direct,
+            "currency": currencies.pop() if len(currencies) == 1 else "",
+            "crypto_transaction_id": t.crypto_transaction_id, "crypto_asset": t.crypto_asset,
+            "crypto_amount": t.crypto_amount,
+            "broker_rate": ils(t.broker_rate_agorot) if t.broker_rate_agorot is not None else None,
+            "broker_fee": ils(t.broker_fee_agorot) if t.broker_fee_agorot is not None else None,
+            "broker_receipt_reference": t.broker_receipt_reference}
 
 
 def entry_json(e):
@@ -315,8 +331,11 @@ class DonationImportView(FundAdminView):
 # ── transfers ───────────────────────────────────────────────────────────────────
 
 class TransferListView(FundAdminView):
-    """GET/POST transfers/ — {"received_on", "ils_received" (agorot), "bank_reference", and "donation_ids": [...]
-    or "all_in_transit": true (every donation received by Chuffed and not yet transferred)}."""
+    """GET/POST transfers/ — {"received_on", "ils_received" (agorot, net: what reached the fund's wallet),
+    "bank_reference", and "donation_ids": [...] or "all_in_transit": true (every donation received by Chuffed and not
+    yet transferred)}. Optional, the crypto route: "crypto_transaction_id", "crypto_asset" (USDT), "crypto_amount"
+    (text, as stated), "broker_rate_agorot" (per 1 unit of the campaign currency), "broker_fee_agorot",
+    "broker_receipt_reference"."""
 
     def get(self, request):
         return Response([transfer_json(t) for t in TransferBatch.objects.prefetch_related("donations")])
@@ -341,7 +360,8 @@ class TransferListView(FundAdminView):
                 return Response(NOT_FOUND, status=404)
         try:
             batch = services.record_transfer(received_on, amount, d.get("bank_reference") or "",
-                                             donations.order_by("pk"), request.user)
+                                             donations.order_by("pk"), request.user,
+                                             route={k: d.get(k) for k in services.ROUTE_FIELDS})
         except services.FundError as exc:
             return _error(str(exc))
         return Response(transfer_json(batch), status=status.HTTP_201_CREATED)

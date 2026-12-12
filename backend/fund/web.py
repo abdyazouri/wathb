@@ -95,6 +95,8 @@ def display_card(card, fmt, t):
             detail = fmt.date(day)
         elif key in ("fund", "direct") and done:
             detail = f"{fmt.date(day)}{t['sep']}{fmt.money(card['ils_received'] or 0)}"
+            if key == "fund" and card.get("broker_fee"):
+                detail += f" {t['after_broker_fee'].format(fee=fmt.money(card['broker_fee']))}"
         elif key == "wages" and done:
             detail = f"{fmt.money(card['used'])}{t['sep']}{fmt.n(card['days_funded'])} {t['days_funded'].lower()}"
         steps.append({"label": labels[key], "done": done, "detail": detail})
