@@ -602,7 +602,7 @@ def balance(request, member, programme, ctx):
     incoming, payments, out = _balance_rows(programme)
 
     def entry(e):
-        label = e.get_kind_display()
+        label = b_t["kinds"][e.kind]  # in the member's language
         if e.counterpart_id:
             label = f"{label}: {e.counterpart.programme.name}"
         return {"date": fmt.date(e.on_date), "amount": fmt.money(e.amount), "reference": _last4(e.reference),

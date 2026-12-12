@@ -392,43 +392,76 @@ def _last4(reference):
     return f"••••{reference[-4:]}" if reference else ""
 
 
+SENDER = {"ar": "وَثْب", "en": "Wathb"}  # never the fund's name: this money is not the fund's
+FEE_LINE = {"ar": "رسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد.",
+            "en": "Wathb's fee is invoiced separately and never taken from this balance."}
+
+
+def institution_email(entry, lang, correction=False):
+    """(subject, body) of a balance email in one language ("ar" or "en"): the amount, the date and the reference's
+    last 4 characters, or a short correction; always the fee line."""
+    from programmes.models import MoneyKind
+    from programmes.views import Fmt
+    programme = entry.programme
+    fmt = Fmt(lang)
+    amount, day, ref = fmt.money(entry.amount), fmt.date(entry.on_date), _last4(entry.reference)
+    name = programme.name
+    other = entry.counterpart.programme.name if entry.counterpart_id else ""
+    if lang == "en":
+        with_ref = f", reference {ref}" if ref else ""
+        if correction:
+            subject = f"Correction to the balance of «{name}»"
+            body = (f"Correction: the entry of {amount} dated {day}{with_ref} in the balance of «{name}» was "
+                    "recorded by mistake and has been voided; it no longer counts. We apologise.")
+        elif entry.kind == MoneyKind.INCOMING:
+            subject = f"Your transfer to the balance of «{name}»"
+            body = (f"Wathb recorded your transfer to the balance of «{name}»: {amount} on {day}{with_ref}. "
+                    "It appears on «Programme balance».")
+        elif entry.kind == MoneyKind.RETURN:
+            subject = f"Returned from the balance of «{name}»"
+            body = (f"Wathb returned to your institution from the balance of «{name}»: {amount} on {day}{with_ref}. "
+                    "It appears on «Programme balance».")
+        else:
+            subject = f"Moved from the balance of «{name}»"
+            body = (f"At your request, {amount} moved on {day} from the balance of «{name}» to the balance of "
+                    f"«{other}». It appears on «Programme balance» of both programmes.")
+    else:
+        with_ref = f"، رقمه {ref}" if ref else ""
+        if correction:
+            subject = f"تصحيح في رصيد «{name}»"
+            body = (f"تصحيح: القيد المسجّل في رصيد برنامج «{name}» بمبلغ {amount} بتاريخ {day}{with_ref} "
+                    "سُجّل خطأً وأُلغي، فلم يعد يُحسب في الرصيد. نعتذر عن ذلك.")
+        elif entry.kind == MoneyKind.INCOMING:
+            subject = f"وصل تحويلكم إلى رصيد «{name}»"
+            body = (f"سجّل وَثْب تحويلكم إلى رصيد برنامج «{name}»: {amount} بتاريخ {day}{with_ref}. "
+                    "يظهر في صفحة «رصيد البرنامج».")
+        elif entry.kind == MoneyKind.RETURN:
+            subject = f"إعادة من رصيد «{name}»"
+            body = (f"أعاد وَثْب إلى مؤسستكم من رصيد برنامج «{name}»: {amount} بتاريخ {day}{with_ref}. "
+                    "يظهر في صفحة «رصيد البرنامج».")
+        else:
+            subject = f"نقل من رصيد «{name}»"
+            body = (f"نُقل بطلبكم من رصيد برنامج «{name}» إلى رصيد برنامج «{other}»: {amount} بتاريخ {day}. "
+                    "يظهر في صفحة «رصيد البرنامج» للبرنامجين.")
+    return subject[:200], f"{body}\n\n{FEE_LINE[lang]}"
+
+
 def tell_institution(entry, correction=False):
-    """An email to the institution's MANAGER and FINANCE members: the amount, the date and the reference's last 4
-    characters; a short correction when an entry is voided."""
+    """An email to each MANAGER and FINANCE member of the institution, in the member's language, from «وَثْب» /
+    "Wathb" (fund.mailer, the same outbox and address)."""
     from fund import mailer
     from fund.models import OutboxEmail
-    from programmes.models import MemberRole, MoneyKind
-    from programmes.views import Fmt
-    from yawmiyati.money import format_money
-    programme = entry.programme
-    fmt = Fmt("ar")
-    amount, day, ref = format_money(entry.amount), fmt.date(entry.on_date), _last4(entry.reference)
-    with_ref = f"، رقمه {ref}" if ref else ""
-    if correction:
-        subject = f"تصحيح في رصيد «{programme.name}»"
-        body = (f"تصحيح: القيد المسجّل في رصيد برنامج «{programme.name}» بمبلغ {amount} بتاريخ {day}{with_ref} "
-                "سُجّل خطأً وأُلغي، فلم يعد يُحسب في الرصيد. نعتذر عن ذلك.")
-    elif entry.kind == MoneyKind.INCOMING:
-        subject = f"وصل تحويلكم إلى رصيد «{programme.name}»"
-        body = (f"سجّل وَثْب تحويلكم إلى رصيد برنامج «{programme.name}»: {amount} بتاريخ {day}{with_ref}. "
-                "يظهر في صفحة «رصيد البرنامج».")
-    elif entry.kind == MoneyKind.RETURN:
-        subject = f"إعادة من رصيد «{programme.name}»"
-        body = (f"أعاد وَثْب إلى مؤسستكم من رصيد برنامج «{programme.name}»: {amount} بتاريخ {day}{with_ref}. "
-                "يظهر في صفحة «رصيد البرنامج».")
-    else:
-        other = entry.counterpart.programme.name if entry.counterpart_id else ""
-        subject = f"نقل من رصيد «{programme.name}»"
-        body = (f"نُقل بطلبكم من رصيد برنامج «{programme.name}» إلى رصيد برنامج «{other}»: {amount} بتاريخ {day}. "
-                "يظهر في صفحة «رصيد البرنامج» للبرنامجين.")
-    body += "\n\nرسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد."
-    members = programme.institution.members.filter(role__in=(MemberRole.MANAGER, MemberRole.FINANCE),
-                                                   user__is_active=True).select_related("user")
+    from programmes.models import MemberRole
+    members = entry.programme.institution.members.filter(
+        role__in=(MemberRole.MANAGER, MemberRole.FINANCE), user__is_active=True).select_related("user")
     for member in members:
-        if member.user.email:
-            email = OutboxEmail.objects.create(to_email=member.user.email, subject=subject[:200], body=body,
-                                               kind="programme_money")
-            mailer.queue(email)
+        if not member.user.email:
+            continue
+        lang = "en" if member.language == "en" else "ar"
+        subject, body = institution_email(entry, lang, correction)
+        email = OutboxEmail.objects.create(to_email=member.user.email, subject=subject, body=body,
+                                           kind="programme_money", from_name=SENDER[lang], language=lang)
+        mailer.queue(email)
 
 
 # ── reminders to the admins (the lazy cycle, fund.weekly.lazy) ──────────────────

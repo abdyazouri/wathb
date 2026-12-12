@@ -15,6 +15,7 @@ import re
 import smtplib
 import socket
 import ssl
+from email.utils import formataddr, parseaddr
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
@@ -87,9 +88,9 @@ def explain(exc):
     return f"خطأ غير متوقع في الإرسال ({type(exc).__name__}).", ""
 
 
-def _html(text):
+def _html(text, lang=""):
     """The plain text as simple HTML: English left to right, then Arabic right to left; links and the code stand
-    out."""
+    out. A one-language email (lang "ar" or "en") is one block in that direction."""
     def block(part, lang):
         paras = []
         for para in part.strip().split("\n\n"):
@@ -102,7 +103,7 @@ def _html(text):
         return (f'<div dir="{direction}" lang="{lang}" style="text-align:{"right" if lang == "ar" else "left"}">'
                 f'{"".join(paras)}</div>')
     parts = text.split(DIVIDER, 1)
-    body = block(parts[0], "en") + (
+    body = block(parts[0], lang or "en") + (
         '<hr style="border:none;border-top:1px solid #E6E0E9;margin:20px 0">' + block(parts[1], "ar")
         if len(parts) == 2 else "")
     return ('<!doctype html><html><body style="margin:0;padding:24px;background:#FEFAF5;'
@@ -110,18 +111,26 @@ def _html(text):
             f'<div style="max-width:560px;margin:0 auto">{body}</div></body></html>')
 
 
-def _message(to, subject, text):
+def sender(from_name=""):
+    """DEFAULT_FROM_EMAIL, or the same address under another display name."""
+    if not from_name:
+        return settings.DEFAULT_FROM_EMAIL
+    _, address = parseaddr(settings.DEFAULT_FROM_EMAIL)
+    return formataddr((from_name, address)) if address else settings.DEFAULT_FROM_EMAIL
+
+
+def _message(to, subject, text, from_name="", lang=""):
     reply_to = [settings.FUND_REPLY_TO] if settings.FUND_REPLY_TO else None
-    message = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [to], reply_to=reply_to)
-    message.attach_alternative(_html(text), "text/html")
+    message = EmailMultiAlternatives(subject, text, sender(from_name), [to], reply_to=reply_to)
+    message.attach_alternative(_html(text, lang), "text/html")
     return message
 
 
-def _deliver(to, subject, text):
+def _deliver(to, subject, text, from_name="", lang=""):
     reason = problem()
     if reason:
         raise NotConfigured(reason)
-    _message(to, subject, text).send(fail_silently=False)
+    _message(to, subject, text, from_name, lang).send(fail_silently=False)
 
 
 def queue(email):
@@ -151,7 +160,7 @@ def send(pk):
                 return email
             email.attempts += 1
             try:
-                _deliver(email.to_email, email.subject, email.body)
+                _deliver(email.to_email, email.subject, email.body, email.from_name, email.language)
             except Exception as exc:  # noqa: BLE001: whatever the provider says, the email waits for the next try
                 email.last_error = explain(exc)[0][:200]
                 if email.attempts >= MAX_ATTEMPTS:
