@@ -316,6 +316,8 @@ class SupportPayment(models.Model):
                                               blank=True, related_name="+")
     admin_resolved_at = models.DateTimeField(null=True, blank=True)
     admin_resolution_notes = models.TextField(blank=True)
+    # The one reminder when the business had not answered a day later (programmes.support_reminders).
+    reminder_sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-recorded_at"]

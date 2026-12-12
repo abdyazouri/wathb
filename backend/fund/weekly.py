@@ -325,7 +325,7 @@ def reconcile_settled(actor=None):
 def lazy(now=None):
     """On admin fund API and app-config calls, so also from the 15-minute cron (it pings app/config): give a category
     to donations past the deadline, settle what is due, run a check whose time has passed, send the evening
-    reminders, retry the outbox and start the SMS run. Never breaks the request it runs in."""
+    reminders (wages, and support payments not answered a day later), retry the outbox and start the SMS run. Never breaks the request it runs in."""
     try:
         services.apply_fallbacks(now)
     except Exception:
@@ -343,6 +343,11 @@ def lazy(now=None):
         daily.send_reminders(now)
     except Exception:
         logger.exception("Daily support reminders failed; they will be retried on the next request")
+    try:
+        from programmes import support_reminders
+        support_reminders.send(now)
+    except Exception:
+        logger.exception("Support payment reminders failed; they will be retried on the next request")
     from fund import mailer
     mailer.send_due()  # never raises
     from sms import outbox

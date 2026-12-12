@@ -40,6 +40,8 @@ class NotificationType(models.TextChoices):
     DAILY_SUPPORT_NOT_RECEIVED = "DAILY_SUPPORT_NOT_RECEIVED", "منشأة لم تصلها حصة يومية"
     WAGE_WALLET_CHANGED = "WAGE_WALLET_CHANGED", "تغيير محفظة استلام الأجر"
     PAYEE_WALLET_CHANGED = "PAYEE_WALLET_CHANGED", "المشرف غيّر محفظة العامل لفرصة عمل"
+    DAILY_SUPPORT_REMINDER = "DAILY_SUPPORT_REMINDER", "تذكير بتأكيد حصة دعم يومية"
+    SUPPORT_PAYMENT_REMINDER = "SUPPORT_PAYMENT_REMINDER", "تذكير بتأكيد دفعة دعم من مؤسسة"
 
 
 class Notification(models.Model):

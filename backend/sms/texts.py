@@ -15,6 +15,9 @@ def wage_business(date):
     return f"وَثْب: سجّل في التطبيق دفع أجور يوم {Fmt('ar').short(date)} ليصلكم الدعم."
 
 
+SUPPORT_REMINDER = "وَثْب: أكّدوا في التطبيق وصول دفعة الدعم، أو اضغطوا «لم يصلني»."
+
+
 PHONE_CODE_TEXTS = {
     "REGISTER": "رمز التسجيل في تطبيق وثب: {code}\nلا تعطه لأحد.",
     "RESET_PASSWORD": "رمز استعادة كلمة السر في تطبيق وثب: {code}\nلا تعطه لأحد.",

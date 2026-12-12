@@ -15,6 +15,7 @@ class SmsPurpose(models.TextChoices):
     WAGE_REMINDER_WORKER = "WAGE_REMINDER_WORKER", "تذكير العامل بتأكيد أجره"
     WAGE_REMINDER_BUSINESS = "WAGE_REMINDER_BUSINESS", "تذكير المنشأة بتسجيل الدفع"
     PHONE_CODE = "PHONE_CODE", "رمز التحقق"
+    SUPPORT_REMINDER_BUSINESS = "SUPPORT_REMINDER_BUSINESS", "تذكير المنشأة بتأكيد دفعة الدعم"
 
 
 class SmsState(models.TextChoices):
