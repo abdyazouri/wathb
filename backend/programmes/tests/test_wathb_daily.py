@@ -217,3 +217,20 @@ class ConcurrentPaymentTests(WathbBase, TransactionTestCase):
         self.assertEqual(sorted(results), ["over_reserve", "paid"])
         self.assertEqual(DailyPayment.objects.filter(programme=self.programme).count(), 1)
         self.assertLessEqual(wathb.money(self.programme)["paid"], wathb.spend_cap(self.programme))
+
+
+class BusinessSourceTests(WathbBase, TestCase):
+    """«دفعات الدعم» names who pays: the institution through Wathb, or the fund."""
+
+    def test_source_display(self):
+        from rest_framework.test import APIClient
+        self.fixture()
+        self.money_in(self.budget)
+        self.funded_from(self.start)
+        make_day(self.programme, self.businesses[0], self.worker(), self.start + DAY, "VERIFIED_PAID", "WORKER_ACK")
+        api = APIClient()
+        api.force_authenticate(self.businesses[0].user)
+        rows = api.get("/api/v1/programmes/daily-support/").data
+        rows = rows["results"] if isinstance(rows, dict) else rows
+        self.assertEqual([r["source_display"] for r in rows],
+                         [f"دعم يومي من {self.programme.institution.name}، يدفعه وَثْب"])
