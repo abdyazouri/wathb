@@ -185,6 +185,21 @@ class PortalTests(DonorTestBase):
         self.assertIn("₪20", html)  # the payment (one verified day × 20 ₪), all from the first donation
         self.assertNotIn("other@example.com", html)
 
+    def test_funded_days_whole_without_a_decimal_and_in_words(self):
+        from fund.web import Fmt
+        self.sign_in()
+        en = self.client.get("/donor/?lang=en").content.decode()
+        ar = self.client.get("/donor/?lang=ar").content.decode()
+        self.assertIn(f"{Fmt('en').money(self.paid)} · 1 work day</span>", en)  # one verified day, the first donation
+        self.assertIn("<span>Work days funded</span><span>1</span>", en)
+        self.assertIn(f"{Fmt('ar').money(self.paid)}، يوم عمل واحد</span>", ar)
+        self.assertIn("<span>أيام عمل مُوّلت</span><span>١</span>", ar)
+        self.assertRegex(en, r"<td>₪20</td><td>1</td>")  # the week's row
+        for html in (en, ar):
+            main = html[html.index("<main>"):]  # the viewport meta has «initial-scale=1.0»
+            self.assertNotIn("1.0", main)
+            self.assertNotIn("١٫٠", main)
+
     def test_privacy_on_every_page(self):
         self.sign_in()
         self.client.post("/donor/choose/", {"donation": self.unassigned.pk, "category": "CONSTRUCTION"})

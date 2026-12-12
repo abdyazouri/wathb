@@ -17,6 +17,7 @@ import re
 import secrets
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -535,10 +536,48 @@ def hours_ar(n):
     return f"{to_arabic_indic(n)} {'ساعات' if 3 <= n <= 10 else 'ساعة'}"
 
 
+def _days(value):
+    """Work days (float, Fraction or Decimal) to one decimal, half up: an int when whole, else a Decimal."""
+    exact = (Decimal(value.numerator) / Decimal(value.denominator) if isinstance(value, Fraction)
+             else Decimal(str(value)))
+    d = exact.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return int(d) if d == d.to_integral_value() else d
+
+
+def days_number_en(value):
+    """«1», «1.5», «1,250»: whole numbers without a decimal, fractions with one."""
+    n = _days(value)
+    return f"{n:,}" if isinstance(n, int) else str(n)
+
+
+def days_number_ar(value):
+    """«١»، «١٫٥»: Arabic-Indic digits, whole numbers without a decimal, fractions with one."""
+    from yawmiyati.money import to_arabic_indic
+    return to_arabic_indic(str(_days(value)).replace(".", "٫"))
+
+
+def work_days_en(value):
+    """«1 work day», «2 work days», «1.5 work days»."""
+    return f"{days_number_en(value)} work {'day' if _days(value) == 1 else 'days'}"
+
+
+def work_days_ar(value, oblique=False):
+    """With Arabic number agreement: «يوم عمل واحد»، «يوما عمل»، «٣ أيام عمل»، «١١ يوم عمل»، «١٫٥ يوم عمل». oblique: the
+    dual after a preposition or as an object («من نحو يومي عمل»); the other forms do not change."""
+    n = _days(value)
+    if isinstance(n, int):
+        if n == 1:
+            return "يوم عمل واحد"
+        if n == 2:
+            return "يومي عمل" if oblique else "يوما عمل"
+        if 3 <= n % 100 <= 10:
+            return f"{days_number_ar(n)} أيام عمل"
+    return f"{days_number_ar(n)} يوم عمل"
+
+
 def _thanks_lines(donation):
     """The thank-you email's extra paragraphs: (impact or None, choose, after the code: the category or the
     fallback), each as (English, Arabic)."""
-    from yawmiyati.money import to_arabic_indic
     estimate = impact(donation)
     impact_line = None
     if estimate:
@@ -546,9 +585,9 @@ def _thanks_lines(donation):
         en, ar = _labels(category)
         impact_line = (
             f"With today's numbers, your {money_en(donation.amount, donation.currency)} covers the fund's share of "
-            f"about {days} work days in {en}.",
+            f"about {work_days_en(days)} in {en}.",
             f"بأرقام اليوم، يغطي تبرعك بمبلغ {money_ar(donation.amount, donation.currency)} حصة الصندوق من نحو "
-            f"{to_arabic_indic(str(days).replace('.', '٫'))} يوم عمل في {ar}.")
+            f"{work_days_ar(days, oblique=True)} في {ar}.")
     choose = ("You can choose the type of work your donation supports: open the link below and sign in.",
               "يمكنك اختيار نوع العمل الذي يدعمه تبرعك: افتح الرابط في الأسفل وادخل.")
     if donation.category:
