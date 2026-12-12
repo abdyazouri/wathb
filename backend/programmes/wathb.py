@@ -429,3 +429,56 @@ def tell_institution(entry, correction=False):
             email = OutboxEmail.objects.create(to_email=member.user.email, subject=subject[:200], body=body,
                                                kind="programme_money")
             mailer.queue(email)
+
+
+# ── reminders to the admins (the lazy cycle, fund.weekly.lazy) ──────────────────
+
+RETURN_SOON = datetime.timedelta(days=4)
+
+
+def send_reminders(now=None):
+    """Once each, to every admin: 4 days before the return deadline and on the day, while money is still to go back
+    (and not kept for the next programme); 60 days after the last day, money still kept for the next programme."""
+    from django.db import IntegrityError, transaction
+    from accounts.models import Role, User
+    from notifications.models import Notification, NotificationType
+    from programmes import payout
+    from programmes.models import Programme, WathbReminder
+    from programmes.views import Fmt
+    from yawmiyati.money import format_money
+    today = (now or timezone.now()).astimezone(timezone.get_current_timezone()).date()
+    fmt = Fmt("ar")
+    sent = 0
+    for p in Programme.objects.filter(payout.daily_paid_q()).select_related("institution"):
+        if not payout.wathb_pays(p):
+            continue
+        finished = p.cancelled_on is not None or today > p.end_date
+        if not finished:
+            continue
+        b = balance(p, today)
+        due = []
+        if b["return_due"]:
+            deadline = b["return_deadline"]
+            if today >= deadline:
+                due.append(("return_due", f"اليوم آخر موعد لإعادة {format_money(b['returnable'])} إلى "
+                                          f"{p.institution.name} من رصيد «{p.name}»."))
+            elif today >= deadline - RETURN_SOON:
+                due.append(("return_soon", f"أعِد {format_money(b['returnable'])} إلى {p.institution.name} من رصيد "
+                                           f"«{p.name}» قبل {fmt.date(deadline)}."))
+        if b["kept_for_next"] and today >= last_day(p) + KEEP_REMINDER_AFTER:
+            due.append(("kept_60", f"مضى ٦٠ يومًا على نهاية «{p.name}» و{format_money(b['kept_for_next'])} ما زال "
+                                   f"محجوزًا لبرنامج {p.institution.name} القادم. انقله إليه أو أعِده."))
+        for kind, body in due:
+            try:
+                with transaction.atomic():
+                    WathbReminder.objects.create(programme=p, kind=kind)
+            except IntegrityError:
+                continue
+            notification_type = (NotificationType.WATHB_KEPT_MONEY if kind == "kept_60"
+                                 else NotificationType.WATHB_RETURN_DUE)
+            for admin in User.objects.filter(role=Role.ADMIN, is_active=True):
+                Notification.objects.create(recipient=admin, notification_type=notification_type,
+                                            title="رصيد برنامج", body=body, related_model="Programme",
+                                            related_id=str(p.pk))
+            sent += 1
+    return sent
