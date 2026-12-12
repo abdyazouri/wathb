@@ -64,6 +64,7 @@ class AdminReconciliationTests(ReconciliationBase):
         items = self.report()["sections"]["wages_unconfirmed"]
         self.assertEqual([i["id"] for i in items], [str(old.pk)])
         self.assertEqual((items[0]["reference"], items[0]["waiting_hours"]), ("JP-OLD", 30))
+        self.assertEqual(items[0]["amount_display"], "٥٠ ₪")
         with override_settings(RECONCILIATION_WAGE_HOURS=1):
             self.assertEqual(len(self.report()["sections"]["wages_unconfirmed"]), 2)
 

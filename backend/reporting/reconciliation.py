@@ -49,9 +49,11 @@ def _hours(since, now):
 
 def _item(section, item_id, date, business, amount, status, waiting_hours, reference="", programme="", detail="",
           **extra):
+    from yawmiyati.money import format_money
     return {"section": section, "id": str(item_id), "date": date.isoformat() if date else None,
             "business": {"id": business.pk, "name": business.legal_name} if business else None,
-            "programme": programme, "amount": amount, "status": status, "waiting_hours": waiting_hours,
+            "programme": programme, "amount": amount, "amount_display": format_money(amount), "status": status,
+            "waiting_hours": waiting_hours,
             "reference": reference, "detail": detail, **extra}
 
 
