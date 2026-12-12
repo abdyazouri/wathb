@@ -17,6 +17,7 @@ from jobs.serializers import (
     JobListingCreateSerializer,
     JobApplicationSerializer,
 )
+from yawmiyati.request_ip import client_ip
 
 logger = logging.getLogger(__name__)
 
@@ -177,7 +178,7 @@ class JobPublishView(APIView):
 def _admin_audit(request, action, job, **details):
     from audit.models import AuditEvent
     AuditEvent.objects.create(actor=request.user, action=action, model_name="JobListing", object_id=str(job.pk),
-                              details=details, ip_address=request.META.get("REMOTE_ADDR"))
+                              details=details, ip_address=client_ip(request))
 
 
 def _notify_business(job, notification_type, title, body):

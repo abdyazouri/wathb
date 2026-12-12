@@ -247,7 +247,13 @@ SMS_WAGE_REMINDERS_ENABLED = config("SMS_WAGE_REMINDERS_ENABLED", default=False,
 # false the code endpoints answer 503. SMS_PHONE_VERIFICATION_REQUIRED refuses registration without a verified phone.
 SMS_OTP_ENABLED = config("SMS_OTP_ENABLED", default=False, cast=bool)
 SMS_PHONE_VERIFICATION_REQUIRED = config("SMS_PHONE_VERIFICATION_REQUIRED", default=False, cast=bool)
-# A cap on all codes across all phones (rolling hour and day): the per-IP limit can be fooled with X-Forwarded-For,
-# so this bounds the spam and the credit spent whatever the IP. Reached: send-code answers 503, admins are told.
+# A cap on all codes across all phones (rolling hour and day): many phones share one IP behind a carrier's NAT and an
+# attacker can rotate addresses, so this bounds the spam and the credit spent whatever the IP. Reached: send-code
+# answers 503, admins are told.
 SMS_OTP_HOURLY_CAP = config("SMS_OTP_HOURLY_CAP", default=30, cast=int)
 SMS_OTP_DAILY_CAP = config("SMS_OTP_DAILY_CAP", default=100, cast=int)
+
+# The client's IP (yawmiyati.request_ip): the TRUSTED_PROXY_HOPS-th X-Forwarded-For entry from the right, the address
+# our outermost proxy saw; never the first entry, which any client can set. 0 ignores the header (no proxy). Default 1
+# for Render: the entry Render's proxy appends. Check it with GET /api/v1/admin/request-ip/ (docs/DEPLOY_PROGRAMMES.md).
+TRUSTED_PROXY_HOPS = config("TRUSTED_PROXY_HOPS", default=1, cast=int)

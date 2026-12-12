@@ -3,8 +3,9 @@
 - Six ASCII digits from secrets; kept only as salted_hmac(code, phone, purpose), compared in constant time.
 - Ten minutes; five wrong attempts kill the code; a new code for the same phone and purpose cancels the older ones.
 - Limits from the database (PhoneCode rows, under one advisory lock): 60 seconds between two codes for the same
-  phone and purpose, 3 per phone an hour and 6 a day, 10 per client IP an hour (its first X-Forwarded-For value can
-  be spoofed: the per-phone limits are the real protection). A code whose SMS certainly did not go out (FAILED: the
+  phone and purpose, 3 per phone an hour and 6 a day, 10 per client IP an hour (yawmiyati.request_ip: the address our
+  proxy saw, not one the client wrote; still shared behind a carrier's NAT, so the per-phone limits stay the real
+  protection). A code whose SMS certainly did not go out (FAILED: the
   request never reached HotSMS or HotSMS refused it, as sms.outbox classifies it; or SKIPPED_TEST) does not count
   toward the per-phone limits; one that went out or is UNKNOWN does. The per-IP limit counts every code.
 - A global cap over all phones (SMS_OTP_HOURLY_CAP, SMS_OTP_DAILY_CAP, rolling), counted like the per-phone limits

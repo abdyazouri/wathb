@@ -1,6 +1,7 @@
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from accounts.models import User, WorkerProfile, BusinessProfile
+from yawmiyati.request_ip import client_ip
 
 
 @admin.action(description="إعادة تعيين كلمة المرور (كلمة مؤقتة تُعرض مرة واحدة، ويُطلب تغييرها)")
@@ -11,7 +12,7 @@ def reset_password(modeladmin, request, queryset):
     for user in queryset:
         if user.role not in RESETTABLE_ROLES or not user.is_active:
             continue
-        password = reset_password_by_admin(request.user, user, ip_address=request.META.get("REMOTE_ADDR"))
+        password = reset_password_by_admin(request.user, user, ip_address=client_ip(request))
         parts.append(f"#{user.pk}: {password}")
     if not parts:
         modeladmin.message_user(request, "لا يمكن إعادة التعيين إلا لحسابات العمال والمنشآت النشطة.",

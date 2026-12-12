@@ -13,6 +13,7 @@ from accounts.test_data import is_test_user
 from moderation.models import (
     NOTE_MAX_LENGTH, Block, Report, ReportAction, ReportReason, ReportStatus, ReportTarget,
 )
+from yawmiyati.request_ip import client_ip
 
 REPORT_RECEIVED = "وصل بلاغك، وسيراجعه فريق وَثْب."
 NOT_FOUND = {"detail": "غير موجود."}
@@ -21,7 +22,7 @@ NOT_FOUND = {"detail": "غير موجود."}
 def _audit(request, action, obj, **details):
     from audit.models import AuditEvent
     AuditEvent.objects.create(actor=request.user, action=action, model_name=type(obj).__name__,
-                              object_id=str(obj.pk), details=details, ip_address=request.META.get("REMOTE_ADDR"))
+                              object_id=str(obj.pk), details=details, ip_address=client_ip(request))
 
 
 def _reason_and_note(data):

@@ -23,10 +23,15 @@ from accounts.serializers import (
     BusinessProfileSerializer,
     AdminBusinessProfileSerializer,
 )
+from yawmiyati.request_ip import client_ip
 
 
 class _LoginPerIPThrottle(SimpleRateThrottle):
     scope = "login_per_ip"
+
+    def get_ident(self, request):
+        # DRF's own get_ident keys on the whole X-Forwarded-For (no NUM_PROXIES), which the client can vary.
+        return client_ip(request) or ""
 
     def get_cache_key(self, request, view):
         ident = self.get_ident(request)
@@ -295,7 +300,7 @@ class ChangePasswordView(APIView):
             validate_password(new, user=user)
         except DjangoValidationError as exc:
             raise ValidationError({"new_password": list(exc.messages)})
-        change_password(user, new, ip_address=request.META.get("REMOTE_ADDR"))
+        change_password(user, new, ip_address=client_ip(request))
         return Response({"detail": "تم تغيير كلمة المرور."})
 
 
@@ -318,7 +323,7 @@ class ConsentView(APIView):
             user.accepted_at = timezone.now()
             user.save(update_fields=["consent_version", "accepted_at"])
             AuditEvent.objects.create(actor=user, action="consent_accepted", model_name="User", object_id=str(user.pk),
-                                      details={"version": CONSENT_VERSION}, ip_address=request.META.get("REMOTE_ADDR"))
+                                      details={"version": CONSENT_VERSION}, ip_address=client_ip(request))
         return Response({"consent_version": user.consent_version, "accepted_at": user.accepted_at})
 
 
@@ -326,7 +331,7 @@ def _admin_reset_password(request, user):
     from accounts.passwords import reset_password_by_admin
     if not user.is_active:
         return Response({"detail": "الحساب غير نشط."}, status=status.HTTP_400_BAD_REQUEST)
-    password = reset_password_by_admin(request.user, user, ip_address=request.META.get("REMOTE_ADDR"))
+    password = reset_password_by_admin(request.user, user, ip_address=client_ip(request))
     return Response({"temporary_password": password})
 
 

@@ -4,7 +4,7 @@ from accounts.views import (
     AdminBusinessListView, AdminBusinessResetPasswordView, AdminBusinessVerifyView, AdminWorkerListView,
     AdminWorkerResetPasswordView, AdminWorkerVerifyView,
 )
-from audit.views import AuditLogView
+from audit.views import AuditLogView, RequestIpView
 from disputes.urls import admin_urlpatterns as dispute_admin_urls
 from funding.urls import admin_urlpatterns as funding_admin_urls
 from wages.views import AdminStaleWageListView, AdminUnpaidWageListView
@@ -23,6 +23,7 @@ urlpatterns = [
          name="admin-business-reset-password"),
     path("workers/<int:pk>/reset-password/", AdminWorkerResetPasswordView.as_view(), name="admin-worker-reset-password"),
     path("audit-log/", AuditLogView.as_view(), name="admin-audit-log"),
+    path("request-ip/", RequestIpView.as_view(), name="admin-request-ip"),
     path("reports/pilot-summary/", PilotSummaryView.as_view(), name="admin-pilot-summary"),
     path("reports/pilot-summary/export/", PilotSummaryExportView.as_view(), name="admin-pilot-summary-export"),
     path("disputes/stale-wages/", AdminStaleWageListView.as_view(), name="admin-stale-wages"),
