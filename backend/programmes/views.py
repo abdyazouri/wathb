@@ -60,6 +60,7 @@ PAGES = [
     ("statements", {M, F}, "programmes:statements"),
     ("reports", {M, ME, F}, "programmes:reports"),
     ("settings", {M}, "programmes:settings"),
+    ("balance", {M, F}, "programmes:balance"),  # «وَثْب يدفع عنكم» programmes only (_context)
 ]
 ALLOWED = {name: roles for name, roles, _ in PAGES}
 LOGGED_FILTERS = ("programme", "week", "business", "filter", "month", "page")
@@ -163,7 +164,8 @@ def _chosen_programme(request, programmes):
 
 def _context(request, member, programme, programmes, page, t, fmt):
     nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
-           for name, roles, url in PAGES if member.role in roles]
+           for name, roles, url in PAGES if member.role in roles
+           and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))]
     return {"t": t, "fmt": fmt, "lang": member.language, "dir": t["dir"], "member": member, "page": page,
             "programme": programme, "programmes": programmes, "nav": nav,
             "role_label": t["roles"][member.role],
@@ -525,6 +527,7 @@ def statements(request, member, programme, ctx):
     if week not in ledger.weeks:
         week = L.current_week(programme, ledger.today)
     lines = ledger.week_lines(week)
+    wathb_pays = payout.wathb_pays(programme)
     rows = []
     for line in lines:
         rows.append({
@@ -532,14 +535,22 @@ def statements(request, member, programme, ctx):
             "verified": fmt.n(line.verified_days), "other": fmt.n(line.other_proof_days), "pending": fmt.n(line.pending_days),
             "adjustment": t["adjustment_of"].format(days=fmt.n(line.adjustment_days)) if line.adjustment_days else "",
             "due": fmt.money(line.amount_due), "due_raw": line.amount_due,
-            "status": t["statuses"][line.status], "status_key": line.status,
+            "status": t["wathb_status"] if wathb_pays else t["statuses"][line.status],
+            "status_key": "WATHB" if wathb_pays else line.status,
             "reference": line.payment.reference if line.payment else "",
-            "can_pay": member.role == F and line.frozen is None and line.amount_due > 0,
+            "can_pay": member.role == F and payout.payer_is_institution(programme) and line.frozen is None
+            and line.amount_due > 0,
             "title": t["record_payment_title"].format(business=line.business_name, n=fmt.n(L.week_number(programme, week))),
             "amount_line": t["payment_amount"].format(amount=fmt.money(line.amount_due)),
         })
     due = sum(l.amount_due for l in lines)
     paid = sum(l.payment.amount for l in lines if l.payment)
+    if wathb_pays:  # Wathb pays day by day: the week's daily payments
+        from django.db.models import Sum
+        from fund.models import DailyPayment
+        paid = DailyPayment.objects.filter(programme=programme, work_date__gte=week,
+                                           work_date__lte=week + datetime.timedelta(days=6)).aggregate(
+            s=Sum("amount"))["s"] or 0
     adjustments = sum(l.adjustment_amount for l in lines)
     ctx.update(
         week=week.isoformat(),
@@ -555,8 +566,93 @@ def statements(request, member, programme, ctx):
         is_finance=member.role == F,
         payments_file=member.role == F and payout.payer_is_institution(programme)
         and any(l.amount_due > 0 and l.payment is None for l in lines),
-        unmatched=_unmatched(t, fmt, reconciliation.for_institution(programme, week)))
+        unmatched=_unmatched(t, fmt, reconciliation.for_institution(programme, week)),
+        wathb_note=t["wathb_statement_note"] if wathb_pays else "")
     return render(request, "programmes/statements.html", ctx)
+
+
+# ── «رصيد البرنامج» («وَثْب يدفع عنكم» only) ─────────────────────────────────────
+
+def _last4(reference):
+    return f"••••{reference[-4:]}" if reference else ""
+
+
+def _balance_rows(programme):
+    """(transfers in, payments to businesses, returns and moves): entries newest first, voided ones marked."""
+    from fund.models import DailyPayment
+    from programmes.models import MoneyKind, ProgrammeMoney
+    entries = list(ProgrammeMoney.objects.filter(programme=programme).select_related("counterpart__programme")
+                   .order_by("-on_date", "-recorded_at"))
+    incoming = [e for e in entries if e.kind in (MoneyKind.INCOMING, MoneyKind.CARRY_IN)]
+    out = [e for e in entries if e.kind in (MoneyKind.RETURN, MoneyKind.CARRY_OUT)]
+    payments = list(DailyPayment.objects.filter(programme=programme).select_related("business")
+                    .order_by("-work_date", "business__legal_name"))
+    return incoming, payments, out
+
+
+@org_page("balance")
+def balance(request, member, programme, ctx):
+    from programmes import wathb
+    t, fmt = ctx["t"], ctx["fmt"]
+    b_t = t["balance"]
+    if not payout.wathb_pays(programme):
+        ctx.update(not_this=b_t["not_this_programme"])
+        return render(request, "programmes/balance.html", ctx)
+    b = wathb.balance(programme)
+    incoming, payments, out = _balance_rows(programme)
+
+    def entry(e):
+        label = e.get_kind_display()
+        if e.counterpart_id:
+            label = f"{label}: {e.counterpart.programme.name}"
+        return {"date": fmt.date(e.on_date), "amount": fmt.money(e.amount), "reference": _last4(e.reference),
+                "kind": label, "voided": b_t["voided"] if e.voided_at else ""}
+
+    summary = [(b_t["budget"], fmt.money(b["budget"])), (b_t["incoming"], fmt.money(b["incoming"])),
+               (b_t["paid"], fmt.money(b["paid"]))]
+    if b["held_for_disputes"]:
+        summary.append((b_t["held_for_disputes"], fmt.money(b["held_for_disputes"])))
+    summary.append((b_t["returned"], fmt.money(b["returned"])))
+    if b["carried_out"]:
+        summary.append((b_t["carried_out"], fmt.money(b["carried_out"])))
+    summary.append((b_t["held"], fmt.money(b["held"])))
+    if b["kept_for_next"]:
+        summary.append((b_t["kept"], fmt.money(b["kept_for_next"])))
+    notes = []
+    if b["cancelled_on"]:
+        notes.append(b_t["cancelled"].format(date=fmt.date(b["cancelled_on"])))
+    elif b["funded_on"] is None:
+        notes.append(b_t["not_funded"].format(budget=fmt.money(b["budget"]), incoming=fmt.money(b["incoming"])))
+    else:
+        notes.append(b_t["funded_on"].format(date=fmt.date(b["funded_on"])))
+    if not b["kept_for_next"] and (b["cancelled_on"] or ctx["programme"].has_ended):
+        notes.append(b_t["deadline"].format(date=fmt.date(b["return_deadline"])))
+    ctx.update(summary=summary, notes=notes, fee=b_t["fee"],
+               transfers=[entry(e) for e in incoming], returns=[entry(e) for e in out],
+               payments=[{"date": fmt.date(p.work_date), "business": p.business.legal_name,
+                          "workers": fmt.n(p.confirmed_workers), "amount": fmt.money(p.amount),
+                          "reference": _last4(p.reference), "status": b_t["statuses"][p.business_status]}
+                         for p in payments])
+    return render(request, "programmes/balance.html", ctx)
+
+
+@org_page("balance")
+def balance_csv(request, member, programme, ctx):
+    """The same as CSV (csv_safe): transfers in, payments (references' last 4 only, no wallets, no workers), returns
+    and moves."""
+    if not payout.wathb_pays(programme):
+        return render(request, "programmes/forbidden.html", ctx, status=404)
+    incoming, payments, out = _balance_rows(programme)
+    rows = [[e.kind.lower(), e.on_date.isoformat(), "", "", payout.shekels(e.amount), _last4(e.reference),
+             "voided" if e.voided_at else "", e.counterpart.programme.name if e.counterpart_id else ""]
+            for e in incoming]
+    rows += [["payment", p.work_date.isoformat(), p.business.legal_name, p.confirmed_workers, payout.shekels(p.amount),
+              _last4(p.reference), p.business_status.lower(), ""] for p in payments]
+    rows += [[e.kind.lower(), e.on_date.isoformat(), "", "", payout.shekels(e.amount), _last4(e.reference),
+              "voided" if e.voided_at else "", e.counterpart.programme.name if e.counterpart_id else ""] for e in out]
+    return _csv_response(request, member, programme, "balance",
+                         ["kind", "date", "business", "workers", "amount_ils", "reference", "status", "programme"],
+                         rows)
 
 
 def _unmatched(t, fmt, rec):

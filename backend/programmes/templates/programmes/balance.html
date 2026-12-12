@@ -1,0 +1,50 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.balance.title }}{% endblock %}
+{% block content %}
+<h1>{{ t.balance.title }}</h1>
+{% if not_this %}
+<p class="card">{{ not_this }}</p>
+{% else %}
+{% for n in notes %}<p class="note">{{ n }}</p>{% endfor %}
+<div class="frame card" style="padding:0">
+<table>
+  <tbody>{% for label, value in summary %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+<p class="note">{{ fee }}</p>
+<p><a class="btn ghost" href="{% url 'programmes:balance-csv' %}">{{ t.balance.download }}</a></p>
+
+<h2>{{ t.balance.transfers }}</h2>
+<div class="frame card" style="padding:0">
+<table>
+  <thead><tr><th scope="col">{{ t.balance.date }}</th><th scope="col">{{ t.balance.kind }}</th><th scope="col">{{ t.balance.amount }}</th><th scope="col">{{ t.balance.reference }}</th></tr></thead>
+  <tbody>
+  {% for e in transfers %}<tr><td>{{ e.date }}</td><td>{{ e.kind }}{% if e.voided %}<br><small class="note">{{ e.voided }}</small>{% endif %}</td><td>{{ e.amount }}</td><td dir="ltr">{{ e.reference }}</td></tr>
+  {% empty %}<tr><td colspan="4">{{ t.balance.none }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>{{ t.balance.payments }}</h2>
+<div class="frame card" style="padding:0">
+<table>
+  <thead><tr><th scope="col">{{ t.balance.date }}</th><th scope="col">{{ t.balance.business }}</th><th scope="col">{{ t.balance.workers }}</th><th scope="col">{{ t.balance.amount }}</th><th scope="col">{{ t.balance.reference }}</th><th scope="col">{{ t.balance.confirmed }}</th></tr></thead>
+  <tbody>
+  {% for p in payments %}<tr><td>{{ p.date }}</td><td>{{ p.business }}</td><td>{{ p.workers }}</td><td>{{ p.amount }}</td><td dir="ltr">{{ p.reference }}</td><td>{{ p.status }}</td></tr>
+  {% empty %}<tr><td colspan="6">{{ t.balance.none }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>{{ t.balance.returns }}</h2>
+<div class="frame card" style="padding:0">
+<table>
+  <thead><tr><th scope="col">{{ t.balance.date }}</th><th scope="col">{{ t.balance.kind }}</th><th scope="col">{{ t.balance.amount }}</th><th scope="col">{{ t.balance.reference }}</th></tr></thead>
+  <tbody>
+  {% for e in returns %}<tr><td>{{ e.date }}</td><td>{{ e.kind }}{% if e.voided %}<br><small class="note">{{ e.voided }}</small>{% endif %}</td><td>{{ e.amount }}</td><td dir="ltr">{{ e.reference }}</td></tr>
+  {% empty %}<tr><td colspan="4">{{ t.balance.none }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}
