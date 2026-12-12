@@ -712,12 +712,16 @@ def business_day_json(d, reminders=None):
         "confirmed": d.confirmed, "counted": d.counted, "workers_total": len(d.workers),
         "rate": ils(d.rate), "amount": ils(d.amount),
         "wallet": {"number": wallet, "provider": d.business.support_wallet_provider} if wallet else None,
-        "payment": {"reference": d.payment.reference, "recorded_at": d.payment.recorded_at.isoformat(),
+        "payment": {"id": d.payment.pk, "reference": d.payment.reference, "recorded_at": d.payment.recorded_at.isoformat(),
                     # the business's answer: confirmed receipt, «لم يصلني», or not yet
                     "business_status": d.payment.business_status,
                     "business_status_display": d.payment.get_business_status_display(),
                     "business_responded_at": d.payment.business_responded_at.isoformat()
-                    if d.payment.business_responded_at else None}
+                    if d.payment.business_responded_at else None,
+                    # «تم الحل» for a «لم يصلني» (optional for the apps)
+                    "admin_resolved_at": d.payment.admin_resolved_at.isoformat()
+                    if d.payment.admin_resolved_at else None,
+                    "admin_resolution_notes": d.payment.admin_resolution_notes}
         if d.payment else None,
         "blocked_reason": "يتجاوز المبلغ المحجوز لهذا الأسبوع" if daily.over_reserve(d) else None,
         "workers": [{"assignment_id": str(w.assignment_id), "name": w.name, "status": w.status,
@@ -824,6 +828,34 @@ class DailyPayView(FundAdminView):
             return Response({"error": str(exc), "detail": messages.get(str(exc), str(exc))},
                             status={"no_day": 404, "already_paid": 409}.get(str(exc), 400))
         return Response(business_day_json(daily.business_day(programme, business, date)), status=201)
+
+
+class DailyResolveView(FundAdminView):
+    """POST daily/payments/<id>/resolve/ {"notes"} — «تم الحل»: the admin closes a «لم يصلني» after talking to both
+    sides. Audited; the payment itself does not change, and it no longer counts as open in the reconciliation."""
+
+    def post(self, request, pk):
+        from django.db import transaction
+        from fund import daily
+        from fund.models import DailyPayment
+        from programmes.models import BusinessConfirmation
+        from yawmiyati.request_ip import client_ip
+        notes = str(request.data.get("notes") or "").strip()
+        with transaction.atomic():
+            payment = DailyPayment.objects.select_for_update().filter(
+                pk=pk, business_status=BusinessConfirmation.NOT_RECEIVED).first()
+            if payment is None:
+                return Response(NOT_FOUND, status=404)
+            if not notes:
+                return Response({"error": "notes", "detail": "اكتب ملاحظات الحل."}, status=400)
+            if payment.admin_resolved_at:
+                return Response({"detail": "حُلّ هذا البند من قبل."}, status=409)
+            payment.admin_resolved_at = timezone.now()
+            payment.admin_resolution_notes = notes[:1000]
+            payment.save(update_fields=["admin_resolved_at", "admin_resolution_notes"])
+            services.audit(request.user, "daily_support_issue_resolved", "DailyPayment", payment.pk,
+                           ip=client_ip(request), notes=notes[:200])
+        return Response(business_day_json(daily.business_day(payment.programme, payment.business, payment.work_date)))
 
 
 class DailyAbsentView(FundAdminView):

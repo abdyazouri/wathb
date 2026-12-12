@@ -322,6 +322,9 @@ class DailyPayment(models.Model):
     business_responded_at = models.DateTimeField(null=True, blank=True)
     business_responded_by = models.ForeignKey("accounts.User", on_delete=models.SET_NULL, null=True, blank=True,
                                               related_name="+")
+    # «تم الحل»: the admin closed a «لم يصلني» after talking to both sides (the payment itself does not change).
+    admin_resolved_at = models.DateTimeField(null=True, blank=True)
+    admin_resolution_notes = models.TextField(blank=True, default="", db_default="")
 
     class Meta:
         ordering = ["-work_date", "business_id"]

@@ -29,5 +29,6 @@ urlpatterns = [
     path("daily/", v.DailyListView.as_view(), name="fund-daily"),
     path("daily/pay/", v.DailyPayView.as_view(), name="fund-daily-pay"),
     path("daily/ready.csv", v.DailyReadyFileView.as_view(), name="fund-daily-ready-file"),
+    path("daily/payments/<int:pk>/resolve/", v.DailyResolveView.as_view(), name="fund-daily-resolve"),
     path("daily/absent/", v.DailyAbsentView.as_view(), name="fund-daily-absent"),
 ]

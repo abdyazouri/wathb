@@ -214,6 +214,12 @@
   - `GET daily/?from=&to=&programme=`: أيام المنشآت حسب التاريخ.
   - `POST daily/pay/` `{"programme", "business", "date", "reference"}`.
   - `POST daily/absent/` `{"assignment"}`.
+  - `POST daily/payments/<id>/resolve/` `{"notes"}`: «تم الحل» لدفعة قالت عنها المنشأة «لم يصلني».
+    - الملاحظة إلزامية، والحل مرة واحدة ويُسجَّل في سجل التدقيق.
+    - الدفعة نفسها لا تتغيّر.
+    - بعده لا تُعدّ مفتوحة في المطابقة الأسبوعية.
+    - تظهر في `payment` بالحقلين `admin_resolved_at` و`admin_resolution_notes`.
+    - في الآيفون: زر «تم الحل» على اليوم في «الدفع اليومي».
 - **المنشأة («دفعات الدعم»، مع دفعات المؤسسات الأسبوعية، الأحدث أولًا):**
   - `GET /api/v1/programmes/daily-support/`: أيامها هي فقط. لكل يوم: التاريخ والبرنامج وعدد العمال والمبلغ والحالة (وصلتكم، بانتظار التحويل، بانتظار تأكيد العمال، موقوفة لشكوى) ووقت الدفع ورقم التحويل محجوبًا إلا آخر ٤ خانات.
   - `POST …/daily-support/<payment_id>/confirm/` أو `…/not-received/` مرة واحدة، مع حدث في سجل التدقيق. «لم يصلني» يُرسل إشعارًا للمشرفين.
@@ -343,7 +349,7 @@ POST /api/v1/admin/fund/transfers/
 - **في الإنتاج:** لا بد من ضبطهما قبل أول حملة حقيقية، ولا يُغيَّر `DONOR_REF_HASH_KEY` بعدها وإلا لن تطابق الأرقام المرجعية القديمة.
 
 ## الترحيلات والاختبارات
-- **الترحيلات:** `fund 0009_transfer_crypto_route` (حقول مسار العملة المشفّرة في دفعة التحويل، كلها اختيارية: النصوص بقيمة افتراضية في قاعدة البيانات والأرقام تقبل الفراغ؛ و`Donation.broker_fee_share`)، و`fund 0008_impact_and_fallback_hours` (الفئة المقترحة، و`fallback_hours` = ١٢ بدل `fallback_days`، و`estimated_rate_agorot`)، و`fund 0001_initial`، و`fund 0002_weekly_check`، و`fund 0003_reference_last4`، و`fund 0004_daily_payments`، و`accounts 0015_support_wallet`، و`notifications 0009_daily_notification_types`، و`notifications 0008_fund_notification_types`، و`accounts 0014_businessprofile_public_name_consent`.
+- **الترحيلات:** `fund 0010_daily_payment_resolution` (`DailyPayment.admin_resolved_at` يقبل الفراغ، و`admin_resolution_notes` بقيمة افتراضية فارغة في قاعدة البيانات)، و`fund 0009_transfer_crypto_route` (حقول مسار العملة المشفّرة في دفعة التحويل، كلها اختيارية: النصوص بقيمة افتراضية في قاعدة البيانات والأرقام تقبل الفراغ؛ و`Donation.broker_fee_share`)، و`fund 0008_impact_and_fallback_hours` (الفئة المقترحة، و`fallback_hours` = ١٢ بدل `fallback_days`، و`estimated_rate_agorot`)، و`fund 0001_initial`، و`fund 0002_weekly_check`، و`fund 0003_reference_last4`، و`fund 0004_daily_payments`، و`accounts 0015_support_wallet`، و`notifications 0009_daily_notification_types`، و`notifications 0008_fund_notification_types`، و`accounts 0014_businessprofile_public_name_consent`.
 - **الاختبارات** (`fund/tests/test_fund.py`):
   - التوقيع الصحيح والخاطئ، والتكرار، وتحليل النص، واستيراد الملف دون تكرار.
   - تقسيم أكبر باقٍ، والرسوم، والأرصدة، ومنع النزول تحت الصفر.
