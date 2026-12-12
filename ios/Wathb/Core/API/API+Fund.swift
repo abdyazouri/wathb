@@ -45,6 +45,11 @@ extension API {
         try await fund.data("admin/fund/daily/ready.csv", query: programme.map { ["programme": String($0)] } ?? [:])
     }
 
+    /// «تم الحل» for a daily payment the business marked «لم يصلني» (a required note).
+    static func resolveDailyPayment(_ id: Int, notes: String) async throws -> BusinessDayInfo {
+        try await fund.post("admin/fund/daily/payments/\(id)/resolve/", NotesRequest(notes: notes))
+    }
+
     static func fundTransfers() async throws -> [FundTransfer] { try await fund.get("admin/fund/transfers/") }
 
     static func recordTransfer(_ r: TransferCreateRequest) async throws -> FundTransfer {

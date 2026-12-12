@@ -163,6 +163,7 @@ struct ProgrammePatchRequest: Encodable, Equatable {
 struct BusinessIdsRequest: Encodable { let businessIds: [Int] }
 struct LeaveRequest: Encodable { let leftOn: String? }
 struct NoteRequest: Encodable { let note: String }
+struct NotesRequest: Encodable { let notes: String }
 struct SimulateWeekRequest: Encodable { let programme: Int }
 /// capacity null clears it, so it is always sent.
 struct ProgrammeProfileRequest: Encodable {

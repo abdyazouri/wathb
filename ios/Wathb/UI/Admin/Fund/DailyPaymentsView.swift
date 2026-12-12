@@ -11,6 +11,7 @@ struct DailyPaymentsView: View {
     @State private var absent: (BusinessDayInfo, DailyWorker)?
     @State private var toast: String?
     @State private var file: DailyFile?
+    @State private var resolving: BusinessDayInfo?
     @State private var downloading = false
     @Environment(\.openURL) private var openURL
 
@@ -46,6 +47,16 @@ struct DailyPaymentsView: View {
             ToolbarItem(placement: .primaryAction) {
                 Button { download() } label: { Label("ملف الدفع", systemImage: "square.and.arrow.down") }
                     .disabled(downloading)
+            }
+        }
+        .sheet(item: $resolving) { d in
+            NotesSheet(title: "تم الحل", message: "المنشأة قالت «لم يصلني». اكتب ما اتُّفق عليه بعد الحديث مع الطرفين. الدفعة نفسها لا تتغيّر.",
+                       subtitle: "\(d.business.name) · \(ArabicFormat.date(d.date))") { _, notes in
+                if let id = d.payment?.id {
+                    _ = try await API.resolveDailyPayment(id, notes: notes)
+                    toast = "سُجّل الحل"
+                    await load()
+                }
             }
         }
         .sheet(item: $file) { file in
@@ -122,6 +133,12 @@ struct DailyPaymentsView: View {
                 DetailRow(label: "دُفع", value: "\(d.amount.display) · \(p.reference)")
                 if let status = p.businessStatus, let label = p.businessStatusDisplay {
                     StatusBadge(text: label, color: SupportPaymentsView.statusColor(status))
+                }
+                if let resolved = p.adminResolvedAt {
+                    Text("تم الحل (\(ArabicFormat.date(resolved))): \(p.adminResolutionNotes ?? "")")
+                        .font(.wathb(13)).foregroundStyle(Brand.muted)
+                } else if p.canResolve {
+                    Button("تم الحل") { resolving = d }.font(.wathb(15, .medium))
                 }
             } else if d.state == "HELD" {
                 Text("موقوف لشكوى مفتوحة على المنشأة حتى تُحل.").font(.wathb(13)).foregroundStyle(Brand.error)
