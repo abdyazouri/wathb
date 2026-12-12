@@ -205,6 +205,10 @@ PAYMENT_PROVIDER = config("PAYMENT_PROVIDER", default="jawwal")
 IS_PRODUCTION = False
 
 APP_MIN_SUPPORTED_VERSION_CODE = config("APP_MIN_SUPPORTED_VERSION_CODE", default=1, cast=int)
+# The iPhone app's own minimum (CFBundleVersion, the build number): a lower build shows «يجب تحديث التطبيق» and
+# nothing else. 0 = off. IOS_APP_STORE_URL, when set, is the button's link (empty: the screen shows only the text).
+IOS_MIN_SUPPORTED_BUILD = config("IOS_MIN_SUPPORTED_BUILD", default=0, cast=int)
+IOS_APP_STORE_URL = config("IOS_APP_STORE_URL", default="")
 # Oldest consent version still accepted (accounts/consent.py). Release-day switch, with the line above.
 CONSENT_REQUIRED_VERSION = config("CONSENT_REQUIRED_VERSION", default=1, cast=int)
 APP_LATEST_VERSION_CODE = config("APP_LATEST_VERSION_CODE", default=1, cast=int)
