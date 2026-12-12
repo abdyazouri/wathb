@@ -499,6 +499,8 @@ struct AppConfig: Decodable {
     var iosMinSupportedBuild: Int? = nil
     /// The update button's link; empty or absent: the screen shows only the text.
     var iosAppStoreUrl: String? = nil
+    /// «وَثْب يدفع عنكم» offered in the admin's programme form.
+    var wathbPaysEnabled: Bool? = nil
 }
 
 struct Empty: Decodable {}

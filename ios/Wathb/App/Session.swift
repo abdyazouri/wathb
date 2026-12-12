@@ -24,6 +24,8 @@ final class Session {
     var wageWalletChoiceEnabled = false
     /// app/config ios_min_supported_build and ios_app_store_url: this build is too old (UpdateGate).
     var updateRequired = false
+    /// app/config wathb_pays_enabled: «من يدفع للمنشآت» in the admin's programme form.
+    var wathbPaysEnabled = false
     var appStoreURL: URL?
     /// An admin reset the password: «اختر كلمة مرور جديدة» replaces the home screen until it is done.
     var mustChangePassword = false
@@ -114,6 +116,7 @@ final class Session {
             smsOtpEnabled = config.smsOtpEnabled ?? false
             phoneVerificationRequired = config.phoneVerificationRequired ?? false
             wageWalletChoiceEnabled = config.wageWalletChoiceEnabled ?? false
+            wathbPaysEnabled = config.wathbPaysEnabled ?? false
             updateRequired = UpdateGate.required(build: UpdateGate.currentBuild, minimum: config.iosMinSupportedBuild)
             appStoreURL = config.iosAppStoreUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) }
         }

@@ -26,6 +26,9 @@ struct ProgrammeDetailView: View {
                     if programme.fundingPath == "FUND" {
                         FundProgrammeSection(programmeId: programme.id, reloadToken: reloadToken)
                     }
+                    if programme.wathbPays {
+                        WathbMoneySection(programme: programme, reloadToken: reloadToken)
+                    }
                     businessesSection(programme)
                     summarySection
                     if session.demoMode {
@@ -109,6 +112,8 @@ struct ProgrammeDetailView: View {
     private func details(_ p: ProgrammeInfo) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             DetailRow(label: "مسار التمويل", value: ProgrammeLabels.fundingPath(p.fundingPath))
+            if p.fundingPath != "FUND", let payer = p.payerDisplay { DetailRow(label: "من يدفع للمنشآت", value: payer) }
+            if let cancelled = p.cancelledOn { DetailRow(label: "أُلغي", value: ArabicFormat.date(cancelled)) }
             DetailRow(label: "الأجر المرجعي", value: p.referenceDailyWage.display)
             DetailRow(label: "حصة الدعم لليوم", value: p.supportPerDay.display)
             DetailRow(label: "أيام التشغيل", value: "\(p.operatingDaysPerWeek.arabic) في الأسبوع")
