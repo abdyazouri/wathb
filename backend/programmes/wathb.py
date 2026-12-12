@@ -128,6 +128,30 @@ def returnable(programme, today=None):
     return max(0, held_money(totals) - sum(_expected(programme, today).values()))
 
 
+def balance(programme, today=None):
+    """Everything «رصيد البرنامج» shows, in agorot: the money in and out, what the open days may still cost (and of
+    that, what disputes hold), what can go back now, and the deadlines."""
+    from fund import daily
+    today = today or timezone.localdate()
+    totals = money(programme)
+    expected = _expected(programme, today)
+    held_days = {(d.business.pk, d.date) for d in daily.business_days([programme], date_to=today) if d.state == daily.HELD}
+    left = held_money(totals)
+    can_return = max(0, left - sum(expected.values()))
+    kept = programme.keep_for_next_at is not None
+    finished = programme.cancelled_on is not None or today > last_day(programme)
+    return {**totals, "budget": programme.support_budget, "held": left,
+            "open_days": sum(expected.values()),
+            "held_for_disputes": sum(v for k, v in expected.items() if k in held_days),
+            "returnable": can_return, "spend_cap": spend_cap(programme, totals),
+            "funded_on": programme.wathb_funded_on, "cancelled_on": programme.cancelled_on,
+            "last_day": last_day(programme), "closes_on": closes_on(programme),
+            "return_deadline": return_deadline(programme),
+            "kept_for_next": can_return if kept else 0,
+            "return_due": finished and not kept and can_return > 0,
+            "overdue": finished and not kept and can_return > 0 and today > return_deadline(programme)}
+
+
 def refresh_funding(programme, actor=None, after_void=False):
     """After money in or a void: the programme is funded from the day the money received first covers the budget
     (businesses are told and their open opportunities relinked); new money after a pause relinks them too. Only a
@@ -165,3 +189,243 @@ def _tell_businesses(programme):
             body=(f"وصل تمويل «{programme.name}» من {programme.institution.name}. فرص العمل التي تنشرها في أيام "
                   "البرنامج صارت مدعومة، ويدفع وَثْب حصة المؤسسة يوميًا بعد أن يؤكد العمال استلام أجورهم."),
             related_model="Programme", related_id=str(programme.pk))
+
+
+# ── money actions (admin): every one locks the programme row, is audited and tells the institution ─────────────
+
+class MoneyError(Exception):
+    pass
+
+
+ERRORS = {
+    "not_wathb": "هذا البرنامج لا يدفعه وَثْب.",
+    "amount": "اكتب المبلغ بالأغورة، أكبر من صفر.",
+    "reference": "اكتب رقم التحويل.",
+    "duplicate_reference": "رقم التحويل هذا مسجّل لهذا البرنامج من قبل.",
+    "future_date": "التاريخ لا يكون في المستقبل.",
+    "over_returnable": "المبلغ أكبر مما يمكن إعادته الآن (بعد ما قد تكلّفه الأيام المفتوحة).",
+    "note": "اكتب الملاحظة.",
+    "same_institution": "البرنامج القادم يجب أن يكون للمؤسسة نفسها، ويدفعه وَثْب، ولم ينتهِ.",
+    "already_voided": "أُلغي هذا القيد من قبل.",
+    "void_spent": "لا يُلغى هذا القيد: صُرف من ماله أو أُعيد.",
+    "started": "بدأ البرنامج، فلا يُلغى. يمكن إنهاؤه بتقديم تاريخ النهاية.",
+    "already_cancelled": "أُلغي البرنامج من قبل.",
+}
+
+
+def _lock(*programmes):
+    """Lock the rows in id order (no deadlock between two moves)."""
+    from programmes.models import Programme
+    ids = sorted({p.pk for p in programmes})
+    rows = {p.pk: p for p in Programme.objects.select_for_update().filter(pk__in=ids).select_related("institution")}
+    return [rows[p.pk] for p in programmes]
+
+
+def _check(programme):
+    from programmes import payout
+    if not payout.wathb_pays(programme):
+        raise MoneyError("not_wathb")
+
+
+def _amount(amount):
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+        raise MoneyError("amount")
+    return amount
+
+
+def _date(on_date):
+    if on_date > timezone.localdate():
+        raise MoneyError("future_date")
+    return on_date
+
+
+def _reference(programme, reference):
+    from programmes.models import ProgrammeMoney
+    reference = (reference or "").strip()[:100]
+    if not reference:
+        raise MoneyError("reference")
+    if ProgrammeMoney.objects.filter(programme=programme, reference__iexact=reference, voided_at__isnull=True).exists():
+        raise MoneyError("duplicate_reference")
+    return reference
+
+
+def _audit(actor, action, entry, **details):
+    from programmes import services
+    services.audit(actor, action, "ProgrammeMoney", entry.pk, programme_id=entry.programme_id, kind=entry.kind,
+                   amount=entry.amount, on_date=str(entry.on_date), reference=entry.reference, **details)
+
+
+def record_incoming(programme, amount, on_date, reference, actor, note=""):
+    from django.db import transaction
+    from programmes.models import MoneyKind, ProgrammeMoney
+    with transaction.atomic():
+        (programme,) = _lock(programme)
+        _check(programme)
+        entry = ProgrammeMoney.objects.create(programme=programme, kind=MoneyKind.INCOMING, amount=_amount(amount),
+                                              on_date=_date(on_date), reference=_reference(programme, reference),
+                                              note=(note or "")[:300], recorded_by=actor)
+        _audit(actor, "wathb_money_recorded", entry)
+        tell_institution(entry)
+        refresh_funding(programme, actor)
+    return entry
+
+
+def record_return(programme, amount, on_date, reference, actor, note=""):
+    from django.db import transaction
+    from programmes.models import MoneyKind, ProgrammeMoney
+    with transaction.atomic():
+        (programme,) = _lock(programme)
+        _check(programme)
+        amount = _amount(amount)
+        if amount > returnable(programme):
+            raise MoneyError("over_returnable")
+        entry = ProgrammeMoney.objects.create(programme=programme, kind=MoneyKind.RETURN, amount=amount,
+                                              on_date=_date(on_date), reference=_reference(programme, reference),
+                                              note=(note or "")[:300], recorded_by=actor)
+        _audit(actor, "wathb_money_returned", entry)
+        tell_institution(entry)
+    return entry
+
+
+def keep_for_next(programme, note, actor):
+    """The institution asked in writing to keep what is left for its next programme: it stays held (no return
+    deadline) until the admin moves it (carry) or returns it."""
+    from django.db import transaction
+    from programmes import services
+    note = (note or "").strip()[:300]
+    if not note:
+        raise MoneyError("note")
+    with transaction.atomic():
+        (programme,) = _lock(programme)
+        _check(programme)
+        programme.keep_for_next_at, programme.keep_for_next_by, programme.keep_for_next_note = \
+            timezone.now(), actor, note
+        programme.save(update_fields=["keep_for_next_at", "keep_for_next_by", "keep_for_next_note"])
+        services.audit(actor, "wathb_keep_for_next", "Programme", programme.pk, note=note)
+    return programme
+
+
+def carry(programme, to_programme, amount, actor, note=""):
+    """What is left moves to the institution's next programme (CARRY_OUT here, CARRY_IN there, which counts toward
+    its funding)."""
+    from django.db import transaction
+    from programmes import payout
+    from programmes.models import MoneyKind, ProgrammeMoney
+    with transaction.atomic():
+        programme, to_programme = _lock(programme, to_programme)
+        _check(programme)
+        if (to_programme.pk == programme.pk or to_programme.institution_id != programme.institution_id
+                or not payout.wathb_pays(to_programme) or to_programme.cancelled_on
+                or to_programme.end_date < timezone.localdate()):
+            raise MoneyError("same_institution")
+        amount = _amount(amount)
+        if amount > returnable(programme):
+            raise MoneyError("over_returnable")
+        today = timezone.localdate()
+        out = ProgrammeMoney.objects.create(programme=programme, kind=MoneyKind.CARRY_OUT, amount=amount,
+                                            on_date=today, note=(note or "")[:300], recorded_by=actor)
+        into = ProgrammeMoney.objects.create(programme=to_programme, kind=MoneyKind.CARRY_IN, amount=amount,
+                                             on_date=today, note=(note or "")[:300], recorded_by=actor,
+                                             counterpart=out)
+        out.counterpart = into
+        out.save(update_fields=["counterpart"])
+        _audit(actor, "wathb_money_carried", out, to_programme_id=to_programme.pk)
+        _audit(actor, "wathb_money_carried", into, from_programme_id=programme.pk)
+        tell_institution(out)
+        refresh_funding(to_programme, actor)
+    return out
+
+
+def void(entry, reason, actor):
+    """A mistake: the entry no longer counts (never deleted). Money already spent or sent back cannot be voided; a
+    carry is voided on both sides. The institution gets a short correction."""
+    from django.db import transaction
+    from programmes.models import MoneyKind, ProgrammeMoney
+    reason = (reason or "").strip()[:300]
+    if not reason:
+        raise MoneyError("note")
+    with transaction.atomic():
+        entry = ProgrammeMoney.objects.select_related("programme", "counterpart").get(pk=entry.pk)
+        pair = [entry] + ([entry.counterpart] if entry.counterpart_id else [])
+        locked = _lock(*[e.programme for e in pair])
+        entries = list(ProgrammeMoney.objects.select_for_update().filter(pk__in=[e.pk for e in pair]))
+        if any(e.voided_at for e in entries):
+            raise MoneyError("already_voided")
+        now = timezone.now()
+        for e in entries:
+            e.voided_at, e.voided_by, e.void_reason = now, actor, reason
+            e.save(update_fields=["voided_at", "voided_by", "void_reason"])
+        for p in locked:  # money in that was voided must not have been spent or sent back
+            if held_money(money(p)) < 0:
+                raise MoneyError("void_spent")
+        for e in entries:
+            _audit(actor, "wathb_money_voided", e, reason=reason)
+        tell_institution(entry, correction=True)
+        for p in locked:
+            if any(e.programme_id == p.pk and e.kind in (MoneyKind.INCOMING, MoneyKind.CARRY_IN) for e in entries):
+                refresh_funding(p, actor, after_void=True)
+    return entry
+
+
+def cancel(programme, actor, note=""):
+    """Cancelled before its start: nothing is supported, and the whole amount goes back within 14 days."""
+    from django.db import transaction
+    from programmes import services
+    with transaction.atomic():
+        (programme,) = _lock(programme)
+        _check(programme)
+        if programme.cancelled_on:
+            raise MoneyError("already_cancelled")
+        if timezone.localdate() >= programme.start_date:
+            raise MoneyError("started")
+        programme.cancelled_on = timezone.localdate()
+        programme.save(update_fields=["cancelled_on"])
+        services.audit(actor, "wathb_programme_cancelled", "Programme", programme.pk, note=(note or "")[:300])
+        for m in programme.memberships.select_related("business"):
+            services.relink_open_jobs(m.business, actor, reason="wathb_cancelled")
+    return programme
+
+
+# ── emails to the institution (fund.mailer) ─────────────────────────────────────
+
+def _last4(reference):
+    return f"••••{reference[-4:]}" if reference else ""
+
+
+def tell_institution(entry, correction=False):
+    """An email to the institution's MANAGER and FINANCE members: the amount, the date and the reference's last 4
+    characters; a short correction when an entry is voided."""
+    from fund import mailer
+    from fund.models import OutboxEmail
+    from programmes.models import MemberRole, MoneyKind
+    from programmes.views import Fmt
+    from yawmiyati.money import format_money
+    programme = entry.programme
+    fmt = Fmt("ar")
+    amount, day, ref = format_money(entry.amount), fmt.date(entry.on_date), _last4(entry.reference)
+    with_ref = f"، رقمه {ref}" if ref else ""
+    if correction:
+        subject = f"تصحيح في رصيد «{programme.name}»"
+        body = (f"تصحيح: القيد المسجّل في رصيد برنامج «{programme.name}» بمبلغ {amount} بتاريخ {day}{with_ref} "
+                "سُجّل خطأً وأُلغي، فلم يعد يُحسب في الرصيد. نعتذر عن ذلك.")
+    elif entry.kind == MoneyKind.INCOMING:
+        subject = f"وصل تحويلكم إلى رصيد «{programme.name}»"
+        body = (f"سجّل وَثْب تحويلكم إلى رصيد برنامج «{programme.name}»: {amount} بتاريخ {day}{with_ref}. "
+                "يظهر في صفحة «رصيد البرنامج».")
+    elif entry.kind == MoneyKind.RETURN:
+        subject = f"إعادة من رصيد «{programme.name}»"
+        body = (f"أعاد وَثْب إلى مؤسستكم من رصيد برنامج «{programme.name}»: {amount} بتاريخ {day}{with_ref}. "
+                "يظهر في صفحة «رصيد البرنامج».")
+    else:
+        other = entry.counterpart.programme.name if entry.counterpart_id else ""
+        subject = f"نقل من رصيد «{programme.name}»"
+        body = (f"نُقل بطلبكم من رصيد برنامج «{programme.name}» إلى رصيد برنامج «{other}»: {amount} بتاريخ {day}. "
+                "يظهر في صفحة «رصيد البرنامج» للبرنامجين.")
+    body += "\n\nرسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد."
+    members = programme.institution.members.filter(role__in=(MemberRole.MANAGER, MemberRole.FINANCE),
+                                                   user__is_active=True).select_related("user")
+    for member in members:
+        if member.user.email:
+            email = OutboxEmail.objects.create(to_email=member.user.email, subject=subject[:200], body=body,
+                                               kind="programme_money")
+            mailer.queue(email)
