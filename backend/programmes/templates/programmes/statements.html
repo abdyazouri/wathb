@@ -42,4 +42,10 @@
 </div>
 {% if unplaced %}<div class="warnbox">{{ unplaced }}</div>{% endif %}
 <p class="note">{{ t.statements_note }}</p>
+<h2>{{ t.unmatched }}</h2>
+<div class="card">
+  {% if unmatched %}<ul>{% for row in unmatched %}<li>{{ row }}</li>{% endfor %}</ul>
+  <p><a class="btn ghost" href="{% url 'programmes:statement-unmatched-csv' %}?week={{ week }}">{{ t.download_unmatched }}</a></p>
+  {% else %}<p class="note">{{ t.unmatched_none }}</p>{% endif %}
+</div>
 {% endblock %}

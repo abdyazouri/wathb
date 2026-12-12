@@ -36,6 +36,7 @@ from observers.models import ObserverLevel
 from programmes.tokens import institution_password_token
 from programmes import ledger as L
 from programmes import payout, services
+from reporting import reconciliation
 from programmes.backends import InstitutionEmailBackend
 from programmes.i18n import MONTHS, text
 from programmes.models import (
@@ -553,8 +554,39 @@ def statements(request, member, programme, ctx):
         unplaced=t["unplaced"].format(n=fmt.n(sum(n for _, n in ledger.unplaced))) if ledger.unplaced else "",
         is_finance=member.role == F,
         payments_file=member.role == F and payout.payer_is_institution(programme)
-        and any(l.amount_due > 0 and l.payment is None for l in lines))
+        and any(l.amount_due > 0 and l.payment is None for l in lines),
+        unmatched=_unmatched(t, fmt, reconciliation.for_institution(programme, week)))
     return render(request, "programmes/statements.html", ctx)
+
+
+def _unmatched(t, fmt, rec):
+    """«ما لم يتطابق» for this programme's week (reporting.reconciliation.for_institution)."""
+    days = fmt.n(rec["support_days"])
+    rows = [t["unmatched_unconfirmed"].format(business=i["business"]["name"], amount=fmt.money(i["amount"]), days=days)
+            for i in rec["unconfirmed"]]
+    rows += [t["unmatched_not_received"].format(business=i["business"]["name"], amount=fmt.money(i["amount"]))
+             for i in rec["not_received"]]
+    if rec["days_held_by_dispute"]:
+        rows.append(t["unmatched_held"].format(n=fmt.n(rec["days_held_by_dispute"])))
+    return rows
+
+
+@org_page("statements")
+def statement_reconciliation_csv(request, member, programme, ctx):
+    """The same «ما لم يتطابق» as CSV: this programme only, no worker data."""
+    ledger = L.Ledger(programme)
+    week = _parse_date(request.GET.get("week"))
+    if week not in ledger.weeks:
+        week = L.current_week(programme, ledger.today)
+    rec = reconciliation.for_institution(programme, week)
+    rows = [[section, i["business"]["id"], i["business"]["name"], i["date"], payout.shekels(i["amount"]), i["status"],
+             i["waiting_hours"], i["reference"], ""]
+            for section, key in (("unconfirmed", "unconfirmed"), ("not_received", "not_received")) for i in rec[key]]
+    if rec["days_held_by_dispute"]:
+        rows.append(["days_held_by_dispute", "", "", rec["week_start"], "", "", "", "", rec["days_held_by_dispute"]])
+    return _csv_response(request, member, programme, f"unmatched-{rec['week_start']}",
+                         ["section", "business_id", "business", "week_start", "amount_ils", "status", "waiting_hours",
+                          "reference", "count"], rows)
 
 
 @org_page("statements")

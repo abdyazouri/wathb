@@ -196,6 +196,11 @@ JAWWAL_PAY_AUTOMATIC = config("JAWWAL_PAY_AUTOMATIC", default=False, cast=bool)
 # every worker is paid at Jawwal Pay on the registered phone. Turn on only after every business app in use names the
 # provider (docs/play-store/release-day.md, «محفظة استلام الأجر»).
 WAGE_WALLET_CHOICE_ENABLED = config("WAGE_WALLET_CHOICE_ENABLED", default=False, cast=bool)
+# The weekly reconciliation (reporting.reconciliation): a wage declared paid and not confirmed by the worker after
+# this many hours (also «الأجور المتأخرة», wages.views.AdminStaleWageListView), and a support payment the business has
+# not answered after this many days (fund daily and institution weekly alike).
+RECONCILIATION_WAGE_HOURS = config("RECONCILIATION_WAGE_HOURS", default=24, cast=int)
+RECONCILIATION_SUPPORT_DAYS = config("RECONCILIATION_SUPPORT_DAYS", default=3, cast=int)
 PAYMENT_PROVIDER = config("PAYMENT_PROVIDER", default="jawwal")
 IS_PRODUCTION = False
 

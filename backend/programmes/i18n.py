@@ -114,6 +114,12 @@ TEXT = {
                    "PROVIDER_CONFIRMED": "تأكيد مزوّد الدفع", "UNKNOWN": "غير معروف"},
         "week_totals": "مستحق الأسبوع {due} · مدفوع {paid} · بانتظار الدفع {awaiting}",
         "download_payments": "تنزيل ملف الدفع (CSV)",
+        "unmatched": "ما لم يتطابق في هذا الأسبوع",
+        "unmatched_unconfirmed": "«{business}»: دُفع لها {amount} ولم تؤكد الاستلام بعد {days} أيام.",
+        "unmatched_not_received": "«{business}»: قالت إنها لم تستلم {amount}، ولم يُحسم ذلك بعد.",
+        "unmatched_held": "{n} من أيام العمل في هذا الأسبوع موقوفة لاعتراض على أجر.",
+        "unmatched_none": "لا شيء ينتظر: كل دفعات هذا الأسبوع مؤكدة أو لم يمضِ عليها وقت كافٍ.",
+        "download_unmatched": "تنزيل ما لم يتطابق (CSV)",
         "payments_file_note": "ما لم يُدفع من هذا الأسبوع، سطر لكل منشأة. تظهر محفظة المنشأة فقط إن وافقت على مشاركتها "
                               "مع مؤسستكم. سجّلوا رقم كل دفعة هنا بعد التحويل.",
         "amount_due": "المستحق",
@@ -304,6 +310,12 @@ TEXT = {
                    "PROVIDER_CONFIRMED": "Payment provider", "UNKNOWN": "Unknown"},
         "week_totals": "Due this week {due} · paid {paid} · awaiting payment {awaiting}",
         "download_payments": "Download the payments file (CSV)",
+        "unmatched": "Not matched yet this week",
+        "unmatched_unconfirmed": "{business}: paid {amount}, not confirmed after {days} days.",
+        "unmatched_not_received": "{business}: says it did not receive {amount}; not settled yet.",
+        "unmatched_held": "{n} work days this week are held by a wage dispute.",
+        "unmatched_none": "Nothing waiting: this week's payments are confirmed or still recent.",
+        "download_unmatched": "Download what is not matched (CSV)",
         "payments_file_note": "This week's unpaid lines, one per business. A business's wallet appears only if it "
                               "agreed to share it with your institution. Record each payment's reference here after "
                               "the transfer.",

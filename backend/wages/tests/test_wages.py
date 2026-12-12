@@ -903,12 +903,12 @@ class AdminStaleWageListTests(APITestCase):
         resp = self.client.post(reverse("auth-login"), {"phone": "0599017001", "password": "P@ss1234"})
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {resp.data['access']}")
 
-    def test_returns_obligations_older_than_3_days(self):
+    def test_returns_obligations_older_than_the_reconciliation_hours(self):
         from django.utils import timezone as tz
         obligation = make_obligation(self.assignment, obligation_status=WageObligationStatus.AWAITING_ACK)
         decl = make_declaration(obligation, self.biz_user)
         PaymentDeclaration.objects.filter(pk=decl.pk).update(
-            declared_at=tz.now() - datetime.timedelta(days=4)
+            declared_at=tz.now() - datetime.timedelta(hours=25)  # RECONCILIATION_WAGE_HOURS = 24
         )
         self._auth_admin()
         resp = self.client.get(self.url)
@@ -921,7 +921,7 @@ class AdminStaleWageListTests(APITestCase):
         obligation = make_obligation(self.assignment, obligation_status=WageObligationStatus.AWAITING_ACK)
         decl = make_declaration(obligation, self.biz_user)
         PaymentDeclaration.objects.filter(pk=decl.pk).update(
-            declared_at=tz.now() - datetime.timedelta(days=1)
+            declared_at=tz.now() - datetime.timedelta(hours=23)
         )
         self._auth_admin()
         resp = self.client.get(self.url)

@@ -1,5 +1,5 @@
 from django.urls import path, include
-from reporting.views import PilotSummaryView, PilotSummaryExportView
+from reporting.views import PilotSummaryView, PilotSummaryExportView, ReconciliationExportView, ReconciliationView
 from accounts.views import (
     AdminBusinessListView, AdminBusinessResetPasswordView, AdminBusinessVerifyView, AdminWorkerListView,
     AdminWorkerResetPasswordView, AdminWorkerVerifyView,
@@ -28,6 +28,8 @@ urlpatterns = [
     path("assignments/<uuid:pk>/payee-wallet/", AdminPayeeWalletView.as_view(), name="admin-payee-wallet"),
     path("reports/pilot-summary/", PilotSummaryView.as_view(), name="admin-pilot-summary"),
     path("reports/pilot-summary/export/", PilotSummaryExportView.as_view(), name="admin-pilot-summary-export"),
+    path("reconciliation/", ReconciliationView.as_view(), name="admin-reconciliation"),
+    path("reconciliation/export/", ReconciliationExportView.as_view(), name="admin-reconciliation-export"),
     path("disputes/stale-wages/", AdminStaleWageListView.as_view(), name="admin-stale-wages"),
     path("disputes/unpaid-wages/", AdminUnpaidWageListView.as_view(), name="admin-unpaid-wages"),
     path("observers/", include("observers.api_urls")),

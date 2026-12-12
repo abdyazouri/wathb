@@ -442,10 +442,13 @@ def _notify_worker(worker, notification_type, obligation):
 
 
 class AdminStaleWageListView(APIView):
+    """Wages declared paid and not confirmed by the worker after RECONCILIATION_WAGE_HOURS (as in the weekly
+    reconciliation, so the two agree)."""
     permission_classes = [IsAdminRole]
 
     def get(self, request):
-        cutoff = timezone.now() - datetime.timedelta(days=3)
+        from django.conf import settings
+        cutoff = timezone.now() - datetime.timedelta(hours=settings.RECONCILIATION_WAGE_HOURS)
         obligations = WageObligation.objects.filter(
             status=WageObligationStatus.AWAITING_ACK,
             declarations__status=PaymentDeclarationStatus.SUBMITTED,
