@@ -26,6 +26,8 @@ class AppConfigView(APIView):
             # The iPhone app's forced update (Android reads min_supported_version_code). 0 = off.
             "ios_min_supported_build": settings.IOS_MIN_SUPPORTED_BUILD,
             "ios_app_store_url": settings.IOS_APP_STORE_URL,
+            # «وَثْب يدفع عنكم» offered in the admin's programme form (optional for the apps).
+            "wathb_pays_enabled": bool(settings.WATHB_PAYS_ENABLED),
         }
         if getattr(settings, "DEMO_MODE", False):  # the demo service only; production never sends the key
             data["demo_mode"] = True

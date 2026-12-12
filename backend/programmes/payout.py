@@ -1,21 +1,42 @@
-"""Payment files for bulk transfers: what a payer types into its own banking or wallet app, one line per business.
-Nothing is paid here, and recording stays one reference per line, as before.
+"""Who pays a programme's businesses, and the payment files for bulk transfers (what a payer types into its own
+banking or wallet app, one line per business). Nothing is paid here, and recording stays one reference per line.
 
-- payer_is_institution(programme): the institution pays the businesses itself (both institution funding paths). A
-  fund programme is paid by Wathb (fund.daily). A later «وثب بيدفع عنكم» path changes only this answer.
+- payer_is_institution(programme): an institution programme whose institution pays the businesses itself (weekly
+  statements, «تسجيل الدفع», the FINANCE file).
+- wathb_pays(programme): «وَثْب يدفع عنكم»: an institution programme Wathb pays day by day from the money the
+  institution transferred (programmes.wathb).
+- daily_paid(programme): paid day by day by Wathb (fund.daily): a fund programme, or one where Wathb pays.
 - statement_rows(programme, week): the FINANCE file of a weekly statement. Only lines with money due and not paid
   yet. The business's support wallet appears only where it consented for this programme
   (ProgrammeBusiness.payout_wallet_consent_at); never a worker's name, phone, wallet or count.
 """
 from programmes import ledger as L
-from programmes.models import FundingPath, ProgrammeBusiness
+from programmes.models import FundingPath, Payer, ProgrammeBusiness
 
 STATEMENT_HEADER = ["statement_reference", "programme", "week_start", "week_end", "business_id", "business",
                     "amount_ils", "wallet", "wallet_provider", "status"]
 
 
+INSTITUTION_PATHS = (FundingPath.INSTITUTION_INDIRECT, FundingPath.INSTITUTION_DIRECT)
+
+
 def payer_is_institution(programme):
-    return programme.funding_path in (FundingPath.INSTITUTION_INDIRECT, FundingPath.INSTITUTION_DIRECT)
+    return programme.funding_path in INSTITUTION_PATHS and programme.payer != Payer.WATHB
+
+
+def wathb_pays(programme):
+    return programme.funding_path in INSTITUTION_PATHS and programme.payer == Payer.WATHB
+
+
+def daily_paid(programme):
+    return programme.funding_path == FundingPath.FUND or wathb_pays(programme)
+
+
+def daily_paid_q(prefix=""):
+    """The same as a query: Programme.objects.filter(daily_paid_q()), DailyPayment …filter(daily_paid_q("programme__"))."""
+    from django.db.models import Q
+    return Q(**{f"{prefix}funding_path": FundingPath.FUND}) | Q(**{f"{prefix}funding_path__in": INSTITUTION_PATHS,
+                                                                 f"{prefix}payer": Payer.WATHB})
 
 
 def shekels(agorot):

@@ -70,6 +70,12 @@ class FundingPath(models.TextChoices):
     INSTITUTION_DIRECT = "INSTITUTION_DIRECT", "المؤسسة، من ميزانيتها"
 
 
+class Payer(models.TextChoices):
+    """Who pays the businesses their support share in an institution programme (programmes.payout)."""
+    INSTITUTION = "INSTITUTION", "المؤسسة تدفع بنفسها"
+    WATHB = "WATHB", "وَثْب يدفع عنكم"
+
+
 class Eligibility(models.TextChoices):
     LIST = "LIST", "قائمة المؤسسة فقط"
     OPEN = "OPEN", "مفتوح لكل عامل موثّق"
@@ -101,6 +107,18 @@ class Programme(models.Model):
         max_length=300, help_text="e.g. «تعويض أسبوعي للمنشأة من قناة المؤسسة».")
     funding_path = models.CharField(max_length=30, choices=FundingPath.choices, default=FundingPath.INSTITUTION_INDIRECT,
                                     help_text="FUND exactly when the institution is a WATHB_FUND.")
+    # «وَثْب يدفع عنكم» (programmes.wathb): the institution transfers the budget to Wathb, which pays the businesses
+    # day by day from the programme's own balance (fund.daily). Chosen at creation; fixed once started or funded.
+    payer = models.CharField(max_length=20, choices=Payer.choices, default=Payer.INSTITUTION,
+                             db_default=Payer.INSTITUTION)
+    wathb_funded_on = models.DateField(null=True, blank=True,
+                                       help_text="The day the money received first covered the budget (WATHB).")
+    cancelled_on = models.DateField(null=True, blank=True, help_text="Cancelled before its start (WATHB).")
+    # The institution asked in writing to keep what is left for its next programme (WATHB).
+    keep_for_next_at = models.DateTimeField(null=True, blank=True)
+    keep_for_next_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True,
+                                         related_name="+")
+    keep_for_next_note = models.CharField(max_length=300, blank=True, default="", db_default="")
     category = models.CharField(max_length=20, blank=True, help_text="A JobCategory value.")
     operating_days_per_week = models.PositiveSmallIntegerField(
         default=6, validators=[MinValueValidator(1), MaxValueValidator(7)])
@@ -158,6 +176,8 @@ class Programme(models.Model):
             is_fund = self.institution.kind == InstitutionKind.WATHB_FUND
             if is_fund != (self.funding_path == FundingPath.FUND):
                 errors["funding_path"] = "مسار FUND لبرامج صندوق وَثْب فقط، وبرامج صندوق وَثْب مسارها FUND دائمًا."
+        if self.funding_path == FundingPath.FUND and self.payer == Payer.WATHB:
+            errors["payer"] = "«وَثْب يدفع عنكم» لبرامج المؤسسات فقط."
         if errors:
             raise ValidationError(errors)
 
@@ -338,3 +358,45 @@ def assign_pseudonym_and_save(eligible):
             if EligibleWorker.objects.filter(programme=eligible.programme, phone_hash=eligible.phone_hash).exists():
                 raise
     raise RuntimeError("Could not assign a pseudonym.")
+
+
+class MoneyKind(models.TextChoices):
+    INCOMING = "INCOMING", "تحويل من المؤسسة"
+    RETURN = "RETURN", "إعادة إلى المؤسسة"
+    CARRY_OUT = "CARRY_OUT", "نقل إلى البرنامج القادم"
+    CARRY_IN = "CARRY_IN", "منقول من برنامج سابق"
+
+
+class ProgrammeMoney(models.Model):
+    """The balance of a «وَثْب يدفع عنكم» programme (programmes.wathb), apart from the fund and from every other
+    programme: money in (INCOMING, CARRY_IN) and out (RETURN, CARRY_OUT); the payments to businesses are its
+    fund.DailyPayment rows. Never deleted: a mistake is voided with a reason. Every write is audited."""
+
+    programme = models.ForeignKey(Programme, on_delete=models.PROTECT, related_name="money")
+    kind = models.CharField(max_length=10, choices=MoneyKind.choices)
+    amount = models.PositiveBigIntegerField(help_text="Agorot.")
+    on_date = models.DateField(help_text="When the transfer was made.")
+    reference = models.CharField(max_length=100, blank=True, help_text="The transfer reference (none for a carry).")
+    note = models.CharField(max_length=300, blank=True, default="", db_default="")
+    counterpart = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="+",
+                                       help_text="CARRY_OUT ↔ CARRY_IN of the same move.")
+    recorded_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    void_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["on_date", "recorded_at"]
+
+
+class WathbReminder(models.Model):
+    """A reminder to the admins sent once (programmes.wathb): the return deadline (4 days before, and on the day) or
+    money held for the institution's next programme 60 days after the end."""
+
+    programme = models.ForeignKey(Programme, on_delete=models.CASCADE, related_name="wathb_reminders")
+    kind = models.CharField(max_length=20)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["programme", "kind"], name="one_wathb_reminder_per_kind")]

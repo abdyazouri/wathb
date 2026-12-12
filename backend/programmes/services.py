@@ -74,7 +74,7 @@ def create_programme(*, actor=None, **fields):
           name=programme.name, start_date=str(programme.start_date), end_date=str(programme.end_date),
           support_per_day=programme.support_per_day, support_cap_per_day=programme.support_cap_per_day,
           support_budget=programme.support_budget,
-          weekly_days_cap_per_business=programme.weekly_days_cap_per_business)
+          weekly_days_cap_per_business=programme.weekly_days_cap_per_business, payer=programme.payer)
     return programme
 
 
