@@ -21,5 +21,19 @@ object SmsOtp {
     fun apply(config: AppConfigResponse) {
         _enabled.value = config.smsOtpEnabled
         _phoneVerificationRequired.value = config.smsOtpEnabled && config.phoneVerificationRequired
+        WageWalletChoice.apply(config)
+    }
+}
+
+/**
+ * «محفظة استلام الأجر» (app/config/ wage_wallet_choice_enabled). While it is false (the default, also when the
+ * config could not load) the worker's profile does not show it, and the server refuses changes anyway.
+ */
+object WageWalletChoice {
+    private val _enabled = MutableStateFlow(false)
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    fun apply(config: AppConfigResponse) {
+        _enabled.value = config.wageWalletChoiceEnabled
     }
 }

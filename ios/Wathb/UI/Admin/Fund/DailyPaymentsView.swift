@@ -10,7 +10,15 @@ struct DailyPaymentsView: View {
     @State private var paying: BusinessDayInfo?
     @State private var absent: (BusinessDayInfo, DailyWorker)?
     @State private var toast: String?
+    @State private var file: DailyFile?
+    @State private var resolving: BusinessDayInfo?
+    @State private var downloading = false
     @Environment(\.openURL) private var openURL
+
+    struct DailyFile: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
 
     var body: some View {
         ScrollView {
@@ -35,6 +43,33 @@ struct DailyPaymentsView: View {
         .background(Brand.background)
         .navigationTitle("الدفع اليومي")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { download() } label: { Label("ملف الدفع", systemImage: "square.and.arrow.down") }
+                    .disabled(downloading)
+            }
+        }
+        .sheet(item: $resolving) { d in
+            NotesSheet(title: "تم الحل", message: "المنشأة قالت «لم يصلني». اكتب ما اتُّفق عليه بعد الحديث مع الطرفين. الدفعة نفسها لا تتغيّر.",
+                       subtitle: "\(d.business.name) · \(ArabicFormat.date(d.date))") { _, notes in
+                if let id = d.payment?.id {
+                    _ = try await API.resolveDailyPayment(id, notes: notes)
+                    toast = "سُجّل الحل"
+                    await load()
+                }
+            }
+        }
+        .sheet(item: $file) { file in
+            VStack(spacing: 16) {
+                Text("ملف الأيام الجاهزة للدفع: المحفظة والجهة وعدد العمال المحسوبين والحصة، سطر لكل يوم.")
+                    .font(.wathb(15)).multilineTextAlignment(.center)
+                ShareLink(item: file.url) { Label("مشاركة الملف", systemImage: "square.and.arrow.up") }
+                    .buttonStyle(PrimaryButtonStyle())
+            }
+            .padding(24)
+            .presentationDetents([.height(220)])
+            .environment(\.layoutDirection, .rightToLeft)
+        }
         .task { await load() }
         .sheet(item: $paying) { day in
             DailyPaySheet(day: day) { message in toast = message; Task { await load() } }
@@ -46,6 +81,20 @@ struct DailyPaymentsView: View {
             Text("على قول المنشأة: «\(absent?.1.name ?? "")» لم يحضر. لا يُحسب ولا يوقف اليوم، ويُبلَّغ ويمكنه الاعتراض.")
         }
         .toast($toast)
+    }
+
+    /// The CSV goes to a temporary file to share (it holds wallets: never kept in the app's documents).
+    private func download() {
+        downloading = true
+        Task {
+            defer { downloading = false }
+            do {
+                let data = try await API.dailyReadyFile(programme: programmeId)
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("wathb-fund-daily.csv")
+                try data.write(to: url, options: .atomic)
+                file = DailyFile(url: url)
+            } catch { toast = error.localizedDescription }
+        }
     }
 
     private func color(_ state: String) -> Color {
@@ -84,6 +133,12 @@ struct DailyPaymentsView: View {
                 DetailRow(label: "دُفع", value: "\(d.amount.display) · \(p.reference)")
                 if let status = p.businessStatus, let label = p.businessStatusDisplay {
                     StatusBadge(text: label, color: SupportPaymentsView.statusColor(status))
+                }
+                if let resolved = p.adminResolvedAt {
+                    Text("تم الحل (\(ArabicFormat.date(resolved))): \(p.adminResolutionNotes ?? "")")
+                        .font(.wathb(13)).foregroundStyle(Brand.muted)
+                } else if p.canResolve {
+                    Button("تم الحل") { resolving = d }.font(.wathb(15, .medium))
                 }
             } else if d.state == "HELD" {
                 Text("موقوف لشكوى مفتوحة على المنشأة حتى تُحل.").font(.wathb(13)).foregroundStyle(Brand.error)

@@ -123,7 +123,7 @@ fun WagePaymentScreen(
     }
 }
 
-/** "8500" agorot → "85" / "85.50": what the business types in its Jawwal Pay app. */
+/** "8500" agorot → "85" / "85.50": what the business types in its payment app. */
 private fun plainAmount(agorot: Long): String =
     if (agorot % 100 == 0L) (agorot / 100).toString() else String.format(Locale.ROOT, "%d.%02d", agorot / 100, agorot % 100)
 
@@ -135,7 +135,7 @@ private fun PaymentSummary(info: PaymentInfoResponse, showCopy: Boolean) {
             Text(info.jobTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             SummaryRow("العامل", info.workerName.ifBlank { "—" })
             SummaryRow(
-                "محفظة العامل في Jawwal Pay", info.workerWallet.toLocalPhone(),
+                "محفظة العامل في ${info.walletProviderName}", info.workerWallet.toLocalPhone(),
                 onCopy = if (showCopy) ({ clipboard.setText(AnnotatedString(info.workerWallet.toLocalPhone())) }) else null
             )
             SummaryRow(
@@ -176,19 +176,19 @@ private fun ManualSection(state: WagePaymentState, info: PaymentInfoResponse, on
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("إلغاء") } }
         )
     }
-    Text("١. افتح تطبيق Jawwal Pay وحوّل المبلغ إلى محفظة العامل. استعمل زرّي النسخ.", style = MaterialTheme.typography.bodyMedium)
+    Text("١. افتح تطبيق ${info.walletProviderName} وحوّل المبلغ إلى محفظة العامل. استعمل زرّي النسخ.", style = MaterialTheme.typography.bodyMedium)
     Text("٢. ارجع إلى وَثْب، اكتب رقم العملية واضغط «حوّلت الأجر».", style = MaterialTheme.typography.bodyMedium)
     OutlinedTextField(
         value = reference,
         onValueChange = { reference = it.take(100) },
-        label = { Text("رقم العملية في Jawwal Pay") },
-        supportingText = { Text("مطلوب: تجده في رسالة Jawwal Pay أو في سجل العمليات.") },
+        label = { Text("رقم العملية في ${info.walletProviderName}") },
+        supportingText = { Text("مطلوب: تجده في رسالة ${info.walletProviderName} أو في سجل العمليات.") },
         singleLine = true,
         // A Latin code: same place while typing and after the keyboard closes.
         textStyle = latinFieldTextStyle(),
         modifier = Modifier.fillMaxWidth()
     )
-    // The server refuses a declaration without the Jawwal Pay transaction number.
+    // The server refuses a declaration without the transaction number.
     Button(onClick = { confirming = true }, enabled = !state.busy && reference.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
         if (state.busy) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.padding(end = 8.dp))
         Text("حوّلت الأجر")

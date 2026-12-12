@@ -387,6 +387,13 @@ struct BusinessDayInfo: Decodable, Identifiable, Hashable {
         /// The business's answer (absent from an older server): PENDING / CONFIRMED / NOT_RECEIVED.
         let businessStatus: String?
         let businessStatusDisplay: String?
+        /// For «تم الحل» (absent from an older server).
+        var id: Int? = nil
+        var adminResolvedAt: String? = nil
+        var adminResolutionNotes: String? = nil
+
+        /// «لم يصلني» still open: the admin can mark it resolved.
+        var canResolve: Bool { id != nil && businessStatus == "NOT_RECEIVED" && adminResolvedAt == nil }
     }
     let key: String
     let programme: Ref

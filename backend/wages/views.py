@@ -15,10 +15,11 @@ from django.conf import settings
 from yawmiyati.lazy import run_item
 from yawmiyati.money import format_money, to_arabic_indic
 
+from accounts import wage_wallet
 from accounts.models import Role
 from accounts.permissions import IsWorker, IsBusiness, IsAdminRole
 from wages.models import (
-    OPEN_ATTEMPT_STATUSES, PaymentAttempt, PaymentMethod,
+    OPEN_ATTEMPT_STATUSES, PaymentAttempt,
     ProofLevel, WageObligation, WageObligationStatus,
     PaymentDeclaration, PaymentDeclarationStatus,
     PaymentEvidence,
@@ -97,14 +98,16 @@ class DeclarePaymentView(APIView):
 
         serializer = PaymentDeclarationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        # Manual mode «حوّلت الأجر»: the business transferred in its own Jawwal Pay app.
-        # The amount is the agreed wage; the worker's acknowledgement stays the proof.
+        # Manual mode «حوّلت الأجر»: the business transferred in its own app, to the wallet frozen on the
+        # assignment. The amount is the agreed wage; the worker's acknowledgement stays the proof.
+        payee, provider = wage_wallet.frozen(obligation.assignment)
         declaration = serializer.save(
             wage_obligation=obligation,
             declared_by=request.user,
             declared_amount=obligation.amount,
             currency=obligation.currency,
-            payment_method=PaymentMethod.JAWWAL_PAY,
+            payment_method=provider,
+            payee_wallet=payee,
             payment_date=serializer.validated_data.get("payment_date") or timezone.localdate(),
         )
 
@@ -439,10 +442,13 @@ def _notify_worker(worker, notification_type, obligation):
 
 
 class AdminStaleWageListView(APIView):
+    """Wages declared paid and not confirmed by the worker after RECONCILIATION_WAGE_HOURS (as in the weekly
+    reconciliation, so the two agree)."""
     permission_classes = [IsAdminRole]
 
     def get(self, request):
-        cutoff = timezone.now() - datetime.timedelta(days=3)
+        from django.conf import settings
+        cutoff = timezone.now() - datetime.timedelta(hours=settings.RECONCILIATION_WAGE_HOURS)
         obligations = WageObligation.objects.filter(
             status=WageObligationStatus.AWAITING_ACK,
             declarations__status=PaymentDeclarationStatus.SUBMITTED,

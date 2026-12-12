@@ -137,7 +137,7 @@ struct WagePaymentView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text(info.jobTitle).font(.wathb(17, .bold))
             summaryRow("العامل", info.workerName.isBlank ? "—" : info.workerName)
-            summaryRow("محفظة العامل في Jawwal Pay", info.workerWallet.localPhone,
+            summaryRow("محفظة العامل في \(info.walletProviderName)", info.workerWallet.localPhone,
                        copy: showCopy ? info.workerWallet.localPhone : nil)
             summaryRow("المبلغ المتفق عليه", info.amountDisplay.arabicAmount, emphasize: true,
                        copy: showCopy ? plainAmount(info.amount) : nil)
@@ -163,17 +163,17 @@ struct WagePaymentView: View {
         }
     }
 
-    /// "8500" agorot → "85" / "85.50": what the business types in its Jawwal Pay app.
+    /// "8500" agorot → "85" / "85.50": what the business types in its payment app.
     private func plainAmount(_ agorot: Int) -> String {
         agorot % 100 == 0 ? String(agorot / 100) : String(format: "%d.%02d", agorot / 100, agorot % 100)
     }
 
     @ViewBuilder private func manualSection(_ info: PaymentInfo) -> some View {
-        Text("١. افتح تطبيق Jawwal Pay وحوّل المبلغ إلى محفظة العامل. استعمل زرّي النسخ.").font(.wathb(15))
+        Text("١. افتح تطبيق \(info.walletProviderName) وحوّل المبلغ إلى محفظة العامل. استعمل زرّي النسخ.").font(.wathb(15))
         Text("٢. ارجع إلى وَثْب، اكتب رقم العملية واضغط «حوّلت الأجر».").font(.wathb(15))
-        FormField(label: "رقم العملية في Jawwal Pay", text: $reference)
-        Text("مطلوب: تجده في رسالة Jawwal Pay أو في سجل العمليات.").font(.wathb(12)).foregroundStyle(Brand.muted)
-        // The server refuses a declaration without the Jawwal Pay transaction number.
+        FormField(label: "رقم العملية في \(info.walletProviderName)", text: $reference)
+        Text("مطلوب: تجده في رسالة \(info.walletProviderName) أو في سجل العمليات.").font(.wathb(12)).foregroundStyle(Brand.muted)
+        // The server refuses a declaration without the transaction number.
         LoadingButton(title: "حوّلت الأجر", loading: busy) { confirmManual = true }
             .disabled(reference.isBlank)
     }

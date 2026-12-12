@@ -17,14 +17,14 @@ enum NotificationRouting {
         let business = role == "BUSINESS"
         let id = (relatedId ?? "").isEmpty ? nil : relatedId
         switch type {
-        case "SUPPORT_PAYMENT_RECORDED", "DAILY_SUPPORT_PAID":
+        case "SUPPORT_PAYMENT_RECORDED", "DAILY_SUPPORT_PAID", "DAILY_SUPPORT_REMINDER", "SUPPORT_PAYMENT_REMINDER":
             return business ? .supportPayments : .list
         case "FUND_WEEK_ACTIVATED", "SUPPORTED_OPPORTUNITIES":
             return .opportunities
-        case "WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D":
+        case "WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D", "PAYEE_WALLET_CHANGED":
             if relatedModel == "Assignment", let id { return .assignment(id) }
             return .list
-        case "PASSWORD_CHANGED":
+        case "PASSWORD_CHANGED", "WAGE_WALLET_CHANGED":
             return .account
         default:
             break

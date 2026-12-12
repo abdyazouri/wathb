@@ -138,6 +138,7 @@ REST_FRAMEWORK = {
         "delete_account": "5/hour",
         "acknowledge_password": "10/hour",
         "change_password": "10/hour",
+        "wage_wallet": "10/hour",
     },
 }
 
@@ -191,10 +192,23 @@ NATIONAL_ID_HMAC_KEY = config("NATIONAL_ID_HMAC_KEY", default="")
 # On: the server initiates the transfer through PAYMENT_PROVIDER, and only if that
 # provider reports itself available (the Jawwal Pay adapter does not, until it exists).
 JAWWAL_PAY_AUTOMATIC = config("JAWWAL_PAY_AUTOMATIC", default=False, cast=bool)
+# «محفظة استلام الأجر» (accounts.wage_wallet): while off, the apps hide the choice and the server refuses changes, so
+# every worker is paid at Jawwal Pay on the registered phone. Turn on only after every business app in use names the
+# provider (docs/play-store/release-day.md, «محفظة استلام الأجر»).
+WAGE_WALLET_CHOICE_ENABLED = config("WAGE_WALLET_CHOICE_ENABLED", default=False, cast=bool)
+# The weekly reconciliation (reporting.reconciliation): a wage declared paid and not confirmed by the worker after
+# this many hours (also «الأجور المتأخرة», wages.views.AdminStaleWageListView), and a support payment the business has
+# not answered after this many days (fund daily and institution weekly alike).
+RECONCILIATION_WAGE_HOURS = config("RECONCILIATION_WAGE_HOURS", default=24, cast=int)
+RECONCILIATION_SUPPORT_DAYS = config("RECONCILIATION_SUPPORT_DAYS", default=3, cast=int)
 PAYMENT_PROVIDER = config("PAYMENT_PROVIDER", default="jawwal")
 IS_PRODUCTION = False
 
 APP_MIN_SUPPORTED_VERSION_CODE = config("APP_MIN_SUPPORTED_VERSION_CODE", default=1, cast=int)
+# The iPhone app's own minimum (CFBundleVersion, the build number): a lower build shows «يجب تحديث التطبيق» and
+# nothing else. 0 = off. IOS_APP_STORE_URL, when set, is the button's link (empty: the screen shows only the text).
+IOS_MIN_SUPPORTED_BUILD = config("IOS_MIN_SUPPORTED_BUILD", default=0, cast=int)
+IOS_APP_STORE_URL = config("IOS_APP_STORE_URL", default="")
 # Oldest consent version still accepted (accounts/consent.py). Release-day switch, with the line above.
 CONSENT_REQUIRED_VERSION = config("CONSENT_REQUIRED_VERSION", default=1, cast=int)
 APP_LATEST_VERSION_CODE = config("APP_LATEST_VERSION_CODE", default=1, cast=int)

@@ -283,6 +283,7 @@ struct AdminWorkersView: View {
     @State private var busy = false
     @State private var toast: String?
     @State private var suspendTarget: AdminWorker?
+    @State private var walletWorker: AdminWorker?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -315,6 +316,7 @@ struct AdminWorkersView: View {
         .navigationTitle("العمال")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toast)
+        .sheet(item: $walletWorker) { w in WorkerPayableAssignmentsSheet(worker: w) }
         .alert("إيقاف العامل", isPresented: Binding(get: { suspendTarget != nil }, set: { if !$0 { suspendTarget = nil } })) {
             Button("إيقاف", role: .destructive) { if let w = suspendTarget { act(w, "suspend") } }
             Button("إلغاء", role: .cancel) {}
@@ -338,6 +340,8 @@ struct AdminWorkersView: View {
                 Button("توثيق") { act(w, "verify") }.buttonStyle(PrimaryButtonStyle()).disabled(busy)
             }
             PasswordResetButton(accountName: w.fullName) { try await API.resetWorkerPassword(w.id) }
+            // The worker called: change the wallet frozen on an assignment the same day.
+            Button("محفظة الأجر") { walletWorker = w }.buttonStyle(OutlineButtonStyle(color: Brand.primary))
         }
         .card()
     }

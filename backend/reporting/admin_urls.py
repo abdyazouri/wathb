@@ -1,9 +1,10 @@
 from django.urls import path, include
-from reporting.views import PilotSummaryView, PilotSummaryExportView
+from reporting.views import PilotSummaryView, PilotSummaryExportView, ReconciliationExportView, ReconciliationView
 from accounts.views import (
     AdminBusinessListView, AdminBusinessResetPasswordView, AdminBusinessVerifyView, AdminWorkerListView,
     AdminWorkerResetPasswordView, AdminWorkerVerifyView,
 )
+from accounts.wage_wallet_api import AdminPayableAssignmentsView, AdminPayeeWalletView
 from audit.views import AuditLogView, RequestIpView
 from disputes.urls import admin_urlpatterns as dispute_admin_urls
 from funding.urls import admin_urlpatterns as funding_admin_urls
@@ -24,8 +25,13 @@ urlpatterns = [
     path("workers/<int:pk>/reset-password/", AdminWorkerResetPasswordView.as_view(), name="admin-worker-reset-password"),
     path("audit-log/", AuditLogView.as_view(), name="admin-audit-log"),
     path("request-ip/", RequestIpView.as_view(), name="admin-request-ip"),
+    path("assignments/<uuid:pk>/payee-wallet/", AdminPayeeWalletView.as_view(), name="admin-payee-wallet"),
+    path("workers/<int:pk>/payable-assignments/", AdminPayableAssignmentsView.as_view(),
+         name="admin-worker-payable-assignments"),
     path("reports/pilot-summary/", PilotSummaryView.as_view(), name="admin-pilot-summary"),
     path("reports/pilot-summary/export/", PilotSummaryExportView.as_view(), name="admin-pilot-summary-export"),
+    path("reconciliation/", ReconciliationView.as_view(), name="admin-reconciliation"),
+    path("reconciliation/export/", ReconciliationExportView.as_view(), name="admin-reconciliation-export"),
     path("disputes/stale-wages/", AdminStaleWageListView.as_view(), name="admin-stale-wages"),
     path("disputes/unpaid-wages/", AdminUnpaidWageListView.as_view(), name="admin-unpaid-wages"),
     path("observers/", include("observers.api_urls")),
@@ -54,6 +60,10 @@ urlpatterns = [
          name="admin-programme-suggested-businesses"),
     path("programmes/<int:pk>/businesses/", programmes_admin.ProgrammeBusinessesView.as_view(),
          name="admin-programme-businesses"),
+    path("programmes/<int:pk>/businesses/<int:pb_id>/payout-consent/", programmes_admin.PayoutConsentView.as_view(),
+         name="admin-payout-consent"),
+    path("programmes/<int:pk>/businesses/<int:pb_id>/payout-consent/withdraw/",
+         programmes_admin.PayoutConsentView.as_view(withdraw=True), name="admin-payout-consent-withdraw"),
     path("programmes/<int:pk>/businesses/<int:pb_id>/leave/", programmes_admin.ProgrammeBusinessLeaveView.as_view(),
          name="admin-programme-business-leave"),
     path("programmes/<int:pk>/summary/", programmes_admin.ProgrammeSummaryView.as_view(),

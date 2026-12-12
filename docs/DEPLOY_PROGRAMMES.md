@@ -44,6 +44,11 @@
 | `CHUFFED_WEBHOOK_SECRET` | حين يُعدّ الـwebhook على Chuffed | Chuffed لا يُصدره: تولّده أنت بالأمر أدناه، وتكتب القيمة نفسها في حقل **Signing secret** عند إضافة الـwebhook على Chuffed وفي Render | `/hooks/chuffed/` يرد 503 |
 | `ELIGIBILITY_HASH_KEY` | قبل أول رفع لقائمة مؤسسة (برامج LIST)، ولا يُغيَّر بعده | سلسلة عشوائية طويلة | رفع القائمة يفشل برسالة |
 | `OBSERVER_BASE_URL` (موجود) | روابط تعيين كلمة المرور لأعضاء المؤسسات | `https://wathb-api2.onrender.com` (الافتراضي) | — |
+| `WAGE_WALLET_CHOICE_ENABLED` | يوم إصدار «محفظة استلام الأجر» فقط، بعد تحديث التطبيقات (`docs/play-store/release-day.md`) | `true` / `false` | الافتراضي `false`: لا اختيار، والأجر على Jawwal Pay بالرقم المسجّل |
+| `IOS_MIN_SUPPORTED_BUILD` | يوم إصدار نسخة آيفون يجب أن يحدّث إليها الجميع | رقم البناء (CFBundleVersion) | الافتراضي `0`: لا إلزام |
+| `IOS_APP_STORE_URL` | حين توجد صفحة App Store | رابط | فارغ: شاشة التحديث بلا زر |
+| `RECONCILIATION_WAGE_HOURS` | لا يلزم | عدد ساعات | الافتراضي `24`: الأجر المعلن غير المؤكد بعده يظهر في المطابقة وفي «الأجور المتأخرة» (`docs/RECONCILIATION.md`) |
+| `RECONCILIATION_SUPPORT_DAYS` | لا يلزم | عدد أيام | الافتراضي `3`: دفعة الدعم غير المؤكدة بعده تظهر في المطابقة |
 | `TRUSTED_PROXY_HOPS` | لا يلزم إن صحّ الافتراضي (انظر أدناه) | عدد صحيح: كم مدخلًا من يمين X-Forwarded-For أضافه وكلاء Render | الافتراضي ١: آخر مدخل، الذي يضيفه وكيل Render |
 
 **عنوان العميل (`yawmiyati/request_ip.py`):** دالة واحدة لكل سجلات التدقيق والحدود لكل عنوان (قفل دخول المتبرّع، وحد رموز SMS، وحد محاولات الدخول، وقفل دخول المؤسسات والمراقبين). تأخذ المدخل رقم `TRUSTED_PROXY_HOPS` من يمين X-Forwarded-For، لا أول مدخل: أول مدخل يكتبه العميل كما يشاء.

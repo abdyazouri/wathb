@@ -35,11 +35,16 @@ object PushRouting {
         "COMPLETION_AUTO_CONFIRMED", "JOB_CREATED_BY_ADMIN", "JOB_PUBLISHED_BY_ADMIN", "ADMIN_ANNOUNCEMENT",
         "SUPPORT_PAYMENT_RECORDED", "FUND_WEEK_ACTIVATED", "SUPPORTED_OPPORTUNITIES", "DAILY_SUPPORT_PAID",
         "WORKER_ABSENCE", "SMS_ALERT", "PASSWORD_CHANGED", "DAILY_SUPPORT_NOT_RECEIVED",
+        "WAGE_WALLET_CHANGED", "PAYEE_WALLET_CHANGED", "DAILY_SUPPORT_REMINDER", "SUPPORT_PAYMENT_REMINDER",
     )
 
-    private val SUPPORT_PAYMENT_TYPES = setOf("SUPPORT_PAYMENT_RECORDED", "DAILY_SUPPORT_PAID")
+    private val SUPPORT_PAYMENT_TYPES = setOf(
+        "SUPPORT_PAYMENT_RECORDED", "DAILY_SUPPORT_PAID", "DAILY_SUPPORT_REMINDER", "SUPPORT_PAYMENT_REMINDER",
+    )
     private val OPPORTUNITY_TYPES = setOf("FUND_WEEK_ACTIVATED", "SUPPORTED_OPPORTUNITIES")
-    private val ASSIGNMENT_TYPES = setOf("WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D")
+    private val ASSIGNMENT_TYPES = setOf("WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D", "PAYEE_WALLET_CHANGED")
+    /** The worker's own settings («محفظة استلام الأجر» is in the account). */
+    private val ACCOUNT_TYPES = setOf("PASSWORD_CHANGED", "WAGE_WALLET_CHANGED")
 
     /** The notifications list of this role. */
     fun notificationsRoute(role: String?): String? = when (role) {
@@ -67,7 +72,7 @@ object PushRouting {
                 if (role == "BUSINESS") NotificationDestination.Route(Screen.SupportPayments.route) else notifications
             type in OPPORTUNITY_TYPES -> NotificationDestination.Home(HomeTab.JOBS)
             type in ASSIGNMENT_TYPES -> assignmentOrWage(role, model, id) ?: notifications
-            type == "PASSWORD_CHANGED" -> NotificationDestination.Home(HomeTab.ACCOUNT)
+            type in ACCOUNT_TYPES -> NotificationDestination.Home(HomeTab.ACCOUNT)
             else -> byRelated(role, model, id) ?: notifications
         }
     }

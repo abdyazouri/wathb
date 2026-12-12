@@ -1,4 +1,3 @@
-import csv
 from django.http import HttpResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -8,6 +7,7 @@ from assignments.models import Assignment, AssignmentStatus
 from wages.models import WageObligation, WageObligationStatus
 from disputes.models import Dispute, DisputeStatus
 from jobs.models import JobListing, JobListingStatus, JobApplication
+from yawmiyati import csv_safe
 
 
 def _auto_confirm_all_pending():
@@ -42,10 +42,7 @@ class PilotSummaryExportView(APIView):
         data = _compute_pilot_summary()
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = 'attachment; filename="pilot_summary.csv"'
-        writer = csv.writer(response)
-        writer.writerow(["Metric", "Value"])
-        for key, value in data.items():
-            writer.writerow([key, value])
+        csv_safe.write(response, ["Metric", "Value"], data.items())
         return response
 
 
@@ -104,3 +101,53 @@ def _compute_pilot_summary():
         "disputes_opened": disputes_opened,
         "disputes_resolved": disputes_resolved,
     }
+
+
+def _week(request):
+    """?week=YYYY-MM-DD (any day of it), default this week; None when it is not a date."""
+    import datetime
+    from django.utils import timezone
+    raw = request.query_params.get("week")
+    if not raw:
+        return timezone.localdate()
+    try:
+        return datetime.date.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+class ReconciliationView(APIView):
+    """GET /api/v1/admin/reconciliation/?week=YYYY-MM-DD — reporting.reconciliation: per week (Saturday to Friday),
+    what does not match yet, with counts per section and the thresholds."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        from reporting import reconciliation
+        week = _week(request)
+        if week is None:
+            return Response({"detail": "الأسبوع بصيغة YYYY-MM-DD."}, status=400)
+        return Response(reconciliation.for_admin(week))
+
+
+class ReconciliationExportView(APIView):
+    """GET /api/v1/admin/reconciliation/export/?week= — the same as CSV (no worker names or phones); audited."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        import io
+        from audit.models import AuditEvent
+        from reporting import reconciliation
+        from yawmiyati.request_ip import client_ip
+        week = _week(request)
+        if week is None:
+            return Response({"detail": "الأسبوع بصيغة YYYY-MM-DD."}, status=400)
+        report = reconciliation.for_admin(week)
+        out = io.StringIO()
+        rows = reconciliation.csv_rows(report)
+        csv_safe.write(out, reconciliation.CSV_HEADER, rows)
+        AuditEvent.objects.create(actor=request.user, action="reconciliation_downloaded", model_name="Report",
+                                  object_id=report["week_start"], details={"rows": len(rows)},
+                                  ip_address=client_ip(request))
+        response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="wathb-reconciliation-{report["week_start"]}.csv"'
+        return response

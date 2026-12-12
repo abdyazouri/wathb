@@ -32,3 +32,17 @@ class AppConfigViewTest(APITestCase):
         self.assertEqual(data["latest_version_code"], 5)
         self.assertEqual(data["apk_download_url"], "https://example.com/wathb.apk")
         self.assertEqual(data["support_whatsapp"], "+970599000000")
+
+
+class IosMinimumBuildTest(APITestCase):
+    URL = "/api/v1/app/config/"
+
+    def test_off_by_default(self):
+        data = self.client.get(self.URL).json()
+        self.assertEqual((data["ios_min_supported_build"], data["ios_app_store_url"]), (0, ""))
+
+    @override_settings(IOS_MIN_SUPPORTED_BUILD=11, IOS_APP_STORE_URL="https://apps.apple.com/app/id1")
+    def test_from_settings(self):
+        data = self.client.get(self.URL).json()
+        self.assertEqual((data["ios_min_supported_build"], data["ios_app_store_url"]),
+                         (11, "https://apps.apple.com/app/id1"))

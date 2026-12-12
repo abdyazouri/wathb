@@ -712,12 +712,16 @@ def business_day_json(d, reminders=None):
         "confirmed": d.confirmed, "counted": d.counted, "workers_total": len(d.workers),
         "rate": ils(d.rate), "amount": ils(d.amount),
         "wallet": {"number": wallet, "provider": d.business.support_wallet_provider} if wallet else None,
-        "payment": {"reference": d.payment.reference, "recorded_at": d.payment.recorded_at.isoformat(),
+        "payment": {"id": d.payment.pk, "reference": d.payment.reference, "recorded_at": d.payment.recorded_at.isoformat(),
                     # the business's answer: confirmed receipt, «لم يصلني», or not yet
                     "business_status": d.payment.business_status,
                     "business_status_display": d.payment.get_business_status_display(),
                     "business_responded_at": d.payment.business_responded_at.isoformat()
-                    if d.payment.business_responded_at else None}
+                    if d.payment.business_responded_at else None,
+                    # «تم الحل» for a «لم يصلني» (optional for the apps)
+                    "admin_resolved_at": d.payment.admin_resolved_at.isoformat()
+                    if d.payment.admin_resolved_at else None,
+                    "admin_resolution_notes": d.payment.admin_resolution_notes}
         if d.payment else None,
         "blocked_reason": "يتجاوز المبلغ المحجوز لهذا الأسبوع" if daily.over_reserve(d) else None,
         "workers": [{"assignment_id": str(w.assignment_id), "name": w.name, "status": w.status,
@@ -752,6 +756,50 @@ class DailyListView(FundAdminView):
         return Response([{"date": day.isoformat(), "days": rows} for day, rows in sorted(groups.items(), reverse=True)])
 
 
+DAILY_FILE_HEADER = ["key", "date", "programme", "business_id", "business", "confirmed_workers", "counted_workers",
+                     "rate_ils", "amount_ils", "wallet", "wallet_provider", "note"]
+
+
+class DailyReadyFileView(FundAdminView):
+    """GET daily/ready.csv?from&to&programme — the business-days «جاهز للدفع», one line each, for paying from Wathb's
+    wallet: support wallet and provider, the confirmed and counted workers (counts only) and the rate, so amount =
+    counted × rate can be checked. No worker names or phones. Recording stays one reference per day (daily/pay/).
+    The download is audited, never with the wallets."""
+
+    def get(self, request):
+        import io
+        from django.http import HttpResponse
+        from fund import daily
+        from programmes.models import FundingPath, Programme
+        from programmes.payout import shekels
+        today = timezone.localdate()
+        try:
+            start = datetime.date.fromisoformat(request.query_params["from"]) if request.query_params.get("from") \
+                else today - datetime.timedelta(days=21)
+            end = datetime.date.fromisoformat(request.query_params["to"]) if request.query_params.get("to") else today
+        except ValueError:
+            return Response({"detail": "التاريخ بصيغة YYYY-MM-DD."}, status=400)
+        programmes = Programme.objects.filter(funding_path=FundingPath.FUND)
+        if request.query_params.get("programme", "").isdigit():
+            programmes = programmes.filter(pk=request.query_params["programme"])
+        days = [d for d in daily.business_days(programmes, start, end) if d.state == "READY"]
+        from yawmiyati import csv_safe
+        out = io.StringIO()
+        rows = []
+        for d in sorted(days, key=lambda d: (d.date, d.programme.pk, d.business.pk)):
+            wallet = d.business.support_wallet
+            note = "over_reserve" if daily.over_reserve(d) else ("" if wallet else "no_wallet")
+            rows.append([d.key, d.date.isoformat(), d.programme.name, d.business.pk, d.business.legal_name,
+                         d.confirmed, d.counted, shekels(d.rate), shekels(d.amount), wallet or "",
+                         d.business.support_wallet_provider if wallet else "", note])
+        csv_safe.write(out, DAILY_FILE_HEADER, rows)
+        services.audit(request.user, "fund_daily_file_downloaded", "DailyPayment", "", start=start.isoformat(),
+                       end=end.isoformat(), rows=len(days))
+        response = HttpResponse("\ufeff" + out.getvalue(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="wathb-fund-daily-{start}-{end}.csv"'
+        return response
+
+
 class DailyPayView(FundAdminView):
     """POST daily/pay/ {"programme", "business", "date", "reference"} — a READY business-day, paid from Wathb's
     wallet to the business's support wallet; the business is told."""
@@ -780,6 +828,34 @@ class DailyPayView(FundAdminView):
             return Response({"error": str(exc), "detail": messages.get(str(exc), str(exc))},
                             status={"no_day": 404, "already_paid": 409}.get(str(exc), 400))
         return Response(business_day_json(daily.business_day(programme, business, date)), status=201)
+
+
+class DailyResolveView(FundAdminView):
+    """POST daily/payments/<id>/resolve/ {"notes"} — «تم الحل»: the admin closes a «لم يصلني» after talking to both
+    sides. Audited; the payment itself does not change, and it no longer counts as open in the reconciliation."""
+
+    def post(self, request, pk):
+        from django.db import transaction
+        from fund import daily
+        from fund.models import DailyPayment
+        from programmes.models import BusinessConfirmation
+        from yawmiyati.request_ip import client_ip
+        notes = str(request.data.get("notes") or "").strip()
+        with transaction.atomic():
+            payment = DailyPayment.objects.select_for_update().filter(
+                pk=pk, business_status=BusinessConfirmation.NOT_RECEIVED).first()
+            if payment is None:
+                return Response(NOT_FOUND, status=404)
+            if not notes:
+                return Response({"error": "notes", "detail": "اكتب ملاحظات الحل."}, status=400)
+            if payment.admin_resolved_at:
+                return Response({"detail": "حُلّ هذا البند من قبل."}, status=409)
+            payment.admin_resolved_at = timezone.now()
+            payment.admin_resolution_notes = notes[:1000]
+            payment.save(update_fields=["admin_resolved_at", "admin_resolution_notes"])
+            services.audit(request.user, "daily_support_issue_resolved", "DailyPayment", payment.pk,
+                           ip=client_ip(request), notes=notes[:200])
+        return Response(business_day_json(daily.business_day(payment.programme, payment.business, payment.work_date)))
 
 
 class DailyAbsentView(FundAdminView):

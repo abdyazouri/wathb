@@ -78,6 +78,14 @@ class VerificationStatus(models.TextChoices):
     SUSPENDED = "SUSPENDED", "موقوفة"
 
 
+class WalletProvider(models.TextChoices):
+    """Where a worker receives wages: each takes a Palestinian mobile number (the same values as
+    jobs.PaymentMethod). The names the apps show are accounts.wage_wallet.APP_NAMES."""
+    JAWWAL_PAY = "JAWWAL_PAY", "جوال باي"
+    PALPAY = "PALPAY", "بال باي"
+    BANK_OF_PALESTINE = "BANK_OF_PALESTINE", "بنك فلسطين"
+
+
 class WorkerProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="worker_profile")
     # Test data (e.g. the Google Play review worker): see accounts/test_data.py.
@@ -89,6 +97,13 @@ class WorkerProfile(models.Model):
     experience_summary = models.TextField(blank=True)
     national_id_hash = models.CharField(max_length=64, blank=True)
     is_available = models.BooleanField(default=True)
+    # «محفظة استلام الأجر» (accounts.wage_wallet): the provider and an E.164 mobile number; an empty wage_wallet is
+    # the registered phone. Frozen on each assignment when the worker accepts it. Changed only behind
+    # WAGE_WALLET_CHOICE_ENABLED, with an SMS code to the registered number (or the password when codes are off).
+    wage_wallet_provider = models.CharField(max_length=30, choices=WalletProvider.choices,
+                                            default=WalletProvider.JAWWAL_PAY, db_default=WalletProvider.JAWWAL_PAY)
+    wage_wallet = models.CharField(max_length=20, blank=True, default="", db_default="",
+                                   help_text="E.164; empty: the registered phone.")
 
     def set_national_id(self, raw_id: str) -> None:
         from accounts.utils import hash_national_id

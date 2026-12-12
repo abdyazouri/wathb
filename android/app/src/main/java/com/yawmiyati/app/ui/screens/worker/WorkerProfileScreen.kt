@@ -143,6 +143,8 @@ fun WorkerProfileScreen(
                         )
                         // «تأكيد رقمي» / «رقم مؤكَّد» (only with sms_otp_enabled).
                         com.yawmiyati.app.ui.components.PhoneVerificationSection()
+                        // «محفظة استلام الأجر» (only with wage_wallet_choice_enabled).
+                        com.yawmiyati.app.ui.components.WageWalletSection()
                         if (profile.isVerified) {
                             Text(
                                 text = "موثّق ✓",

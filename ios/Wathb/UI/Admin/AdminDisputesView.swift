@@ -10,6 +10,7 @@ struct AdminDisputesView: View {
     @State private var toast: String?
     @State private var settle: SettleTarget?
     @State private var callResult: WageObligation?
+    @State private var walletFor: WageObligation?
     @Environment(\.openURL) private var openURL
 
     struct SettleTarget: Identifiable {
@@ -61,6 +62,9 @@ struct AdminDisputesView: View {
                 await load()
             }
         }
+        .sheet(item: $walletFor) { wage in
+            PayeeWalletSheet(assignment: wage.assignment, jobTitle: wage.jobTitle) { message in toast = message }
+        }
         .sheet(item: $callResult) { wage in
             // «نتيجة المكالمة»: the worker confirmed or denied receiving the wage by phone.
             NotesSheet(title: "نتيجة المكالمة", message: "اختر ما قاله العامل ثم اكتب ملاحظات المكالمة.",
@@ -91,6 +95,8 @@ struct AdminDisputesView: View {
             Text(w.jobTitle).font(.wathb(15))
             Text(w.amountDisplay.arabicAmount).font(.wathb(18, .bold)).foregroundStyle(Brand.error)
             Text("مستحق منذ: \(ArabicFormat.date(w.dueDate))").font(.wathb(13)).foregroundStyle(Brand.muted)
+            // The worker cannot receive at the wallet frozen on this assignment (before the wage is declared).
+            Button("تغيير محفظة الأجر") { walletFor = w }.font(.wathb(14))
         }
         .card()
     }

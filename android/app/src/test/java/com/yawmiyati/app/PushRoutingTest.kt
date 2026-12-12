@@ -111,6 +111,15 @@ class PushRoutingTest {
         listOf(
             "SUPPORT_PAYMENT_RECORDED", "DAILY_SUPPORT_PAID", "FUND_WEEK_ACTIVATED", "SUPPORTED_OPPORTUNITIES",
             "WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D", "PASSWORD_CHANGED",
+            "WAGE_WALLET_CHANGED", "PAYEE_WALLET_CHANGED", "DAILY_SUPPORT_REMINDER", "SUPPORT_PAYMENT_REMINDER",
         ).forEach { assertTrue(it, it in PushRouting.KNOWN_TYPES) }
+    }
+
+    @Test fun theWalletAndSupportReminders() {
+        assertEquals(route(Screen.SupportPayments.route), dest("BUSINESS", "SupportPayment", "7", type = "SUPPORT_PAYMENT_REMINDER"))
+        assertEquals(route(Screen.SupportPayments.route), dest("BUSINESS", "Programme", "3", type = "DAILY_SUPPORT_REMINDER"))
+        assertEquals(Home(HomeTab.ACCOUNT), dest("WORKER", "WorkerProfile", "9", type = "WAGE_WALLET_CHANGED"))
+        assertEquals(route(Screen.BusinessAssignmentById.createRoute("a-1")),
+            dest("BUSINESS", "Assignment", "a-1", type = "PAYEE_WALLET_CHANGED"))
     }
 }

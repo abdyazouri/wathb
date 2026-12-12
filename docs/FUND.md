@@ -197,7 +197,15 @@
   - «تسجيل الدفع» برقم التحويل، لليوم الجاهز فقط.
   - تصل المنشأة رسالة: «وصلتكم حصة الدعم عن يوم [التاريخ]: [المبلغ]».
   - رسالة التفعيل للمنشآت تضيف: «حصتكم تُصرف يوميًا بعد أن يؤكد كل عمالكم استلام أجورهم.»
-- **«محفظة استلام الدعم»** (`support_wallet` والمزوّد): يضبطها المشرف من صفحة المنشأة. لا تظهر للمتبرعين ولا للمؤسسات، ولا في التقارير ولا في سجل التدقيق.
+- **«محفظة استلام الدعم»** (`support_wallet` والمزوّد): يضبطها المشرف من صفحة المنشأة. لا تظهر للمتبرعين، ولا في التقارير ولا في سجل التدقيق. ولا تظهر للمؤسسات إلا في ملف الدفع لدور FINANCE، لبرنامج وافقت المنشأة فيه على مشاركتها (`docs/PROGRAMMES.md`، «ملف الدفع»).
+- **ملف الدفع اليومي** (`GET daily/ready.csv?from=&to=&programme=`، للمشرف فقط):
+  - **الأيام:** «جاهز للدفع» فقط، سطر لكل يوم، ليُدفع من تطبيق المحفظة.
+  - **الأعمدة:** `key`، و`date`، و`programme`، و`business_id`، و`business`، و`confirmed_workers`، و`counted_workers`، و`rate_ils`، و`amount_ils`، و`wallet`، و`wallet_provider`، و`note`.
+    - `note` يكون `no_wallet` أو `over_reserve` أو فارغًا.
+    - المبلغ = `counted_workers` × `rate_ils`. أعداد العمال أعداد فقط، بلا اسم ولا هاتف.
+  - يُسجَّل التنزيل في سجل التدقيق دون المحافظ.
+  - **في الآيفون:** زر مشاركة في «الدفع اليومي».
+  - يبقى تسجيل الدفع رقمًا لكل يوم كما هو، فلا دفع جماعي في غزة.
 - **ما يقرأ الدفع اليومي:** حساب الاستعمال، وبوابة المتبرّع، وملخّص البرنامج، والتسوية.
   - المستحق النهائي للأسبوع = أيامه المدفوعة والجاهزة، وما لم يُدفع يعود إلى الوعاء.
   - أسطر الكشف الأسبوعي لبرامج الصندوق لم تعد تُدفع، وفي مكانها رابط إلى «الدفع اليومي».
@@ -206,6 +214,12 @@
   - `GET daily/?from=&to=&programme=`: أيام المنشآت حسب التاريخ.
   - `POST daily/pay/` `{"programme", "business", "date", "reference"}`.
   - `POST daily/absent/` `{"assignment"}`.
+  - `POST daily/payments/<id>/resolve/` `{"notes"}`: «تم الحل» لدفعة قالت عنها المنشأة «لم يصلني».
+    - الملاحظة إلزامية، والحل مرة واحدة ويُسجَّل في سجل التدقيق.
+    - الدفعة نفسها لا تتغيّر.
+    - بعده لا تُعدّ مفتوحة في المطابقة الأسبوعية.
+    - تظهر في `payment` بالحقلين `admin_resolved_at` و`admin_resolution_notes`.
+    - في الآيفون: زر «تم الحل» على اليوم في «الدفع اليومي».
 - **المنشأة («دفعات الدعم»، مع دفعات المؤسسات الأسبوعية، الأحدث أولًا):**
   - `GET /api/v1/programmes/daily-support/`: أيامها هي فقط. لكل يوم: التاريخ والبرنامج وعدد العمال والمبلغ والحالة (وصلتكم، بانتظار التحويل، بانتظار تأكيد العمال، موقوفة لشكوى) ووقت الدفع ورقم التحويل محجوبًا إلا آخر ٤ خانات.
   - `POST …/daily-support/<payment_id>/confirm/` أو `…/not-received/` مرة واحدة، مع حدث في سجل التدقيق. «لم يصلني» يُرسل إشعارًا للمشرفين.
@@ -335,7 +349,7 @@ POST /api/v1/admin/fund/transfers/
 - **في الإنتاج:** لا بد من ضبطهما قبل أول حملة حقيقية، ولا يُغيَّر `DONOR_REF_HASH_KEY` بعدها وإلا لن تطابق الأرقام المرجعية القديمة.
 
 ## الترحيلات والاختبارات
-- **الترحيلات:** `fund 0009_transfer_crypto_route` (حقول مسار العملة المشفّرة في دفعة التحويل، كلها اختيارية: النصوص بقيمة افتراضية في قاعدة البيانات والأرقام تقبل الفراغ؛ و`Donation.broker_fee_share`)، و`fund 0008_impact_and_fallback_hours` (الفئة المقترحة، و`fallback_hours` = ١٢ بدل `fallback_days`، و`estimated_rate_agorot`)، و`fund 0001_initial`، و`fund 0002_weekly_check`، و`fund 0003_reference_last4`، و`fund 0004_daily_payments`، و`accounts 0015_support_wallet`، و`notifications 0009_daily_notification_types`، و`notifications 0008_fund_notification_types`، و`accounts 0014_businessprofile_public_name_consent`.
+- **الترحيلات:** `fund 0010_daily_payment_resolution` (`DailyPayment.admin_resolved_at` يقبل الفراغ، و`admin_resolution_notes` بقيمة افتراضية فارغة في قاعدة البيانات)، و`fund 0009_transfer_crypto_route` (حقول مسار العملة المشفّرة في دفعة التحويل، كلها اختيارية: النصوص بقيمة افتراضية في قاعدة البيانات والأرقام تقبل الفراغ؛ و`Donation.broker_fee_share`)، و`fund 0008_impact_and_fallback_hours` (الفئة المقترحة، و`fallback_hours` = ١٢ بدل `fallback_days`، و`estimated_rate_agorot`)، و`fund 0001_initial`، و`fund 0002_weekly_check`، و`fund 0003_reference_last4`، و`fund 0004_daily_payments`، و`accounts 0015_support_wallet`، و`notifications 0009_daily_notification_types`، و`notifications 0008_fund_notification_types`، و`accounts 0014_businessprofile_public_name_consent`.
 - **الاختبارات** (`fund/tests/test_fund.py`):
   - التوقيع الصحيح والخاطئ، والتكرار، وتحليل النص، واستيراد الملف دون تكرار.
   - تقسيم أكبر باقٍ، والرسوم، والأرصدة، ومنع النزول تحت الصفر.

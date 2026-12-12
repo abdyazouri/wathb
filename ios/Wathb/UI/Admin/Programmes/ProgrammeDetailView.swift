@@ -11,6 +11,7 @@ struct ProgrammeDetailView: View {
     @State private var editing = false
     @State private var adding = false
     @State private var ending: ProgrammeMembership?
+    @State private var consenting: ConsentTarget?
     @State private var simulating = false
     @State private var toast: String?
     @State private var reloadToken = 0
@@ -65,6 +66,22 @@ struct ProgrammeDetailView: View {
                 Task { await load() }
             }
         }
+        .sheet(item: $consenting) { target in
+            NotesSheet(title: target.withdraw ? "سحب موافقة المحفظة" : "موافقة على مشاركة المحفظة",
+                       message: target.withdraw
+                           ? "لن تظهر محفظة «\(target.membership.name)» في ملف الدفع للمؤسسة بعد الآن."
+                           : "تظهر محفظة استلام الدعم لـ«\(target.membership.name)» في ملف الدفع لقسم المالية في المؤسسة. اكتب كيف وافقت المنشأة، مثل «وافق بالتلفون يوم كذا».",
+                       subtitle: target.membership.name) { _, note in
+                if target.withdraw {
+                    _ = try await API.withdrawPayoutConsent(programme: id, membership: target.membership.id, note: note)
+                    toast = "سُحبت الموافقة"
+                } else {
+                    _ = try await API.recordPayoutConsent(programme: id, membership: target.membership.id, note: note)
+                    toast = "سُجّلت الموافقة"
+                }
+                await load()
+            }
+        }
         .alert("إنهاء المشاركة", isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } }),
                presenting: ending) { m in
             Button("إنهاء المشاركة اليوم", role: .destructive) { end(m) }
@@ -116,9 +133,28 @@ struct ProgrammeDetailView: View {
                 } else if p.stage != "ENDED" {
                     Button("إنهاء المشاركة", role: .destructive) { ending = m }.font(.wathb(14, .medium))
                 }
+                if p.fundingPath != "FUND" { consentLine(m) }
             }
             .card()
         }
+    }
+
+    /// Whether the institution's FINANCE file shows this business's support wallet (its consent, recorded here).
+    @ViewBuilder private func consentLine(_ m: ProgrammeMembership) -> some View {
+        if let consent = m.payoutWalletConsent {
+            Text("وافقت على مشاركة محفظة الدعم مع المؤسسة (\(ArabicFormat.date(consent.at))): \(consent.note)")
+                .font(.wathb(13)).foregroundStyle(Brand.muted)
+            Button("سحب الموافقة") { consenting = ConsentTarget(membership: m, withdraw: true) }.font(.wathb(14))
+        } else {
+            Button("تسجيل موافقتها على مشاركة المحفظة") { consenting = ConsentTarget(membership: m, withdraw: false) }
+                .font(.wathb(14))
+        }
+    }
+
+    struct ConsentTarget: Identifiable {
+        let membership: ProgrammeMembership
+        let withdraw: Bool
+        var id: String { "\(membership.id)-\(withdraw)" }
     }
 
     private func capLine(_ m: ProgrammeMembership) -> String {

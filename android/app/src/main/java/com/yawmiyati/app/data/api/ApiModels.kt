@@ -452,7 +452,13 @@ data class PaymentInfoResponse(
     @SerializedName("business_wallet") val businessWallet: String? = null,
     @SerializedName("needs_wallet") val needsWallet: Boolean,
     val attempt: PaymentAttemptInfo? = null,
-)
+    /** Where the worker receives this wage, frozen at acceptance: "Jawwal Pay", "PalPay", «بنك فلسطين».
+     *  Absent from older servers. */
+    @SerializedName("worker_wallet_provider_name") val workerWalletProviderName: String? = null,
+) {
+    /** The provider to name on the screen; Jawwal Pay when the server does not say. */
+    val walletProviderName: String get() = workerWalletProviderName?.takeIf { it.isNotBlank() } ?: "Jawwal Pay"
+}
 
 data class PaymentAttemptInfo(
     val status: String,                       // INITIATED | SUCCEEDED | FAILED | UNKNOWN
@@ -649,3 +655,26 @@ data class DailySupportResponse(
     val canAnswer: Boolean get() = canRespond && paymentId != null
 }
 
+
+// ── «محفظة استلام الأجر» ──
+
+data class WalletProviderOption(val value: String, val name: String)
+
+/** GET/POST workers/wage-wallet/. verification: "sms" (a code to the registered number) or "password". */
+data class WageWalletResponse(
+    val enabled: Boolean = false,
+    val provider: String = "JAWWAL_PAY",
+    @SerializedName("provider_name") val providerName: String = "Jawwal Pay",
+    val wallet: String = "",
+    @SerializedName("uses_registered_phone") val usesRegisteredPhone: Boolean = true,
+    val providers: List<WalletProviderOption> = emptyList(),
+    val verification: String = "sms",
+)
+
+/** wallet: "" for the registered phone. Exactly one of code / currentPassword (nulls are not sent). */
+data class WageWalletChangeRequest(
+    val provider: String,
+    val wallet: String,
+    val code: String? = null,
+    @SerializedName("current_password") val currentPassword: String? = null,
+)
