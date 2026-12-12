@@ -650,6 +650,8 @@ data class DailySupportResponse(
     @SerializedName("status_display") val statusDisplay: String? = null,
     @SerializedName("responded_at") val respondedAt: String? = null,
     @SerializedName("can_respond") val canRespond: Boolean = false,
+    /** Who pays: «دعم يومي من {المؤسسة}، يدفعه وَثْب» or «دعم يومي من صندوق وَثْب»; absent from an older server. */
+    @SerializedName("source_display") val sourceDisplay: String? = null,
 ) {
     /** «استلمت» / «لم يصلني» are offered only for a paid day not answered yet. */
     val canAnswer: Boolean get() = canRespond && paymentId != null
