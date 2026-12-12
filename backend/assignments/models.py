@@ -39,6 +39,10 @@ class Assignment(models.Model):
         related_name="assignment",
     )
     terms_snapshot = models.JSONField(help_text="Immutable snapshot of job terms at acceptance time")
+    # The worker's wage wallet when they accepted (accounts.wage_wallet.frozen). Empty on older rows: the worker's
+    # registered phone at Jawwal Pay, as before.
+    payee_wallet = models.CharField(max_length=20, blank=True, default="", db_default="")
+    payee_wallet_provider = models.CharField(max_length=30, blank=True, default="", db_default="")
     status = models.CharField(
         max_length=20,
         choices=AssignmentStatus.choices,

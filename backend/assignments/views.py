@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts import wage_wallet
 from accounts.models import Role
 from accounts.permissions import IsWorker, IsBusiness
 from assignments.models import (
@@ -87,9 +88,11 @@ class AssignmentAcceptView(APIView):
 
         snapshot = assignment.job.material_terms_snapshot()
         assignment.terms_snapshot = snapshot
+        wage_wallet.freeze(assignment)  # with the terms: a later change of wallet does not reach this assignment
         assignment.status = AssignmentStatus.ACCEPTED
         assignment.accepted_at = timezone.now()
-        assignment.save(update_fields=["terms_snapshot", "status", "accepted_at"])
+        assignment.save(update_fields=["terms_snapshot", "payee_wallet", "payee_wallet_provider", "status",
+                                       "accepted_at"])
 
         application = assignment.application
         application.status = ApplicationStatus.ACCEPTED

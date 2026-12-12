@@ -38,6 +38,8 @@ class NotificationType(models.TextChoices):
     SMS_ALERT = "SMS_ALERT", "تنبيه الرسائل النصية"
     PASSWORD_CHANGED = "PASSWORD_CHANGED", "تغيير كلمة المرور"
     DAILY_SUPPORT_NOT_RECEIVED = "DAILY_SUPPORT_NOT_RECEIVED", "منشأة لم تصلها حصة يومية"
+    WAGE_WALLET_CHANGED = "WAGE_WALLET_CHANGED", "تغيير محفظة استلام الأجر"
+    PAYEE_WALLET_CHANGED = "PAYEE_WALLET_CHANGED", "المشرف غيّر محفظة العامل لفرصة عمل"
 
 
 class Notification(models.Model):

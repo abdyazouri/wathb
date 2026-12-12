@@ -138,6 +138,7 @@ REST_FRAMEWORK = {
         "delete_account": "5/hour",
         "acknowledge_password": "10/hour",
         "change_password": "10/hour",
+        "wage_wallet": "10/hour",
     },
 }
 
@@ -191,6 +192,10 @@ NATIONAL_ID_HMAC_KEY = config("NATIONAL_ID_HMAC_KEY", default="")
 # On: the server initiates the transfer through PAYMENT_PROVIDER, and only if that
 # provider reports itself available (the Jawwal Pay adapter does not, until it exists).
 JAWWAL_PAY_AUTOMATIC = config("JAWWAL_PAY_AUTOMATIC", default=False, cast=bool)
+# «محفظة استلام الأجر» (accounts.wage_wallet): while off, the apps hide the choice and the server refuses changes, so
+# every worker is paid at Jawwal Pay on the registered phone. Turn on only after every business app in use names the
+# provider (docs/play-store/release-day.md, «محفظة استلام الأجر»).
+WAGE_WALLET_CHOICE_ENABLED = config("WAGE_WALLET_CHOICE_ENABLED", default=False, cast=bool)
 PAYMENT_PROVIDER = config("PAYMENT_PROVIDER", default="jawwal")
 IS_PRODUCTION = False
 

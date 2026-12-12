@@ -44,6 +44,7 @@
 | `CHUFFED_WEBHOOK_SECRET` | حين يُعدّ الـwebhook على Chuffed | Chuffed لا يُصدره: تولّده أنت بالأمر أدناه، وتكتب القيمة نفسها في حقل **Signing secret** عند إضافة الـwebhook على Chuffed وفي Render | `/hooks/chuffed/` يرد 503 |
 | `ELIGIBILITY_HASH_KEY` | قبل أول رفع لقائمة مؤسسة (برامج LIST)، ولا يُغيَّر بعده | سلسلة عشوائية طويلة | رفع القائمة يفشل برسالة |
 | `OBSERVER_BASE_URL` (موجود) | روابط تعيين كلمة المرور لأعضاء المؤسسات | `https://wathb-api2.onrender.com` (الافتراضي) | — |
+| `WAGE_WALLET_CHOICE_ENABLED` | يوم إصدار «محفظة استلام الأجر» فقط، بعد تحديث التطبيقات (`docs/play-store/release-day.md`) | `true` / `false` | الافتراضي `false`: لا اختيار، والأجر على Jawwal Pay بالرقم المسجّل |
 | `TRUSTED_PROXY_HOPS` | لا يلزم إن صحّ الافتراضي (انظر أدناه) | عدد صحيح: كم مدخلًا من يمين X-Forwarded-For أضافه وكلاء Render | الافتراضي ١: آخر مدخل، الذي يضيفه وكيل Render |
 
 **عنوان العميل (`yawmiyati/request_ip.py`):** دالة واحدة لكل سجلات التدقيق والحدود لكل عنوان (قفل دخول المتبرّع، وحد رموز SMS، وحد محاولات الدخول، وقفل دخول المؤسسات والمراقبين). تأخذ المدخل رقم `TRUSTED_PROXY_HOPS` من يمين X-Forwarded-For، لا أول مدخل: أول مدخل يكتبه العميل كما يشاء.

@@ -84,6 +84,8 @@ class PaymentDeclaration(models.Model):
     payment_date = models.DateField()
     payment_method = models.CharField(max_length=30, choices=PaymentMethod.choices)
     transaction_reference = models.CharField(max_length=200, blank=True)
+    # The wallet the business says it paid: the assignment's frozen wage wallet (empty on older rows).
+    payee_wallet = models.CharField(max_length=20, blank=True, default="", db_default="")
     # True when the payment provider itself confirmed the transfer (automatic mode).
     # Only these are acknowledged automatically after 24 hours; manual declarations
     # keep the worker's acknowledgement as the proof.

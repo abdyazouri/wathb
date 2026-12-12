@@ -21,6 +21,8 @@ class AppConfigView(APIView):
             # رقمي» only when sms_otp_enabled; registration needs a code when phone_verification_required.
             "sms_otp_enabled": codes.available(),
             "phone_verification_required": codes.verification_required(),
+            # «محفظة استلام الأجر» in the worker's profile (accounts.wage_wallet). Optional for the apps.
+            "wage_wallet_choice_enabled": bool(settings.WAGE_WALLET_CHOICE_ENABLED),
         }
         if getattr(settings, "DEMO_MODE", False):  # the demo service only; production never sends the key
             data["demo_mode"] = True

@@ -15,6 +15,7 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
     "delete_account": "1000/min",
     "acknowledge_password": "1000/min",
     "change_password": "1000/min",
+    "wage_wallet": "1000/min",
 }
 
 DATABASES = {

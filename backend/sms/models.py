@@ -110,6 +110,7 @@ class CodePurpose(models.TextChoices):
     REGISTER = "REGISTER", "التسجيل"
     RESET_PASSWORD = "RESET_PASSWORD", "استعادة كلمة المرور"
     VERIFY_PHONE = "VERIFY_PHONE", "تأكيد الرقم"
+    WAGE_WALLET = "WAGE_WALLET", "تغيير محفظة الأجر"
 
 
 class PhoneCode(models.Model):

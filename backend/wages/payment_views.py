@@ -17,12 +17,14 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts import wage_wallet
+from accounts.models import WalletProvider
 from accounts.permissions import IsBusiness
 from wages.models import (
     OPEN_ATTEMPT_STATUSES, PaymentAttempt, PaymentAttemptStatus, PaymentDeclaration, PaymentMethod,
     WageObligation, WageObligationStatus,
 )
-from wages.payments import AUTOMATIC, get_provider, payment_mode
+from wages.payments import AUTOMATIC, MANUAL, get_provider, payment_mode
 from wages.payments.base import PaymentError, ProviderTimeout, TransferRequest, TransferStatus
 from yawmiyati.money import format_money
 
@@ -84,6 +86,7 @@ def _finalize_paid(obligation, attempt, reference):
         payment_date=timezone.localdate(),
         payment_method=PaymentMethod.JAWWAL_PAY,
         transaction_reference=attempt.provider_reference,
+        payee_wallet=attempt.payee_wallet,
         declared_by=attempt.initiated_by,
         provider_confirmed=True,
     )
@@ -132,6 +135,12 @@ def _reconcile(obligation, attempt, provider):
     return attempt.status
 
 
+def _mode(obligation):
+    """Automatic transfers exist for Jawwal Pay only: a worker paid at another provider is always paid by hand."""
+    _, provider = wage_wallet.frozen(obligation.assignment)
+    return payment_mode() if provider == WalletProvider.JAWWAL_PAY else MANUAL
+
+
 def _payment_info(obligation, attempt=None):
     worker = obligation.assignment.worker
     try:
@@ -139,7 +148,8 @@ def _payment_info(obligation, attempt=None):
     except Exception:
         worker_name = ""
     wallet = obligation.assignment.job.business.jawwal_pay_wallet
-    mode = payment_mode()
+    payee, provider = wage_wallet.frozen(obligation.assignment)
+    mode = _mode(obligation)
     attempt = attempt or PaymentAttempt.objects.filter(wage_obligation=obligation).first()
     return {
         "wage_id": str(obligation.pk),
@@ -150,7 +160,11 @@ def _payment_info(obligation, attempt=None):
         "amount_display": format_money(obligation.amount),
         "job_title": obligation.assignment.job.title,
         "worker_name": worker_name,
-        "worker_wallet": worker.phone,          # the worker's wallet is the registered phone
+        # The worker's wage wallet frozen at acceptance (older rows: the registered phone at Jawwal Pay). Older
+        # apps show worker_wallet under «محفظة العامل في Jawwal Pay»; newer ones name the provider.
+        "worker_wallet": payee,
+        "worker_wallet_provider": provider,
+        "worker_wallet_provider_name": wage_wallet.provider_name(provider),
         "business_wallet": wallet or None,
         "needs_wallet": mode == AUTOMATIC and not wallet,
         "attempt": None if attempt is None else {
@@ -185,8 +199,9 @@ class PaymentInitiateView(APIView):
             obligation = _lock_wage(request, pk)
             if obligation is None:
                 return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-            if payment_mode() != AUTOMATIC:
-                return Response({"detail": "التحويل الآلي غير مفعّل. حوّل من تطبيق Jawwal Pay ثم اضغط «حوّلت الأجر»."},
+            if _mode(obligation) != AUTOMATIC:
+                name = wage_wallet.provider_name(wage_wallet.frozen(obligation.assignment)[1])
+                return Response({"detail": f"التحويل الآلي غير مفعّل. حوّل من تطبيق {name} ثم اضغط «حوّلت الأجر»."},
                                 status=status.HTTP_400_BAD_REQUEST)
             attempt = _open_attempt(obligation)
             if attempt is not None and attempt.status == PaymentAttemptStatus.UNKNOWN:
@@ -233,7 +248,7 @@ class PaymentInitiateView(APIView):
                 amount=obligation.amount,          # the agreed terms, never the client
                 currency=obligation.currency,
                 payer_wallet=business.jawwal_pay_wallet,
-                payee_wallet=obligation.assignment.worker.phone,
+                payee_wallet=wage_wallet.frozen(obligation.assignment)[0],
                 initiated_by=request.user,
             )
             action = "payment_initiated"
