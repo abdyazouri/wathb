@@ -23,6 +23,11 @@ extension API {
         try await wallet.data("admin/reconciliation/export/", query: ["week": week])
     }
 
+    /// Admin «العمال» ← «محفظة الأجر»: the worker's accepted assignments not declared paid yet.
+    static func payableAssignments(worker: Int) async throws -> [PayableAssignment] {
+        try await wallet.get("admin/workers/\(worker)/payable-assignments/")
+    }
+
     /// Admin: the wallet frozen on one assignment, before its wage is declared paid.
     static func setPayeeWallet(assignment: String, _ r: PayeeWalletRequest) async throws -> PayeeWalletResult {
         try await wallet.post("admin/assignments/\(assignment)/payee-wallet/", r)
@@ -82,6 +87,17 @@ struct PayeeWalletRequest: Encodable {
     let provider: String
     let wallet: String
     let note: String
+}
+
+struct PayableAssignment: Decodable, Identifiable, Hashable {
+    let assignment: String
+    let jobTitle: String
+    let business: String
+    let workDate: String
+    let wageStatus: String?
+    let workerWallet: String
+    let workerWalletProviderName: String
+    var id: String { assignment }
 }
 
 struct PayeeWalletResult: Decodable {

@@ -63,7 +63,7 @@ struct AdminDisputesView: View {
             }
         }
         .sheet(item: $walletFor) { wage in
-            PayeeWalletSheet(wage: wage) { message in toast = message }
+            PayeeWalletSheet(assignment: wage.assignment, jobTitle: wage.jobTitle) { message in toast = message }
         }
         .sheet(item: $callResult) { wage in
             // «نتيجة المكالمة»: the worker confirmed or denied receiving the wage by phone.

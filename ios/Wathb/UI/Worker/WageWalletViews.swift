@@ -122,7 +122,8 @@ struct WageWalletSheet: View {
 
 /// Admin «تغيير محفظة الأجر» for one assignment whose wage is not declared paid yet.
 struct PayeeWalletSheet: View {
-    let wage: WageObligation
+    let assignment: String
+    let jobTitle: String
     let onDone: (String) -> Void
     @State private var provider = "JAWWAL_PAY"
     @State private var number = ""
@@ -137,7 +138,7 @@ struct PayeeWalletSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("لهذه المهمة وحدها: «\(wage.jobTitle)». يصل صاحب العمل إشعار بالمحفظة الجديدة.")
+                    Text("لهذه المهمة وحدها: «\(jobTitle)». يصل صاحب العمل إشعار بالمحفظة الجديدة.")
                         .font(.wathb(14)).foregroundStyle(Brand.muted)
                     if Session.shared.wageWalletChoiceEnabled {
                         Picker("الجهة", selection: $provider) {
@@ -168,11 +169,68 @@ struct PayeeWalletSheet: View {
             defer { busy = false }
             do {
                 let typed = number.trimmed
-                let r = try await API.setPayeeWallet(assignment: wage.assignment, PayeeWalletRequest(
+                let r = try await API.setPayeeWallet(assignment: assignment, PayeeWalletRequest(
                     provider: provider, wallet: (typed.hasPrefix("+") ? "+" : "") + typed.asciiDigits, note: note.trimmed))
                 onDone("صارت محفظة الأجر: \(r.workerWalletProviderName) \(r.workerWallet.localPhone)")
                 dismiss()
             } catch { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// Admin «العمال» ← «محفظة الأجر»: the worker's accepted assignments whose wage is not declared paid yet, to change
+/// the wallet frozen on one of them the same day (the worker called: he cannot receive there).
+struct WorkerPayableAssignmentsSheet: View {
+    let worker: AdminWorker
+    @State private var items: [PayableAssignment]?
+    @State private var error: String?
+    @State private var changing: PayableAssignment?
+    @State private var toast: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let items {
+                        if items.isEmpty { MessageView(message: "لا مهام مقبولة بأجر لم يُعلن دفعه.") }
+                        ForEach(items) { a in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(a.jobTitle).font(.wathb(16, .medium))
+                                Text("\(a.business) · \(ArabicFormat.date(a.workDate))").font(.wathb(13))
+                                    .foregroundStyle(Brand.muted)
+                                Text("المحفظة: \(a.workerWalletProviderName) \(a.workerWallet.localPhone)").font(.wathb(14))
+                                Button("تغيير محفظة الأجر") { changing = a }.font(.wathb(15, .medium))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card()
+                        }
+                    } else if let error {
+                        MessageView(message: error, isError: true) { Task { await load() } }
+                    } else {
+                        LoadingView().frame(height: 200)
+                    }
+                }
+                .padding(16)
+            }
+            .background(Brand.background)
+            .navigationTitle("محفظة الأجر: \(worker.fullName)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إغلاق") { dismiss() } } }
+            .task { await load() }
+            .sheet(item: $changing) { a in
+                PayeeWalletSheet(assignment: a.assignment, jobTitle: a.jobTitle) { message in
+                    toast = message
+                    Task { await load() }
+                }
+            }
+            .toast($toast)
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private func load() async {
+        do { items = try await API.payableAssignments(worker: worker.id); error = nil }
+        catch { self.error = error.localizedDescription }
     }
 }

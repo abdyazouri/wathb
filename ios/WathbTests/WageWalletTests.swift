@@ -60,4 +60,14 @@ final class WageWalletTests: XCTestCase {
         let wallet = try decoder.decode(WageWallet.self, from: Data(body.utf8))
         XCTAssertEqual(wallet.summary, "PalPay: 0569123987")
     }
+
+    func testDecodesAPayableAssignment() throws {
+        let d = JSONDecoder(); d.keyDecodingStrategy = .convertFromSnakeCase
+        let json = #"[{"assignment": "a-1", "job_title": "فرصة", "business": "منشأة", "work_date": "2026-12-12","#
+            + #" "wage_status": null, "worker_wallet": "+970569123987", "worker_wallet_provider": "PALPAY","#
+            + #" "worker_wallet_provider_name": "PalPay"}]"#
+        let rows = try d.decode([PayableAssignment].self, from: Data(json.utf8))
+        XCTAssertEqual(rows.first?.id, "a-1")
+        XCTAssertNil(rows.first?.wageStatus)
+    }
 }
