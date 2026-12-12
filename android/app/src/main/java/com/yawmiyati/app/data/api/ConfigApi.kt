@@ -16,6 +16,8 @@ data class AppConfigResponse(
     @SerializedName("sms_otp_enabled") val smsOtpEnabled: Boolean = false,
     /** Registration needs a phone_token (only meaningful with sms_otp_enabled). */
     @SerializedName("phone_verification_required") val phoneVerificationRequired: Boolean = false,
+    /** «محفظة استلام الأجر» in the worker's profile. False (or absent) hides it. */
+    @SerializedName("wage_wallet_choice_enabled") val wageWalletChoiceEnabled: Boolean = false,
 )
 
 interface ConfigApiService {
