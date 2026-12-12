@@ -523,20 +523,27 @@ struct TransfersView: View {
 
     var body: some View {
         FundList(items: items, error: error, empty: "لا تحويلات بعد.", reload: load) { t in
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(t.ilsReceived.display).font(.wathb(17, .bold)).foregroundStyle(Brand.primary)
-                    Spacer()
-                    Text(ArabicFormat.date(t.receivedOn)).font(.wathb(13)).foregroundStyle(Brand.muted)
+            NavigationLink { TransferDetailView(transfer: t) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(t.ilsReceived.display).font(.wathb(17, .bold)).foregroundStyle(Brand.primary)
+                        Spacer()
+                        Text(ArabicFormat.date(t.receivedOn)).font(.wathb(13)).foregroundStyle(Brand.muted)
+                    }
+                    if t.direct == true {
+                        Text("تبرع مباشر إلى المحفظة: \(t.bankReference)").font(.wathb(14))
+                    } else {
+                        Text("الحوالة: \(t.bankReference)").font(.wathb(14))
+                        Text("\(t.donationsCount.arabic) تبرعًا").font(.wathb(13)).foregroundStyle(Brand.muted)
+                        if t.hasRoute {
+                            Text("عبر عملة مشفّرة وصرّاف").font(.wathb(13)).foregroundStyle(Brand.muted)
+                        }
+                    }
                 }
-                if t.direct == true {
-                    Text("تبرع مباشر إلى المحفظة: \(t.bankReference)").font(.wathb(14))
-                } else {
-                    Text("الحوالة: \(t.bankReference)").font(.wathb(14))
-                    Text("\(t.donationsCount.arabic) تبرعًا").font(.wathb(13)).foregroundStyle(Brand.muted)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
             }
-            .card()
+            .buttonStyle(.plain)
         }
         .navigationTitle("التحويلات")
         .navigationBarTitleDisplayMode(.inline)
@@ -554,11 +561,108 @@ struct TransfersView: View {
     }
 }
 
+struct TransferDetailView: View {
+    let transfer: FundTransfer
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(transfer.ilsReceived.display).font(.wathb(22, .bold)).foregroundStyle(Brand.primary)
+                DetailRow(label: "تاريخ الوصول", value: ArabicFormat.date(transfer.receivedOn))
+                DetailRow(label: "المبلغ الصافي الواصل", value: transfer.ilsReceived.display)
+                DetailRow(label: transfer.direct == true ? "رقم التحويل إلى المحفظة" : "رقم الحوالة",
+                          value: transfer.bankReference)
+                if transfer.direct != true {
+                    DetailRow(label: "التبرعات", value: transfer.donationsCount.arabic)
+                    SectionHeading(title: "مسار العملة المشفّرة")
+                    if transfer.hasRoute {
+                        routeRows
+                    } else {
+                        Note(text: "لم يُسجَّل مسار عملة مشفّرة لهذا التحويل.", background: Brand.note)
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Brand.background)
+        .navigationTitle("تحويل")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var routeRows: some View {
+        if let amount = transfer.cryptoAmount, !amount.isEmpty {
+            DetailRow(label: "المبلغ المشفّر", value: TransferRoute.cryptoText(amount, asset: transfer.cryptoAsset ?? ""))
+        } else if let asset = transfer.cryptoAsset, !asset.isEmpty {
+            DetailRow(label: "العملة المشفّرة", value: asset)
+        }
+        if let tx = transfer.cryptoTransactionId, !tx.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("رقم المعاملة المشفّرة").font(.wathb(15)).foregroundStyle(Brand.muted)
+                Text(tx).font(.system(size: 14, design: .monospaced)).textSelection(.enabled)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        if let rate = transfer.brokerRate {
+            DetailRow(label: "سعر الصرّاف", value: TransferRoute.rateText(rate.display, currency: transfer.currency ?? ""))
+        }
+        if let fee = transfer.brokerFee { DetailRow(label: "رسوم الصرّاف", value: fee.display) }
+        if let receipt = transfer.brokerReceiptReference, !receipt.isEmpty {
+            DetailRow(label: "رقم إيصال الصرّاف", value: receipt)
+        }
+    }
+}
+
+/// The optional crypto route of «تسجيل تحويل»: what is typed → what the server takes.
+enum TransferRoute {
+    /// The crypto amount as stated on the transfer: "1,250.5", «١٢٥٠٫٥» → "1250.5"; "" when empty; nil when it is not
+    /// a positive decimal number. Kept as text: never a Double.
+    static func cryptoAmount(_ text: String) -> String? {
+        var s = ""
+        for c in text.trimmingCharacters(in: .whitespaces) {
+            if let d = c.wholeNumberValue, c.isNumber { s.append(String(d)) }
+            else if c == "." || c == "٫" { s.append(".") }
+            else if c == "," || c == "٬" || c == " " { continue }
+            else { return nil }
+        }
+        if s.isEmpty { return "" }
+        let parts = s.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count <= 2, parts.allSatisfy({ !$0.isEmpty }), s.count <= 40,
+              s.contains(where: { $0 != "0" && $0 != "." }) else { return nil }
+        return s
+    }
+
+    /// An optional amount in shekels → agorot: .some(nil) when empty, nil when it is not an amount.
+    static func agorot(_ text: String) -> Int?? {
+        text.isBlank ? .some(nil) : Shekels.agorot(text).map { .some($0) }
+    }
+
+    /// Typed text, trimmed; nil when empty (left out of the request).
+    static func text(_ typed: String) -> String? {
+        typed.isBlank ? nil : typed.trimmed
+    }
+
+    static func cryptoText(_ amount: String, asset: String) -> String {
+        asset.isEmpty ? amount : "\(amount) \(asset)"
+    }
+
+    static func rateText(_ display: String, currency: String) -> String {
+        currency.isEmpty ? "\(display) لكل وحدة من عملة الحملة" : "\(display) لكل \(currency)"
+    }
+}
+
 struct NewTransferSheet: View {
     let onDone: (String) -> Void
     @State private var date = Date()
     @State private var shekels = ""
     @State private var bankReference = ""
+    @State private var cryptoTransactionId = ""
+    @State private var cryptoAsset = ""
+    @State private var cryptoAmount = ""
+    @State private var brokerRate = ""
+    @State private var brokerFee = ""
+    @State private var brokerReceipt = ""
     @State private var all = true
     @State private var inTransit: [FundDonation]?
     @State private var selected: Set<Int> = []
@@ -571,8 +675,24 @@ struct NewTransferSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     DatePicker("تاريخ الوصول", selection: $date, displayedComponents: .date).environment(\.locale, .arabicDigits).font(.wathb(16))
-                    ShekelField(label: "المبلغ الواصل", text: $shekels)
+                    ShekelField(label: "المبلغ الصافي الواصل إلى المحفظة", text: $shekels)
                     FormField(label: "رقم الحوالة في البنك", text: $bankReference)
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 14) {
+                            FormField(label: "رقم المعاملة المشفّرة", text: $cryptoTransactionId)
+                            FormField(label: "رمز العملة المشفّرة (مثل USDT)", text: $cryptoAsset)
+                            FormField(label: "المبلغ المشفّر كما في التحويل", text: $cryptoAmount, keyboard: .decimalPad)
+                            ShekelField(label: "سعر الصرّاف لوحدة واحدة من عملة الحملة", text: $brokerRate)
+                            ShekelField(label: "رسوم الصرّاف", text: $brokerFee)
+                            FormField(label: "رقم إيصال الصرّاف", text: $brokerReceipt)
+                            Text("كله اختياري. رسوم الصرّاف تُقسم على التبرعات مثل المبلغ، ويرى كل متبرّع حصته منها في بوابته، ولا يرى رقم المعاملة ولا رقم الإيصال.")
+                                .font(.wathb(13)).foregroundStyle(Brand.muted)
+                        }
+                        .padding(.top, 10)
+                    } label: {
+                        Text("مسار العملة المشفّرة (اختياري)").font(.wathb(16, .medium))
+                    }
+                    .tint(Brand.primary)
                     Toggle("كل التبرعات التي في الطريق", isOn: $all).font(.wathb(16)).tint(Brand.primary)
                     if let inTransit {
                         Text("في الطريق: \(inTransit.count.arabic) تبرعًا").font(.wathb(14)).foregroundStyle(Brand.muted)
@@ -619,14 +739,29 @@ struct NewTransferSheet: View {
 
     private func record() {
         guard let agorot = Shekels.agorot(shekels) else { return }
+        guard let amount = TransferRoute.cryptoAmount(cryptoAmount) else {
+            error = "اكتب المبلغ المشفّر رقمًا موجبًا كما في التحويل، مثل 1250.5."
+            return
+        }
+        guard let rate = TransferRoute.agorot(brokerRate), let fee = TransferRoute.agorot(brokerFee) else {
+            error = "اكتب سعر الصرّاف ورسومه بالشيكل، مثل ٣٫٦٥."
+            return
+        }
         busy = true
         error = nil
         Task {
             defer { busy = false }
             do {
-                let t = try await API.recordTransfer(TransferCreateRequest(
+                var request = TransferCreateRequest(
                     receivedOn: APIDate.string(date), ilsReceived: agorot, bankReference: bankReference.trimmed,
-                    donationIds: all ? nil : Array(selected).sorted(), allInTransit: all ? true : nil))
+                    donationIds: all ? nil : Array(selected).sorted(), allInTransit: all ? true : nil)
+                request.cryptoTransactionId = TransferRoute.text(cryptoTransactionId)
+                request.cryptoAsset = TransferRoute.text(cryptoAsset)
+                request.cryptoAmount = TransferRoute.text(amount)
+                request.brokerRateAgorot = rate
+                request.brokerFeeAgorot = fee
+                request.brokerReceiptReference = TransferRoute.text(brokerReceipt)
+                let t = try await API.recordTransfer(request)
                 onDone("سُجّل تحويل \(t.ilsReceived.display) لـ\(t.donationsCount.arabic) تبرعًا")
                 dismiss()
             } catch { self.error = error.localizedDescription }

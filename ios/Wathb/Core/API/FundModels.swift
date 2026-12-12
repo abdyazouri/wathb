@@ -67,6 +67,19 @@ struct FundTransfer: Decodable, Identifiable, Hashable {
     let bankReference: String
     let donationsCount: Int
     let direct: Bool?
+    // The crypto route (Chuffed → crypto → a broker in Gaza → the fund's wallet): all optional, absent on older servers.
+    var currency: String? = nil
+    var cryptoTransactionId: String? = nil
+    var cryptoAsset: String? = nil
+    var cryptoAmount: String? = nil
+    var brokerRate: FundAmount? = nil
+    var brokerFee: FundAmount? = nil
+    var brokerReceiptReference: String? = nil
+
+    var hasRoute: Bool {
+        [cryptoTransactionId, cryptoAsset, cryptoAmount, brokerReceiptReference].contains { !($0 ?? "").isEmpty }
+            || brokerRate != nil || brokerFee != nil
+    }
 }
 
 struct FundCategoryOption: Decodable, Hashable {
@@ -195,6 +208,13 @@ struct TransferCreateRequest: Encodable {
     let bankReference: String
     let donationIds: [Int]?
     let allInTransit: Bool?
+    // Optional crypto route; nil is left out of the JSON.
+    var cryptoTransactionId: String? = nil
+    var cryptoAsset: String? = nil
+    var cryptoAmount: String? = nil
+    var brokerRateAgorot: Int? = nil
+    var brokerFeeAgorot: Int? = nil
+    var brokerReceiptReference: String? = nil
 }
 
 struct SimulateDonationRequest: Encodable {
