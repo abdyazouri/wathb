@@ -155,8 +155,7 @@ class TestAccountTests(WalletBase):
         self.assertFalse(PhoneCode.objects.exists())
 
 
-@ON
-class FrozenAtAcceptanceTests(WalletBase):
+class AcceptanceBase(WalletBase):
     def setUp(self):
         super().setUp()
         self.biz_user, self.biz = make_business("+970599061002")
@@ -183,6 +182,9 @@ class FrozenAtAcceptanceTests(WalletBase):
         business.force_authenticate(self.biz_user)
         return wage, business, business.get(reverse("wage-payment", args=[wage.pk])).data
 
+
+@ON
+class FrozenAtAcceptanceTests(AcceptanceBase):
     def test_the_business_pays_the_wallet_frozen_at_acceptance(self):
         WorkerProfile.objects.filter(user=self.worker).update(wage_wallet=PALPAY, wage_wallet_provider="PALPAY")
         assignment = self.accept(self.offer())
@@ -218,7 +220,7 @@ class FrozenAtAcceptanceTests(WalletBase):
 
 
 @ON
-class AdminPayeeWalletTests(FrozenAtAcceptanceTests):
+class AdminPayeeWalletTests(AcceptanceBase):
     def setUp(self):
         super().setUp()
         self.admin = make_user("+970599061090", Role.ADMIN, is_verified=True)
@@ -251,3 +253,40 @@ class AdminPayeeWalletTests(FrozenAtAcceptanceTests):
         self.assertEqual((r.status_code, r.data["error"]), (400, "provider"))
         self.assertEqual(self.admin_change(self.done, provider="JAWWAL_PAY", wallet=PALPAY, note="x").status_code, 200)
 
+
+
+@ON
+class AdminWorkerAssignmentsTests(AcceptanceBase):
+    """The same day: the admin finds the worker who calls and changes the wallet on one of his assignments."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = make_user("+970599061091", Role.ADMIN, is_verified=True)
+        self.admin_api = APIClient()
+        self.admin_api.force_authenticate(self.admin)
+        self.url = f"/api/v1/admin/workers/{self.worker.worker_profile.pk}/payable-assignments/"
+
+    def test_accepted_assignments_not_declared_paid(self):
+        WorkerProfile.objects.filter(user=self.worker).update(wage_wallet=PALPAY, wage_wallet_provider="PALPAY")
+        today = self.accept(self.offer())  # accepted today, no wage yet
+        paid = self.accept(self.offer())
+        make_obligation(paid, obligation_status=WageObligationStatus.AWAITING_ACK)  # declared: not listed
+        due = make_obligation(self.done, obligation_status=WageObligationStatus.DUE)
+        r = self.admin_api.get(self.url)
+        self.assertEqual(r.status_code, 200)
+        listed = {row["assignment"]: row for row in r.data}
+        self.assertEqual(set(listed), {str(today.pk), str(self.done.pk)})
+        self.assertEqual((listed[str(today.pk)]["worker_wallet_provider_name"], listed[str(today.pk)]["wage_status"]),
+                         ("PalPay", None))
+        self.assertEqual(listed[str(self.done.pk)]["wage_status"], due.status)
+        r = self.admin_api.post(f"/api/v1/admin/assignments/{today.pk}/payee-wallet/",
+                          {"provider": "JAWWAL_PAY", "wallet": "0599061001", "note": "اتصل العامل"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual({row["assignment"]: row for row in self.admin_api.get(self.url).data}[str(today.pk)]
+                         ["worker_wallet_provider"], "JAWWAL_PAY")
+
+    def test_admins_only(self):
+        api = APIClient()
+        api.force_authenticate(self.worker)
+        self.assertEqual(api.get(self.url).status_code, 403)
+        self.assertEqual(self.admin_api.get("/api/v1/admin/workers/999999/payable-assignments/").status_code, 404)

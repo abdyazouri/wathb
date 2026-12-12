@@ -4,7 +4,7 @@ from accounts.views import (
     AdminBusinessListView, AdminBusinessResetPasswordView, AdminBusinessVerifyView, AdminWorkerListView,
     AdminWorkerResetPasswordView, AdminWorkerVerifyView,
 )
-from accounts.wage_wallet_api import AdminPayeeWalletView
+from accounts.wage_wallet_api import AdminPayableAssignmentsView, AdminPayeeWalletView
 from audit.views import AuditLogView, RequestIpView
 from disputes.urls import admin_urlpatterns as dispute_admin_urls
 from funding.urls import admin_urlpatterns as funding_admin_urls
@@ -26,6 +26,8 @@ urlpatterns = [
     path("audit-log/", AuditLogView.as_view(), name="admin-audit-log"),
     path("request-ip/", RequestIpView.as_view(), name="admin-request-ip"),
     path("assignments/<uuid:pk>/payee-wallet/", AdminPayeeWalletView.as_view(), name="admin-payee-wallet"),
+    path("workers/<int:pk>/payable-assignments/", AdminPayableAssignmentsView.as_view(),
+         name="admin-worker-payable-assignments"),
     path("reports/pilot-summary/", PilotSummaryView.as_view(), name="admin-pilot-summary"),
     path("reports/pilot-summary/export/", PilotSummaryExportView.as_view(), name="admin-pilot-summary-export"),
     path("reconciliation/", ReconciliationView.as_view(), name="admin-reconciliation"),

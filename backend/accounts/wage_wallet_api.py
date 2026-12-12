@@ -193,3 +193,33 @@ def _notify_business(assignment, wallet, provider):
               f"{wage_wallet.provider_name(provider)} على الرقم المنتهي بـ{to_arabic_indic(wage_wallet.last4(wallet))}. "
               "حوّل الأجر إليها."),
         related_model="Assignment", related_id=str(assignment.pk))
+
+
+class AdminPayableAssignmentsView(APIView):
+    """GET /api/v1/admin/workers/<worker profile id>/payable-assignments/ — the worker's accepted assignments whose
+    wage is not declared paid yet (no wage, or one still payable, with no transfer under way), newest first, with the
+    wallet frozen on each: where the admin changes it the same day (AdminPayeeWalletView, same rules)."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request, pk):
+        from assignments.models import Assignment, AssignmentStatus
+        from wages.models import OPEN_ATTEMPT_STATUSES, WageObligationStatus
+        profile = WorkerProfile.objects.select_related("user").filter(pk=pk).first()
+        if profile is None:
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        payable = (WageObligationStatus.PENDING, WageObligationStatus.DUE, WageObligationStatus.REJECTED)
+        rows = (Assignment.objects.filter(worker=profile.user, status__in=(
+            AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE, AssignmentStatus.COMPLETED))
+            .select_related("job__business", "worker", "wage_obligation").order_by("-job__work_date", "-accepted_at"))
+        out = []
+        for a in rows:
+            wage = getattr(a, "wage_obligation", None)
+            if wage is not None and (wage.status not in payable or wage.payment_attempts.filter(
+                    status__in=OPEN_ATTEMPT_STATUSES).exists()):
+                continue
+            wallet, provider = wage_wallet.frozen(a)
+            out.append({"assignment": str(a.pk), "job_title": a.job.title, "business": a.job.business.legal_name,
+                        "work_date": a.job.work_date.isoformat(), "wage_status": wage.status if wage else None,
+                        "worker_wallet": wallet, "worker_wallet_provider": provider,
+                        "worker_wallet_provider_name": wage_wallet.provider_name(provider)})
+        return Response(out)
