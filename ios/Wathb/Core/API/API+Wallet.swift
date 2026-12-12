@@ -14,6 +14,15 @@ extension API {
         try await wallet.post("workers/wage-wallet/", r)
     }
 
+    /// Admin «المطابقة الأسبوعية»: week is any day of it (YYYY-MM-DD).
+    static func reconciliation(week: String) async throws -> ReconciliationReport {
+        try await wallet.get("admin/reconciliation/", query: ["week": week])
+    }
+
+    static func reconciliationFile(week: String) async throws -> Data {
+        try await wallet.data("admin/reconciliation/export/", query: ["week": week])
+    }
+
     /// Admin: the wallet frozen on one assignment, before its wage is declared paid.
     static func setPayeeWallet(assignment: String, _ r: PayeeWalletRequest) async throws -> PayeeWalletResult {
         try await wallet.post("admin/assignments/\(assignment)/payee-wallet/", r)
