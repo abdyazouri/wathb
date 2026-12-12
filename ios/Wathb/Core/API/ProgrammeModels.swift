@@ -61,6 +61,14 @@ struct ProgrammeMembership: Decodable, Hashable, Identifiable {
     let leftOn: String?
     let weeklyCap: Int?
     let capacity: Int?
+    /// The business agreed that the institution sees its support wallet in the FINANCE payments file (absent from
+    /// an older server).
+    var payoutWalletConsent: PayoutConsent? = nil
+}
+
+struct PayoutConsent: Decodable, Hashable {
+    let at: String
+    let note: String
 }
 
 struct ProgrammeInfo: Decodable, Hashable, Identifiable {
@@ -154,6 +162,7 @@ struct ProgrammePatchRequest: Encodable, Equatable {
 
 struct BusinessIdsRequest: Encodable { let businessIds: [Int] }
 struct LeaveRequest: Encodable { let leftOn: String? }
+struct NoteRequest: Encodable { let note: String }
 struct SimulateWeekRequest: Encodable { let programme: Int }
 /// capacity null clears it, so it is always sent.
 struct ProgrammeProfileRequest: Encodable {

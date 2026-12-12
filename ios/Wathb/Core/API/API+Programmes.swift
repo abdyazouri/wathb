@@ -55,6 +55,16 @@ extension API {
         try await client.post("admin/programmes/\(programme)/businesses/\(membership)/leave/", LeaveRequest(leftOn: nil))
     }
 
+    /// The business agreed (how, in the note) that the institution sees its support wallet in the payments file.
+    static func recordPayoutConsent(programme: Int, membership: Int, note: String) async throws -> ProgrammeMembership {
+        try await client.post("admin/programmes/\(programme)/businesses/\(membership)/payout-consent/", NoteRequest(note: note))
+    }
+
+    static func withdrawPayoutConsent(programme: Int, membership: Int, note: String) async throws -> ProgrammeMembership {
+        try await client.post("admin/programmes/\(programme)/businesses/\(membership)/payout-consent/withdraw/",
+                              NoteRequest(note: note))
+    }
+
     static func programmeSummary(_ id: Int) async throws -> ProgrammeSummary {
         try await client.get("admin/programmes/\(id)/summary/")
     }

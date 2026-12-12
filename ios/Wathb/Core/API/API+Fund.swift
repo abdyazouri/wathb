@@ -40,6 +40,11 @@ extension API {
         try await fund.post("admin/fund/donations/\(id)/reverse/", ReverseRequest(reason: reason))
     }
 
+    /// The business-days «جاهز للدفع» as CSV (wallet, provider, confirmed and counted workers, rate), last 21 days.
+    static func dailyReadyFile(programme: Int? = nil) async throws -> Data {
+        try await fund.data("admin/fund/daily/ready.csv", query: programme.map { ["programme": String($0)] } ?? [:])
+    }
+
     static func fundTransfers() async throws -> [FundTransfer] { try await fund.get("admin/fund/transfers/") }
 
     static func recordTransfer(_ r: TransferCreateRequest) async throws -> FundTransfer {

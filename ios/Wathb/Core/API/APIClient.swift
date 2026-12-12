@@ -69,6 +69,11 @@ actor APIClient {
     }
 
     /// DELETE answered 204 (no body).
+    /// A file (e.g. a CSV), as the server sent it.
+    func data(_ path: String, query: [String: String] = [:]) async throws -> Data {
+        try await raw("GET", path, query: query, body: nil)
+    }
+
     func delete(_ path: String) async throws {
         _ = try await raw("DELETE", path, query: [:], body: nil)
     }
