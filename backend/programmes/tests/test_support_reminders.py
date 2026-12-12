@@ -59,7 +59,10 @@ class SupportRemindersTests(TestCase):
         self.assertEqual(kinds, ["DAILY_SUPPORT_REMINDER", "SUPPORT_PAYMENT_REMINDER"])
         weekly = self.reminders().get(notification_type="SUPPORT_PAYMENT_REMINDER")
         self.assertEqual((weekly.related_model, weekly.related_id), ("SupportPayment", str(self.weekly.pk)))
-        self.assertIn("«لم يصلني»", weekly.body)
+        self.assertIn("«لم أستلمها»", weekly.body)  # the institution payment's button
+        self.assertNotIn("لم يصلني", weekly.body)
+        daily = self.reminders().get(notification_type="DAILY_SUPPORT_REMINDER")
+        self.assertIn("«لم يصلني»", daily.body)
         self.assertFalse(SmsMessage.objects.exists())  # SMS_WAGE_REMINDERS_ENABLED is off
         self.assertIsNotNone(DailyPayment.objects.get(pk=self.daily.pk).reminder_sent_at)
 
@@ -76,6 +79,8 @@ class SupportRemindersTests(TestCase):
         self.assertEqual(messages.count(), 2)
         self.assertEqual({m.phone for m in messages}, {self.biz_user.phone})
         self.assertNotIn("₪", messages.first().body)
+        self.assertEqual(messages.first().body, "وَثْب: أكّدوا في التطبيق وصول دفعة الدعم، أو أخبرونا إن لم تصل.")
+        self.assertLessEqual(len(messages.first().body), 70)
 
     def test_from_the_lazy_cycle(self):
         from fund import weekly

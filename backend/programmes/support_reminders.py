@@ -1,8 +1,9 @@
 """One reminder for a support payment the business has not answered.
 
 A business gets one notification when a support payment is recorded (fund DAILY_SUPPORT_PAID, institution
-SUPPORT_PAYMENT_RECORDED). If a day later it has neither confirmed receipt nor said «لم يصلني», it gets one reminder:
-in the app, and by SMS too when SMS_WAGE_REMINDERS_ENABLED. It is sent from the same lazy cycle and at the same
+SUPPORT_PAYMENT_RECORDED). If a day later it has neither confirmed receipt nor said it did not receive it, it gets one
+reminder: in the app, naming the button of its kind («لم يصلني» for a fund daily payment, «لم أستلمها» for an
+institution's weekly one), and by SMS too when SMS_WAGE_REMINDERS_ENABLED (one text for both, naming neither). It is sent from the same lazy cycle and at the same
 evening hour as the wage reminders (fund.daily.REMINDER_HOUR, Gaza time), once per payment
 (reminder_sent_at, claimed before anything is sent). Still unanswered after RECONCILIATION_SUPPORT_DAYS, the payment
 appears in the weekly reconciliation.
@@ -63,6 +64,6 @@ def send(now=None):
         week = to_arabic_indic(week_number(programme, p.line.statement.week_start))
         _remind(p.line.business.user, NotificationType.SUPPORT_PAYMENT_REMINDER,
                 f"هل وصلتكم دفعة الدعم من {programme.institution.name} عن الأسبوع {week}؟ أكّدوا الاستلام من "
-                "«دفعات الدعم»، أو اضغطوا «لم يصلني».", "SupportPayment", str(p.pk), f"support-reminder:weekly:{p.pk}")
+                "«دفعات الدعم»، أو اضغطوا «لم أستلمها».", "SupportPayment", str(p.pk), f"support-reminder:weekly:{p.pk}")
         sent += 1
     return sent

@@ -15,7 +15,9 @@ def wage_business(date):
     return f"وَثْب: سجّل في التطبيق دفع أجور يوم {Fmt('ar').short(date)} ليصلكم الدعم."
 
 
-SUPPORT_REMINDER = "وَثْب: أكّدوا في التطبيق وصول دفعة الدعم، أو اضغطوا «لم يصلني»."
+# One text for both kinds of support payment (the app's button is «لم يصلني» for the fund's, «لم أستلمها» for an
+# institution's), so it names neither.
+SUPPORT_REMINDER = "وَثْب: أكّدوا في التطبيق وصول دفعة الدعم، أو أخبرونا إن لم تصل."
 
 
 PHONE_CODE_TEXTS = {
