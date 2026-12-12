@@ -122,7 +122,8 @@ struct ReconciliationReport: Decodable {
     var total: Int { counts.values.reduce(0, +) }
 
     static let order = ["wages_unconfirmed", "wages_disputed", "duplicate_references", "fund_unconfirmed",
-                        "fund_not_received", "institution_unconfirmed", "institution_not_received"]
+                        "fund_not_received", "wathb_unconfirmed", "wathb_not_received", "institution_unconfirmed",
+                        "institution_not_received", "programme_returns_due"]
 
     static func title(_ key: String) -> String {
         switch key {
@@ -133,6 +134,9 @@ struct ReconciliationReport: Decodable {
         case "fund_not_received": return "دعم الصندوق: «لم يصلني»"
         case "institution_unconfirmed": return "دعم المؤسسات: لم تؤكده المنشأة"
         case "institution_not_received": return "دعم المؤسسات: «لم يصلني»"
+        case "wathb_unconfirmed": return "وَثْب يدفع عنكم: لم تؤكده المنشأة"
+        case "wathb_not_received": return "وَثْب يدفع عنكم: «لم يصلني»"
+        case "programme_returns_due": return "أرصدة برامج تنتظر الإعادة إلى المؤسسة"
         default: return key
         }
     }
@@ -161,6 +165,7 @@ struct ReconciliationItem: Decodable, Identifiable {
             parts.append(hours >= 48 ? "منذ \((hours / 24).arabic) أيام" : "منذ \(hours.arabic) ساعة")
         }
         if !detail.isEmpty, section != "duplicate_references" { parts.append(detail) }
+        if section == "programme_returns_due" { parts.append(status == "overdue" ? "فات الموعد" : "قبل الموعد") }
         if section == "duplicate_references" { parts.append(status.replacingOccurrences(of: " uses", with: " استعمالات")) }
         return parts.joined(separator: " · ")
     }

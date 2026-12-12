@@ -18,5 +18,9 @@ final class ReconciliationTests: XCTestCase {
         XCTAssertEqual(item.amountDisplay, "٥٠ ₪")
         XCTAssertTrue(item.line.contains("منذ ٣٠ ساعة"))
         XCTAssertEqual(ReconciliationReport.title("fund_not_received"), "دعم الصندوق: «لم يصلني»")
+        for key in ["wathb_unconfirmed", "wathb_not_received", "programme_returns_due"] {
+            XCTAssertTrue(ReconciliationReport.order.contains(key), key)
+            XCTAssertNotEqual(ReconciliationReport.title(key), key, key)
+        }
     }
 }
