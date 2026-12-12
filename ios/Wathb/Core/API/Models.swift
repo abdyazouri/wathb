@@ -495,6 +495,10 @@ struct AppConfig: Decodable {
     let phoneVerificationRequired: Bool?
     /// «محفظة استلام الأجر» in the worker's account (absent from an older server: hidden).
     var wageWalletChoiceEnabled: Bool? = nil
+    /// The iPhone app's forced update: a lower build (CFBundleVersion) shows only «يجب تحديث التطبيق». 0 or absent: off.
+    var iosMinSupportedBuild: Int? = nil
+    /// The update button's link; empty or absent: the screen shows only the text.
+    var iosAppStoreUrl: String? = nil
 }
 
 struct Empty: Decodable {}

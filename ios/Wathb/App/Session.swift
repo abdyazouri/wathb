@@ -22,6 +22,9 @@ final class Session {
     var phoneVerificationRequired = false
     /// app/config wage_wallet_choice_enabled: «محفظة استلام الأجر» appears on a worker's «حسابي».
     var wageWalletChoiceEnabled = false
+    /// app/config ios_min_supported_build and ios_app_store_url: this build is too old (UpdateGate).
+    var updateRequired = false
+    var appStoreURL: URL?
     /// An admin reset the password: «اختر كلمة مرور جديدة» replaces the home screen until it is done.
     var mustChangePassword = false
     /// The account has not accepted the current consent: it replaces the home screen until accepted.
@@ -111,6 +114,8 @@ final class Session {
             smsOtpEnabled = config.smsOtpEnabled ?? false
             phoneVerificationRequired = config.phoneVerificationRequired ?? false
             wageWalletChoiceEnabled = config.wageWalletChoiceEnabled ?? false
+            updateRequired = UpdateGate.required(build: UpdateGate.currentBuild, minimum: config.iosMinSupportedBuild)
+            appStoreURL = config.iosAppStoreUrl.flatMap { $0.isEmpty ? nil : URL(string: $0) }
         }
     }
 }
