@@ -94,7 +94,7 @@ struct SupportPaymentsView: View {
     private func dayRow(_ d: DailySupportDay) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
-                Text("دعم يومي من صندوق وَثْب").font(.wathb(16, .bold))
+                Text(d.title).font(.wathb(16, .bold))
                 Spacer(minLength: 8)
                 StatusBadge(text: d.statusDisplay ?? d.stateDisplay, color: Self.dayColor(d))
             }
