@@ -273,7 +273,7 @@ class AccountSnapshot(models.Model):
 
 class OperatingKind(models.TextChoices):
     FUNDING = "FUNDING", "تمويل تشغيلي من وَثْب"
-    PAYOUT_FEE = "PAYOUT_FEE", "رسوم تحويل أجر"
+    PAYOUT_FEE = "PAYOUT_FEE", "رسوم تحويل يتحملها وَثْب"
     ADJUSTMENT = "ADJUSTMENT", "تسوية بسبب مكتوب"
 
 

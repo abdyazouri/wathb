@@ -1,0 +1,101 @@
+"""Admin: the reserved wage balance (/api/v1/admin/reserve/…). Every write runs in transaction.atomic with the rows
+locked (reserve.ledger, reserve.money, …) and is audited."""
+import datetime
+
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.models import BusinessProfile
+from accounts.permissions import IsAdminRole
+from programmes.models import Programme
+from programmes.summary import money
+from reserve import money as M
+from reserve.models import ClaimStatus, ReserveTopUp, TopUpClaim
+from reserve.views_common import account_json
+
+NOT_FOUND = {"detail": "غير موجود."}
+
+
+def _error(exc, errors):
+    code = str(exc)
+    return Response({"error": code, "detail": errors.get(code, code)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def topup_json(t):
+    return {"id": t.pk, "business": {"id": t.account.business_id, "name": t.account.business.legal_name},
+            "programme": {"id": t.account.programme_id, "name": t.account.programme.name},
+            "amount_sent": money(t.amount_sent), "fee": money(t.fee), "amount_credited": money(t.amount_credited),
+            "received_on": t.received_on.isoformat(), "reference": t.reference, "source_wallet": t.source_wallet,
+            "source_provider": t.source_provider, "voided": t.voided_at is not None, "void_reason": t.void_reason}
+
+
+def claim_json(c):
+    return {"id": c.pk, "business": {"id": c.business_id, "name": c.business.legal_name},
+            "programme": {"id": c.programme_id, "name": c.programme.name}, "amount": money(c.amount),
+            "reference": c.reference, "source_wallet": c.source_wallet, "status": c.status,
+            "created_at": c.created_at.isoformat()}
+
+
+class TopUpsView(APIView):
+    """GET: the open «أعلمنا بتحويلك» and the latest top-ups. POST {"business", "programme", "amount_sent", "fee"?,
+    "received_on"?, "reference", "source_wallet", "source_provider"?, "claim"?}."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        claims = TopUpClaim.objects.filter(status=ClaimStatus.OPEN).select_related("business", "programme")
+        topups = ReserveTopUp.objects.select_related("account__business", "account__programme").order_by("-pk")[:100]
+        return Response({"claims": [claim_json(c) for c in claims], "topups": [topup_json(t) for t in topups]})
+
+    def post(self, request):
+        d = request.data
+        business = BusinessProfile.objects.filter(pk=d.get("business")).first() \
+            if str(d.get("business", "")).isdigit() else None
+        programme = Programme.objects.filter(pk=d.get("programme")).first() \
+            if str(d.get("programme", "")).isdigit() else None
+        claim = TopUpClaim.objects.filter(pk=d.get("claim")).first() if str(d.get("claim", "")).isdigit() else None
+        if business is None or programme is None or (d.get("claim") and claim is None):
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            received_on = datetime.date.fromisoformat(d["received_on"]) if d.get("received_on") \
+                else timezone.localdate()
+        except (TypeError, ValueError):
+            return Response({"error": "received_on", "detail": "التاريخ بصيغة YYYY-MM-DD."}, status=400)
+        try:
+            topup = M.record_topup(programme, business, d.get("amount_sent"), d.get("fee") or 0, received_on,
+                                   d.get("reference"), d.get("source_wallet"), d.get("source_provider") or "",
+                                   request.user, claim=claim)
+        except M.MoneyError as exc:
+            return _error(exc, M.ERRORS)
+        return Response({"topup": topup_json(topup), "account": account_json(topup.account)},
+                        status=status.HTTP_201_CREATED)
+
+
+class TopUpVoidView(APIView):
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        topup = ReserveTopUp.objects.filter(pk=pk).first()
+        if topup is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            topup = M.void_topup(topup, request.data.get("reason"), request.user)
+        except M.MoneyError as exc:
+            return _error(exc, M.ERRORS)
+        return Response(topup_json(topup))
+
+
+class ClaimRejectView(APIView):
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        from programmes.services import audit
+        claim = TopUpClaim.objects.filter(pk=pk, status=ClaimStatus.OPEN).first()
+        if claim is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        claim.status = ClaimStatus.REJECTED
+        claim.save(update_fields=["status"])
+        audit(request.user, "reserve_claim_rejected", "TopUpClaim", claim.pk,
+              note=str(request.data.get("note") or "")[:300])
+        return Response(claim_json(claim))
