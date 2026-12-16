@@ -52,6 +52,9 @@ class DisputeListCreateView(generics.ListCreateAPIView):
                 "assignment_id": str(dispute.assignment_id),
                 "wage_obligation_id": str(dispute.wage_obligation_id) if dispute.wage_obligation_id else None,
             })
+            if dispute.assignment_id:  # a reserved day's payout waits for the dispute (reserve.disputes)
+                from reserve import disputes as reserve_disputes
+                reserve_disputes.hold_for(dispute.assignment, self.request.user)
 
 
 class DisputeDetailView(generics.RetrieveAPIView):

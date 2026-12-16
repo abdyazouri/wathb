@@ -22,4 +22,6 @@ def tick(now=None):
 
 def _steps():
     from reserve import payouts
-    return [weeks.open_weeks, weeks.process_deadlines, payouts.auto_confirm, payouts.retry_short]
+    from reserve import disputes
+    return [weeks.open_weeks, weeks.process_deadlines, payouts.auto_confirm, payouts.retry_short,
+            disputes.sync_holds]

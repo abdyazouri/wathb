@@ -105,6 +105,7 @@ class ClaimRejectView(APIView):
 
 def payout_json(p):
     from accounts import wage_wallet
+    from reserve.payouts import _open_dispute
     worker = p.obligation.assignment.worker
     profile = getattr(worker, "worker_profile", None)
     return {"id": p.pk, "status": p.status, "status_display": p.get_status_display(),
@@ -116,6 +117,8 @@ def payout_json(p):
             "payee_wallet": p.payee_wallet, "payee_provider": p.payee_provider,
             "payee_provider_name": wage_wallet.provider_name(p.payee_provider),
             "due_at": p.due_at.isoformat(), "overdue": p.status == "QUEUED" and p.due_at < timezone.now(),
+            "dispute_open": p.status == "HELD" and _open_dispute(p.obligation.assignment),
+            "decision_note": p.decision_note,
             "wage_status": p.obligation.status,
             "transfers": [{"reference": t.reference, "fee": money(t.fee), "sent_at": t.sent_at.isoformat(),
                            "failed": t.failed_at is not None, "failed_reason": t.failed_reason}
@@ -158,3 +161,21 @@ class PayoutActionView(APIView):
             code = 409 if str(exc) in ("already_sent", "not_queued", "held", "not_sent") else 400
             return Response({"error": str(exc), "detail": sending.ERRORS.get(str(exc), str(exc))}, status=code)
         return Response(payout_json(WagePayout.objects.get(pk=payout.pk)))
+
+
+class PayoutDecideView(APIView):
+    """POST payouts/<id>/decide/ {"decision": "pay"|"release", "note"}: a held day once no dispute is open on it."""
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        from reserve import disputes
+        from reserve.models import WagePayout
+        payout = WagePayout.objects.filter(pk=pk).first()
+        if payout is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            disputes.decide(payout, request.data.get("decision"), request.data.get("note"), request.user)
+        except disputes.DecisionError as exc:
+            code = 409 if str(exc) in ("not_held", "dispute_open") else 400
+            return Response({"error": str(exc), "detail": disputes.ERRORS.get(str(exc), str(exc))}, status=code)
+        return Response(payout_json(WagePayout.objects.get(pk=pk)))
