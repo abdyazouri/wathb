@@ -55,6 +55,14 @@ def move(account, kind, amount, actor=None, note="", source=None, **links):
     return entry
 
 
+def available(account):
+    """The free balance not promised to a refund that is due (seats are funded only from this)."""
+    from django.db.models import Sum
+    from reserve.models import RefundStatus
+    due = account.refunds.filter(status=RefundStatus.DUE).aggregate(s=Sum("amount"))["s"] or 0
+    return max(0, account.free - due)
+
+
 def entries_total(account):
     """What the entries say the account holds (money in − money out): equals account.total."""
     total = 0

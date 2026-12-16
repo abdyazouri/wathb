@@ -12,6 +12,7 @@ urlpatterns = [
     # «الرصيد المحجوز» (reserve/business_api.py)
     path("reserve/", reserve_business.ReserveView.as_view(), name="reserve"),
     path("reserve/notify-transfer/", reserve_business.NotifyTransferView.as_view(), name="reserve-notify-transfer"),
+    path("reserve/refund/", reserve_business.RefundRequestView.as_view(), name="reserve-refund"),
     # The Wathb fund's daily support (fund/business_api.py)
     path("daily-support/", fund_business.DailySupportListView.as_view(), name="daily-support-list"),
     path("daily-support/<int:pk>/confirm/", fund_business.DailySupportRespondView.as_view(),

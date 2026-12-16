@@ -179,3 +179,48 @@ class PayoutDecideView(APIView):
             code = 409 if str(exc) in ("not_held", "dispute_open") else 400
             return Response({"error": str(exc), "detail": disputes.ERRORS.get(str(exc), str(exc))}, status=code)
         return Response(payout_json(WagePayout.objects.get(pk=pk)))
+
+
+# ── refunds ─────────────────────────────────────────────────────────────────────
+
+def admin_refund_json(r):
+    from reserve.views_common import refund_json
+    return {**refund_json(r), "business": {"id": r.account.business_id, "name": r.account.business.legal_name},
+            "programme": {"id": r.account.programme_id, "name": r.account.programme.name}}
+
+
+class RefundsView(APIView):
+    """GET ?status=DUE|SENT|CANCELLED (default DUE), the earliest due first."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        from reserve.models import RefundStatus, ReserveRefund
+        wanted = request.query_params.get("status") or RefundStatus.DUE
+        rows = ReserveRefund.objects.select_related("account__business", "account__programme").filter(
+            status=wanted if wanted in RefundStatus.values else RefundStatus.DUE).order_by("due_by", "pk")[:300]
+        return Response([admin_refund_json(r) for r in rows])
+
+
+class RefundActionView(APIView):
+    """POST refunds/<id>/sent/ {"reference", "fee"?, "destination_wallet"?} or refunds/<id>/cancel/ {"reason"}."""
+    permission_classes = [IsAdminRole]
+    action = ""
+
+    def post(self, request, pk):
+        from reserve import closing
+        from reserve.models import ReserveRefund
+        refund = ReserveRefund.objects.filter(pk=pk).first()
+        if refund is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        d = request.data
+        try:
+            if self.action == "sent":
+                closing.sent(refund, d.get("reference"), d.get("fee") or 0, request.user,
+                             destination_wallet=d.get("destination_wallet") or "")
+            else:
+                closing.cancel(refund, d.get("reason"), request.user)
+        except closing.RefundError as exc:
+            code = 409 if str(exc) in ("already_sent", "not_due", "changed") else 400
+            return Response({"error": str(exc), "detail": closing.ERRORS.get(str(exc), str(exc))}, status=code)
+        return Response(admin_refund_json(ReserveRefund.objects.select_related(
+            "account__business", "account__programme").get(pk=pk)))

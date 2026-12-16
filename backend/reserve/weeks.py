@@ -135,7 +135,8 @@ def invite(week, business, capacity, days, deadline, actor=None, replaces=None):
     share = capacity * days * share_per_day(week.programme)
     account = ledger.account_for(week.programme, business)
     seat = ReserveSeat.objects.create(week=week, business=business, capacity=capacity, share=share,
-                                      requested=max(0, share - account.free), deadline=deadline, replaces=replaces)
+                                      requested=max(0, share - ledger.available(account)), deadline=deadline,
+                                      replaces=replaces)
     audit(actor, "reserve_seat_invited", "ReserveSeat", seat.pk, week_id=week.pk, business_id=business.pk,
           share=share, requested=seat.requested, replaces=replaces.pk if replaces else None)
     _notify_request(seat, account)
@@ -149,7 +150,7 @@ def try_fund(seat, account=None, actor=None):
     if seat.status != SeatStatus.INVITED or timezone.now() >= seat.deadline:
         return False
     account = account or ledger.account_for(seat.week.programme, seat.business)
-    if account.free < seat.share:
+    if ledger.available(account) < seat.share:
         return False
     if seat.share:
         ledger.move(account, EntryKind.COMMIT, seat.share, actor, note=f"seat {seat.pk}", seat=seat)

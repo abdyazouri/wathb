@@ -1,5 +1,6 @@
 """JSON shapes shared by the business and admin APIs of the reserved balance (amounts as {"amount", "display"})."""
 from django.conf import settings
+from django.utils import timezone
 
 from programmes.summary import money
 from reserve.models import ReserveSeat
@@ -19,6 +20,14 @@ def seat_json(seat):
             "week_status": week.status, "replacement": seat.replaces_id is not None}
 
 
+def refund_json(r):
+    return {"id": r.pk, "amount": money(r.amount), "fee": money(r.fee), "status": r.status,
+            "status_display": r.get_status_display(), "reason": r.reason, "due_by": _iso(r.due_by),
+            "destination_wallet": r.destination_wallet, "destination_provider": r.destination_provider,
+            "reference": r.reference or "", "sent_at": _iso(r.sent_at),
+            "overdue": r.status == "DUE" and r.due_by < timezone.now()}
+
+
 def account_json(account, entries=20):
     seats = ReserveSeat.objects.filter(week__programme=account.programme, business=account.business).select_related(
         "week__programme").order_by("-week__first_day")[:4]
@@ -26,6 +35,7 @@ def account_json(account, entries=20):
             "business": {"id": account.business_id, "name": account.business.legal_name},
             "free": money(account.free), "committed": money(account.committed), "held": money(account.held),
             "total": money(account.total), "seats": [seat_json(s) for s in seats],
+            "refunds": [refund_json(r) for r in account.refunds.order_by("-pk")[:5]],
             "entries": [{"id": e.pk, "kind": e.kind, "kind_display": e.get_kind_display(), "amount": money(e.amount),
                          "at": e.created_at.isoformat()}
                         for e in account.entries.order_by("-created_at", "-pk")[:entries]]}

@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsBusiness
 from programmes.models import Programme
+from reserve import closing
 from reserve import money as M
 from reserve import weeks
 from reserve.models import ReserveAccount, ReserveSeat
@@ -49,3 +50,20 @@ class NotifyTransferView(APIView):
                         status=status.HTTP_201_CREATED)
 
 
+
+
+class RefundRequestView(APIView):
+    """POST {"programme"}: «أعيدوا رصيدي»: the free balance back to the last wallet the business paid from."""
+    permission_classes = [IsBusiness]
+
+    def post(self, request):
+        from reserve.views_common import refund_json
+        pk = request.data.get("programme")
+        programme = Programme.objects.filter(pk=pk).first() if str(pk or "").isdigit() else None
+        if programme is None:
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            refund = closing.request_refund(programme, _business(request), request.user)
+        except closing.RefundError as exc:
+            return Response({"error": str(exc), "detail": closing.ERRORS.get(str(exc), str(exc))}, status=400)
+        return Response(refund_json(refund), status=status.HTTP_201_CREATED)

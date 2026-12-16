@@ -15,3 +15,8 @@ urlpatterns += [
 urlpatterns += [
     path("payouts/<int:pk>/decide/", v.PayoutDecideView.as_view(), name="reserve-payout-decide"),
 ]
+urlpatterns += [
+    path("refunds/", v.RefundsView.as_view(), name="reserve-refunds"),
+    path("refunds/<int:pk>/sent/", v.RefundActionView.as_view(action="sent"), name="reserve-refund-sent"),
+    path("refunds/<int:pk>/cancel/", v.RefundActionView.as_view(action="cancel"), name="reserve-refund-cancel"),
+]
