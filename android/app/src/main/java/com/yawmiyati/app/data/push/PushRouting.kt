@@ -36,12 +36,19 @@ object PushRouting {
         "SUPPORT_PAYMENT_RECORDED", "FUND_WEEK_ACTIVATED", "SUPPORTED_OPPORTUNITIES", "DAILY_SUPPORT_PAID",
         "WORKER_ABSENCE", "SMS_ALERT", "PASSWORD_CHANGED", "DAILY_SUPPORT_NOT_RECEIVED",
         "WAGE_WALLET_CHANGED", "PAYEE_WALLET_CHANGED", "DAILY_SUPPORT_REMINDER", "SUPPORT_PAYMENT_REMINDER",
+        "RESERVE_REQUEST", "RESERVE_SEAT_FUNDED", "RESERVE_SEAT_LOST", "RESERVE_WEEK_NOT_RUNNING", "RESERVE_TOPUP",
+        "RESERVE_REFUND", "RESERVE_SHORT",
     )
 
     private val SUPPORT_PAYMENT_TYPES = setOf(
         "SUPPORT_PAYMENT_RECORDED", "DAILY_SUPPORT_PAID", "DAILY_SUPPORT_REMINDER", "SUPPORT_PAYMENT_REMINDER",
     )
     private val OPPORTUNITY_TYPES = setOf("FUND_WEEK_ACTIVATED", "SUPPORTED_OPPORTUNITIES")
+    /** «الرصيد المحجوز» (business). RESERVE_SHORT is for the admins. */
+    private val RESERVE_TYPES = setOf(
+        "RESERVE_REQUEST", "RESERVE_SEAT_FUNDED", "RESERVE_SEAT_LOST", "RESERVE_WEEK_NOT_RUNNING", "RESERVE_TOPUP",
+        "RESERVE_REFUND",
+    )
     private val ASSIGNMENT_TYPES = setOf("WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D", "PAYEE_WALLET_CHANGED")
     /** The worker's own settings («محفظة استلام الأجر» is in the account). */
     private val ACCOUNT_TYPES = setOf("PASSWORD_CHANGED", "WAGE_WALLET_CHANGED")
@@ -71,6 +78,8 @@ object PushRouting {
             type in SUPPORT_PAYMENT_TYPES ->
                 if (role == "BUSINESS") NotificationDestination.Route(Screen.SupportPayments.route) else notifications
             type in OPPORTUNITY_TYPES -> NotificationDestination.Home(HomeTab.JOBS)
+            type in RESERVE_TYPES ->
+                if (role == "BUSINESS") NotificationDestination.Route(Screen.ReserveBalance.route) else notifications
             type in ASSIGNMENT_TYPES -> assignmentOrWage(role, model, id) ?: notifications
             type in ACCOUNT_TYPES -> NotificationDestination.Home(HomeTab.ACCOUNT)
             else -> byRelated(role, model, id) ?: notifications

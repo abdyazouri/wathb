@@ -312,3 +312,27 @@ class OperatingView(APIView):
             return _error(exc, reconcile.ERRORS)
         return Response({"id": entry.pk, "kind": entry.kind, "amount": money(entry.amount)},
                         status=status.HTTP_201_CREATED)
+
+
+# ── weeks and seats ─────────────────────────────────────────────────────────────
+
+class WeeksView(APIView):
+    """GET: the latest reserved weeks with their seats (businesses, shares, paid, replacements)."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        from reserve import support
+        from reserve.models import ReserveWeek
+        from reserve.views_common import seat_json
+        out = []
+        for w in ReserveWeek.objects.select_related("programme").order_by("-first_day", "-pk")[:30]:
+            seats = w.seats.select_related("business", "week__programme").order_by("pk")
+            out.append({"id": w.pk, "programme": {"id": w.programme_id, "name": w.programme.name},
+                        "first_day": w.first_day.isoformat(), "last_day": w.last_day.isoformat(),
+                        "work_days": w.work_days, "status": w.status, "status_display": w.get_status_display(),
+                        "deadline": w.deadline.isoformat(), "replacement_deadline": w.replacement_deadline.isoformat(),
+                        "closes_at": w.closes_at.isoformat(), "support_reserved": money(w.support_reserved),
+                        "support_used": money(support.used(w)),
+                        "seats": [{**seat_json(s), "business": {"id": s.business_id, "name": s.business.legal_name}}
+                                  for s in seats]})
+        return Response(out)

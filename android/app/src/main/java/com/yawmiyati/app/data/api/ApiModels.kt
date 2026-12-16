@@ -411,7 +411,9 @@ data class WageObligationResponse(
     @SerializedName("due_date") val dueDate: String,
     val status: String,
     @SerializedName("created_at") val createdAt: String,
-    val declarations: List<PaymentDeclarationResponse> = emptyList()
+    val declarations: List<PaymentDeclarationResponse> = emptyList(),
+    /** A supported day under «الرصيد المحجوز»: Wathb pays the full wage. Absent from older servers. */
+    @SerializedName("paid_by_wathb") val paidByWathb: Boolean? = null,
 )
 
 // Matches PaymentDeclarationSerializer
@@ -441,7 +443,7 @@ data class DeclarePaymentRequest(
 /** GET wages/{id}/payment/ — read-only; every value comes from the server. */
 data class PaymentInfoResponse(
     @SerializedName("wage_id") val wageId: String,
-    val mode: String,                         // "automatic" | "manual"
+    val mode: String,                         // "automatic" | "manual" | "wathb" (paid from the reserved balance)
     val status: String,
     val payable: Boolean,
     val amount: Long,                         // agorot

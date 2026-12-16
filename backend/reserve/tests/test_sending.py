@@ -123,3 +123,16 @@ class ConcurrentSendTests(SendingBase, TransactionTestCase):
         self.assertEqual(sorted(codes), [200, 409])
         self.assertEqual(PayoutTransfer.objects.count(), 1)
         self.assertEqual(self.account().held, 0)
+
+
+@ON
+class AppFieldsTests(SendingBase, TestCase):
+    def test_the_wage_list_says_wathb_pays_and_the_admin_sees_the_weeks(self):
+        business = APIClient()
+        business.force_authenticate(self.members[0].user)
+        rows = business.get("/api/v1/wages/").data
+        rows = rows.get("results", rows) if isinstance(rows, dict) else rows
+        self.assertEqual([r["paid_by_wathb"] for r in rows], [True])
+        week = self.api.get("/api/v1/admin/reserve/weeks/").data[0]
+        self.assertEqual((week["id"], week["support_used"]["amount"], week["seats"][0]["business"]["id"]),
+                         (self.week.pk, 2_000, self.members[0].pk))

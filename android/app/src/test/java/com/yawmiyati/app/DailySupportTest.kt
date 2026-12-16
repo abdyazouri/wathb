@@ -162,9 +162,21 @@ class DailySupportTest {
         override suspend fun reportDailySupportNotReceived(paymentId: Int): Response<DailySupportResponse> {
             calls += "not-received:$paymentId"; return answer!!
         }
+        override suspend fun reserve(): Response<com.yawmiyati.app.data.api.ReserveSummaryResponse> =
+            Response.error(404, """{"detail": "Not found."}""".toResponseBody())
+        override suspend fun notifyReserveTransfer(body: com.yawmiyati.app.data.api.ReserveTransferNotice):
+            Response<com.yawmiyati.app.data.api.ReserveClaimAck> = error("unused")
+        override suspend fun requestReserveRefund(body: com.yawmiyati.app.data.api.ProgrammeIdRequest):
+            Response<com.yawmiyati.app.data.api.ReserveRefundResponse> = error("unused")
     }
 
     private fun <T> notFound(): Response<T> = Response.error(404, """{"detail": "Not found."}""".toResponseBody())
+
+    @Test fun `an older server without the reserved balance hides it`() = runTest(testDispatcher) {
+        val repo = com.yawmiyati.app.data.programmes.ReserveRepository(
+            FakeApi(Response.success(emptyList()), Response.success(emptyList())))
+        org.junit.Assert.assertFalse(repo.visible())
+    }
 
     @Test fun `an older server without daily support still shows the weekly list`() = runTest(testDispatcher) {
         val vm = SupportPaymentsViewModel(SupportPaymentRepository(

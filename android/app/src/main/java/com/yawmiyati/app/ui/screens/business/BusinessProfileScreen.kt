@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -64,6 +65,7 @@ fun BusinessProfileScreen(
     onLogout: (() -> Unit)? = null,
     onOpenBlocked: (() -> Unit)? = null,
     onOpenSupportPayments: (() -> Unit)? = null,
+    onOpenReserve: (() -> Unit)? = null,
     viewModel: BusinessProfileViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
@@ -72,6 +74,11 @@ fun BusinessProfileScreen(
     val deleteState by authViewModel.deleteState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    // «الرصيد المحجوز» shows once the feature is on for this business (hidden on an older server's 404).
+    var reserveVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(onOpenReserve) {
+        if (onOpenReserve != null) reserveVisible = com.yawmiyati.app.data.programmes.ReserveRepository().visible()
+    }
 
     LaunchedEffect(deleteState) {
         if (deleteState is DeleteAccountState.Success) {
@@ -260,6 +267,14 @@ fun BusinessProfileScreen(
                             OutlinedButton(onClick = onOpenSupportPayments, modifier = Modifier.fillMaxWidth()) {
                                 Icon(Icons.Filled.Payments, null, modifier = Modifier.padding(end = 8.dp))
                                 Text("دفعات الدعم")
+                            }
+                        }
+
+                        if (onOpenReserve != null && reserveVisible) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = onOpenReserve, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Filled.Lock, null, modifier = Modifier.padding(end = 8.dp))
+                                Text("الرصيد المحجوز")
                             }
                         }
     

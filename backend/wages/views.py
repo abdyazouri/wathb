@@ -48,7 +48,7 @@ class WageObligationListView(generics.ListAPIView):
         if user.role == Role.WORKER:
             qs = WageObligation.objects.filter(assignment__worker=user).select_related("assignment__job", "assignment__worker")
         elif user.role == Role.BUSINESS:
-            qs = WageObligation.objects.filter(assignment__job__business__user=user).select_related("assignment__job", "assignment__worker")
+            qs = WageObligation.objects.filter(assignment__job__business__user=user).select_related("assignment__job", "assignment__worker", "reserve_payout")
         elif user.role == Role.ADMIN:
             qs = WageObligation.objects.all().select_related("assignment__job", "assignment__worker")
         else:

@@ -1,6 +1,7 @@
 package com.yawmiyati.app.data.api
 
 import retrofit2.Response
+import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -27,4 +28,16 @@ interface ProgrammesApi {
 
     @POST("programmes/daily-support/{paymentId}/not-received/")
     suspend fun reportDailySupportNotReceived(@Path("paymentId") paymentId: Int): Response<DailySupportResponse>
+
+    /** «الرصيد المحجوز»: the balance per programme, the seats and Wathb's merchant wallet. 404 on older servers. */
+    @GET("programmes/reserve/")
+    suspend fun reserve(): Response<ReserveSummaryResponse>
+
+    /** «أعلمنا بتحويلك»: for the admin to match; it adds nothing by itself. */
+    @POST("programmes/reserve/notify-transfer/")
+    suspend fun notifyReserveTransfer(@Body body: ReserveTransferNotice): Response<ReserveClaimAck>
+
+    /** The free balance back to the last wallet the business paid from. */
+    @POST("programmes/reserve/refund/")
+    suspend fun requestReserveRefund(@Body body: ProgrammeIdRequest): Response<ReserveRefundResponse>
 }

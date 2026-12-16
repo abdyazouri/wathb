@@ -42,6 +42,7 @@ fun BusinessMainScreen(
     onLogout: () -> Unit,
     onOpenBlocked: () -> Unit = {},
     onOpenSupportPayments: () -> Unit = {},
+    onOpenReserve: () -> Unit = {},
     /** A tab to open (from a tapped notification); [onTabOpened] clears it. */
     openTab: HomeTab? = null,
     onTabOpened: () -> Unit = {},
@@ -81,7 +82,8 @@ fun BusinessMainScreen(
                         onLogout()
                     },
                     onOpenBlocked = onOpenBlocked,
-                    onOpenSupportPayments = onOpenSupportPayments
+                    onOpenSupportPayments = onOpenSupportPayments,
+                    onOpenReserve = onOpenReserve
                 )
             }
         }

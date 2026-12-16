@@ -33,6 +33,15 @@ final class NotificationRoutingTests: XCTestCase {
         XCTAssertEqual(go("PAYEE_WALLET_CHANGED", "Assignment", "a-1"), .assignment("a-1"))
     }
 
+    func testTheReservedBalance() {
+        for type in ["RESERVE_REQUEST", "RESERVE_SEAT_FUNDED", "RESERVE_SEAT_LOST", "RESERVE_WEEK_NOT_RUNNING",
+                     "RESERVE_TOPUP", "RESERVE_REFUND"] {
+            XCTAssertEqual(go(type, "ReserveSeat", "4"), .reserve, type)
+        }
+        XCTAssertEqual(go("RESERVE_REQUEST", role: "WORKER"), .list)
+        XCTAssertEqual(go("RESERVE_SHORT", "WagePayout", "1", role: "ADMIN"), .list)
+    }
+
     func testAccountJobsAndUnknown() {
         XCTAssertEqual(go("PASSWORD_CHANGED"), .account)
         XCTAssertEqual(go("JOB_OFFER", "JobListing", "j-1", role: "WORKER"), .job("j-1"))

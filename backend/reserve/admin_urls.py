@@ -25,3 +25,6 @@ urlpatterns += [
     path("reconciliation/", v.ReconciliationView.as_view(), name="reserve-reconciliation"),
     path("operating/", v.OperatingView.as_view(), name="reserve-operating"),
 ]
+urlpatterns += [
+    path("weeks/", v.WeeksView.as_view(), name="reserve-weeks"),
+]

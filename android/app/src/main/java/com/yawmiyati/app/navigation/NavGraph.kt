@@ -397,6 +397,7 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                 onOpenPayment = { wageId -> navController.navigate(Screen.WagePayment.createRoute(wageId)) },
                 onOpenBlocked = { navController.navigate(Screen.Blocked.route) },
                 onOpenSupportPayments = { navController.navigate(Screen.SupportPayments.route) },
+                onOpenReserve = { navController.navigate(Screen.ReserveBalance.route) },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
@@ -435,7 +436,8 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                 onBack    = { navController.popBackStack() },
                 onLogout  = { authVm.logout(); navigateToLogin() },
                 onOpenBlocked = { navController.navigate(Screen.Blocked.route) },
-                onOpenSupportPayments = { navController.navigate(Screen.SupportPayments.route) }
+                onOpenSupportPayments = { navController.navigate(Screen.SupportPayments.route) },
+                onOpenReserve = { navController.navigate(Screen.ReserveBalance.route) }
             )
         }
 
@@ -445,6 +447,10 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
 
         composable(Screen.SupportPayments.route) {
             SupportPaymentsScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Screen.ReserveBalance.route) {
+            com.yawmiyati.app.ui.screens.business.ReserveBalanceScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Screen.JobCreate.route) {

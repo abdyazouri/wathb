@@ -14,6 +14,7 @@ struct BusinessProfileView: View {
     @State private var saving = false
     @State private var toast: String?
     @State private var deleting = false
+    @State private var reserveVisible = false
 
     var body: some View {
         ScrollView {
@@ -46,6 +47,13 @@ struct BusinessProfileView: View {
                 .buttonStyle(OutlineButtonStyle())
                 .padding(.top, 8)
 
+                if reserveVisible {
+                    NavigationLink { ReserveBalanceView() } label: {
+                        Label("الرصيد المحجوز", systemImage: "lock.shield")
+                    }
+                    .buttonStyle(OutlineButtonStyle())
+                }
+
                 AccountSection(deleting: $deleting, toast: $toast)
             }
             .padding(16)
@@ -54,6 +62,8 @@ struct BusinessProfileView: View {
         .background(Brand.background)
         .refreshable { await load() }
         .task { if profile == nil { await load() } }
+        // Shown once the feature is on for this business (an older server answers 404: hidden).
+        .task { reserveVisible = (try? await API.reserve())?.visible ?? false }
         .navigationTitle("ملف المنشأة")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toast)

@@ -115,6 +115,16 @@ class PushRoutingTest {
         ).forEach { assertTrue(it, it in PushRouting.KNOWN_TYPES) }
     }
 
+    @Test fun theReservedBalanceTypesOpenItForTheBusiness() {
+        listOf("RESERVE_REQUEST", "RESERVE_SEAT_FUNDED", "RESERVE_SEAT_LOST", "RESERVE_WEEK_NOT_RUNNING",
+            "RESERVE_TOPUP", "RESERVE_REFUND").forEach {
+            assertTrue(it, it in PushRouting.KNOWN_TYPES)
+            assertEquals(it, route(Screen.ReserveBalance.route), dest("BUSINESS", "ReserveSeat", "4", type = it))
+            assertEquals(it, route(Screen.WorkerNotifications.route), dest("WORKER", "ReserveSeat", "4", type = it))
+        }
+        assertTrue("RESERVE_SHORT" in PushRouting.KNOWN_TYPES)
+    }
+
     @Test fun theWalletAndSupportReminders() {
         assertEquals(route(Screen.SupportPayments.route), dest("BUSINESS", "SupportPayment", "7", type = "SUPPORT_PAYMENT_REMINDER"))
         assertEquals(route(Screen.SupportPayments.route), dest("BUSINESS", "Programme", "3", type = "DAILY_SUPPORT_REMINDER"))
