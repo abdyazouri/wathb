@@ -110,19 +110,23 @@ class PastWeekFixture(WeekFixture):
     """A «وَثْب يدفع عنكم» programme whose first reserved week started 3 days ago and runs, with member businesses'
     seats funded (share committed), and helpers for an accepted assignment on a supported day."""
 
-    def past_setup(self, members=1, money=10_000_000, extra=0):
+    def past_setup(self, members=1, money=10_000_000, extra=0, fund=False):
         from django.db import transaction
         from programmes.models import MoneyKind, ProgrammeMoney
         from reserve import ledger, weeks
         from reserve.models import EntryKind, ReserveSeat, ReserveWeek, SeatStatus, WeekStatus
         self.admin = self.make_admin()
         today = timezone.localdate()
-        self.start = today - 3 * DAY
-        self.p = self.programme(self.start, weeks=4, support_budget=money)
-        self.p.wathb_funded_on = self.start - 10 * DAY
-        self.p.save(update_fields=["wathb_funded_on"])
-        ProgrammeMoney.objects.create(programme=self.p, kind=MoneyKind.INCOMING, amount=money,
-                                      on_date=self.start - 10 * DAY, reference="IN-1", recorded_by=self.admin)
+        if fund:  # a fund week starts on Saturday
+            self.start = today - datetime.timedelta(days=(today.weekday() - 5) % 7 or 7)
+            self.p = self.programme(self.start, weeks=4, fund=True)
+        else:
+            self.start = today - 3 * DAY
+            self.p = self.programme(self.start, weeks=4, support_budget=money)
+            self.p.wathb_funded_on = self.start - 10 * DAY
+            self.p.save(update_fields=["wathb_funded_on"])
+            ProgrammeMoney.objects.create(programme=self.p, kind=MoneyKind.INCOMING, amount=money,
+                                          on_date=self.start - 10 * DAY, reference="IN-1", recorded_by=self.admin)
         self.members = [self.business(f"منشأة {i + 1}") for i in range(members)]
         days = weeks.work_days(self.p, self.start)
         request, deadline, replacement, closes = weeks.timeline(self.p, self.start, days)

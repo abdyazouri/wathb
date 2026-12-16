@@ -32,7 +32,7 @@ def _iso(day):
 def balance_json(programme):
     b = wathb.balance(programme)
     amounts = ("budget", "incoming", "paid", "returned", "carried_out", "held", "open_days", "held_for_disputes",
-               "returnable", "spend_cap", "kept_for_next")
+               "returnable", "spend_cap", "kept_for_next", "reserved_weeks")
     return {**{k: money(b[k]) for k in amounts},
             "funded_on": _iso(b["funded_on"]), "cancelled_on": _iso(b["cancelled_on"]), "last_day": _iso(b["last_day"]),
             "closes_on": _iso(b["closes_on"]), "return_deadline": _iso(b["return_deadline"]),

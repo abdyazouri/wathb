@@ -233,15 +233,21 @@ def business_day(programme, business, date):
 # ── totals (summary, settlement, attribution) ───────────────────────────────────
 
 def week_due(programme, week):
-    """What the fund owes for a week: its paid and ready business-days."""
+    """What the fund owes for a week: its paid and ready business-days, and the support share of the wages Wathb
+    pays from the reserved balance (reserve.payouts: queued, held or sent)."""
+    from reserve import support
     end = week + datetime.timedelta(days=6)
-    return sum(d.amount for d in business_days([programme], week, end) if d.state in (READY, PAID))
+    return sum(d.amount for d in business_days([programme], week, end) if d.state in (READY, PAID)) + \
+        support.taken_between(programme, week, end)
 
 
 def totals(programme):
+    from reserve import support
     days = business_days([programme])
     paid = DailyPayment.objects.filter(programme=programme).aggregate(s=Sum("amount"))["s"] or 0
-    return {"due": sum(d.amount for d in days if d.state in (READY, PAID)), "paid": paid}
+    taken = support.taken_between(programme, datetime.date.min, datetime.date.max)
+    return {"due": sum(d.amount for d in days if d.state in (READY, PAID)) + taken,
+            "paid": paid + support.sent_between(programme)}
 
 
 # ── actions ─────────────────────────────────────────────────────────────────────

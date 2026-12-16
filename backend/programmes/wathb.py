@@ -43,14 +43,16 @@ def _sum(rows):
 
 
 def money(programme):
-    """{incoming, returned, carried_out, paid} in agorot: voided entries do not count."""
+    """{incoming, returned, carried_out, paid} in agorot: voided entries do not count. paid includes the support
+    share of the wages Wathb sent from the reserved balance (reserve.payouts)."""
     from fund.models import DailyPayment
     from programmes.models import MoneyKind, ProgrammeMoney
+    from reserve import support
     rows = ProgrammeMoney.objects.filter(programme=programme, voided_at__isnull=True)
     return {"incoming": _sum(rows.filter(kind__in=(MoneyKind.INCOMING, MoneyKind.CARRY_IN))),
             "returned": _sum(rows.filter(kind=MoneyKind.RETURN)),
             "carried_out": _sum(rows.filter(kind=MoneyKind.CARRY_OUT)),
-            "paid": _sum(DailyPayment.objects.filter(programme=programme))}
+            "paid": _sum(DailyPayment.objects.filter(programme=programme)) + support.sent_between(programme)}
 
 
 def held_money(totals):
@@ -81,8 +83,11 @@ def _expected(programme, today, extra_job=None):
             came = sum(1 for w in d.workers if w.status != daily.ABSENT)
             capacity = d.business.capacity
             out[(d.business.pk, d.date)] = (min(came, capacity) if capacity else came) * programme.support_rate
-    jobs = list(JobListing.objects.filter(programme=programme, work_date__gte=today).exclude(
-        status__in=[JobListingStatus.CANCELLED, JobListingStatus.DRAFT]).select_related("business"))
+    from reserve.linking import reserved_days
+    reserved = reserved_days([programme])  # their support is counted by reserve.support.wathb_committed
+    jobs = [j for j in JobListing.objects.filter(programme=programme, work_date__gte=today).exclude(
+        status__in=[JobListingStatus.CANCELLED, JobListingStatus.DRAFT]).select_related("business")
+        if (programme.pk, j.work_date) not in reserved]
     if extra_job is not None and extra_job.work_date >= today and all(j.pk != extra_job.pk for j in jobs):
         jobs.append(extra_job)
     taken = defaultdict(int)
@@ -105,11 +110,14 @@ def _expected(programme, today, extra_job=None):
     return out
 
 
-def committed(programme, today=None, extra_job=None, totals=None):
-    """Paid + what the open business-days may still cost (with extra_job as if linked)."""
+def committed(programme, today=None, extra_job=None, totals=None, exclude_week=None):
+    """Paid + what the open business-days may still cost (with extra_job as if linked) + what reserved weeks still
+    need (their unused support, and the support of payouts not yet sent)."""
+    from reserve import support
     today = today or timezone.localdate()
     totals = totals or money(programme)
-    return totals["paid"] + sum(_expected(programme, today, extra_job).values())
+    return totals["paid"] + sum(_expected(programme, today, extra_job).values()) + \
+        support.wathb_committed(programme, exclude=exclude_week)
 
 
 def can_link(programme, job, today=None):
@@ -123,26 +131,30 @@ def can_link(programme, job, today=None):
 
 def returnable(programme, today=None):
     """What can go back now: the money held less what the open business-days may still cost."""
+    from reserve import support
     today = today or timezone.localdate()
     totals = money(programme)
-    return max(0, held_money(totals) - sum(_expected(programme, today).values()))
+    return max(0, held_money(totals) - sum(_expected(programme, today).values()) - support.wathb_committed(programme))
 
 
 def balance(programme, today=None):
     """Everything «رصيد البرنامج» shows, in agorot: the money in and out, what the open days may still cost (and of
     that, what disputes hold), what can go back now, and the deadlines."""
     from fund import daily
+    from reserve import support
     today = today or timezone.localdate()
     totals = money(programme)
     expected = _expected(programme, today)
+    reserved = support.wathb_committed(programme)  # reserved weeks: unused support and payouts not yet sent
     held_days = {(d.business.pk, d.date) for d in daily.business_days([programme], date_to=today) if d.state == daily.HELD}
     left = held_money(totals)
-    can_return = max(0, left - sum(expected.values()))
+    can_return = max(0, left - sum(expected.values()) - reserved)
     kept = programme.keep_for_next_at is not None
     finished = programme.cancelled_on is not None or today > last_day(programme)
     return {**totals, "budget": programme.support_budget, "held": left,
-            "open_days": sum(expected.values()),
-            "held_for_disputes": sum(v for k, v in expected.items() if k in held_days),
+            "open_days": sum(expected.values()) + reserved, "reserved_weeks": reserved,
+            "held_for_disputes": sum(v for k, v in expected.items() if k in held_days)
+            + support.held_for_disputes(programme),
             "returnable": can_return, "spend_cap": spend_cap(programme, totals),
             "funded_on": programme.wathb_funded_on, "cancelled_on": programme.cancelled_on,
             "last_day": last_day(programme), "closes_on": closes_on(programme),

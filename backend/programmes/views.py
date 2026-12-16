@@ -612,6 +612,8 @@ def balance(request, member, programme, ctx):
                (b_t["paid"], fmt.money(b["paid"]))]
     if b["held_for_disputes"]:
         summary.append((b_t["held_for_disputes"], fmt.money(b["held_for_disputes"])))
+    if b["reserved_weeks"]:
+        summary.append((b_t["reserved_weeks"], fmt.money(b["reserved_weeks"])))
     summary.append((b_t["returned"], fmt.money(b["returned"])))
     if b["carried_out"]:
         summary.append((b_t["carried_out"], fmt.money(b["carried_out"])))

@@ -31,3 +31,21 @@ def wathb_committed(programme, exclude=None):
         else:
             total += pending
     return total
+
+
+def taken_between(programme, start, end):
+    """The support payouts took for work days start–end (queued, held or sent): what the fund owes for them."""
+    return WagePayout.objects.filter(week__programme=programme, work_date__gte=start, work_date__lte=end,
+                                     status__in=TAKING).aggregate(s=Sum("support_share"))["s"] or 0
+
+
+def sent_between(programme, start=None, end=None):
+    rows = WagePayout.objects.filter(week__programme=programme, status=PayoutStatus.SENT)
+    if start is not None:
+        rows = rows.filter(work_date__gte=start, work_date__lte=end)
+    return rows.aggregate(s=Sum("support_share"))["s"] or 0
+
+
+def held_for_disputes(programme):
+    return WagePayout.objects.filter(week__programme=programme, status=PayoutStatus.HELD).aggregate(
+        s=Sum("support_share"))["s"] or 0

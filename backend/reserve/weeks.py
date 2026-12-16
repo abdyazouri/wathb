@@ -256,12 +256,11 @@ def _wathb_support_fits(week):
     """A «وَثْب يدفع عنكم» week runs if the programme's money not yet committed covers the support of every seat
     (lost seats included, so a replacement can take them)."""
     from programmes import wathb
-    from reserve import support
     days = week.work_days
     needed = sum(s.capacity * days * week.programme.support_rate for s in week.seats.all())
     totals = wathb.money(week.programme)
-    available = wathb.spend_cap(week.programme, totals) - wathb.committed(week.programme, totals=totals) \
-        - support.wathb_committed(week.programme, exclude=week)
+    available = wathb.spend_cap(week.programme, totals) - wathb.committed(week.programme, totals=totals,
+                                                                          exclude_week=week)
     if needed > available:
         return False
     week.support_reserved = needed

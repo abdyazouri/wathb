@@ -143,6 +143,7 @@ TEXT = {
         "balance": {
             "title": "رصيد البرنامج", "budget": "الميزانية", "incoming": "حوّلتم إلى وَثْب",
             "paid": "دفع وَثْب للمنشآت", "held_for_disputes": "محجوز لأيام عليها اعتراض", "returned": "أُعيد إليكم",
+            "reserved_weeks": "محجوز لأسابيع جارية يدفع فيها وَثْب أجور العمال",
             "carried_out": "نُقل إلى برنامجكم القادم", "held": "المتبقي في الرصيد",
             "kept": "محجوز لبرنامجكم القادم بطلبكم", "deadline": "يُعاد إليكم المتبقي حتى {date}",
             "not_funded": "لا يبدأ البرنامج حتى تغطي تحويلاتكم الميزانية ({budget}). وصل حتى الآن {incoming}.",
@@ -361,6 +362,7 @@ TEXT = {
         "balance": {
             "title": "Programme balance", "budget": "Budget", "incoming": "You transferred to Wathb",
             "paid": "Wathb paid the businesses", "held_for_disputes": "Held for days under a dispute",
+            "reserved_weeks": "Held for running weeks in which Wathb pays the workers' wages",
             "returned": "Returned to you", "carried_out": "Moved to your next programme", "held": "Left in the balance",
             "kept": "Held for your next programme at your request", "deadline": "What is left returns to you by {date}",
             "not_funded": "The programme starts once your transfers cover the budget ({budget}). Received so far: "

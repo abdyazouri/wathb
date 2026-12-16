@@ -614,6 +614,8 @@ def week_json(pw, ledger):
     due = daily.week_due(pw.programme, pw.week_start)
     paid = DailyPayment.objects.filter(programme=pw.programme, work_date__gte=pw.week_start,
                                        work_date__lte=end).aggregate(s=Sum("amount"))["s"] or 0
+    from reserve import support
+    paid += support.sent_between(pw.programme, pw.week_start, end)  # the support share of wages Wathb sent
     return {"id": pw.pk, "week_start": pw.week_start.isoformat(),
             "week_end": (pw.week_start + datetime.timedelta(days=6)).isoformat(), "status": pw.status,
             "status_display": pw.get_status_display(), "reserved": ils(pw.reserved),
