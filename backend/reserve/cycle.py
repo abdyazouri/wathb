@@ -1,5 +1,6 @@
-"""The reserved wage balance's part of the lazy cycle (fund.weekly.lazy, every 15 minutes through the cron). Does
-nothing while RESERVED_WAGES_ENABLED is off. Each step is safe to run twice."""
+"""The reserved wage balance's part of the lazy cycle (fund.weekly.lazy, every 15 minutes through the cron). While
+RESERVED_WAGES_ENABLED is off no new week is requested, but weeks already requested or running go on to their close
+(deadlines, payouts, disputes, refunds). Each step is safe to run twice."""
 import logging
 
 from django.utils import timezone
@@ -10,10 +11,12 @@ logger = logging.getLogger(__name__)
 
 
 def tick(now=None):
-    if not weeks.enabled():
+    from reserve.models import ReserveWeek, WeekStatus
+    on = weeks.enabled()
+    if not on and not ReserveWeek.objects.exclude(status__in=[WeekStatus.CLOSED, WeekStatus.NOT_RUNNING]).exists():
         return
     now = now or timezone.now()
-    for step in _steps():
+    for step in _steps() if on else _steps()[1:]:
         try:
             step(now)
         except Exception:

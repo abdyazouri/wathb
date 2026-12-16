@@ -22,7 +22,7 @@ from reserve.models import (
 
 def week_for(job):
     """The running or closed reserved week the job's supported day belongs to, or None."""
-    if not weeks.enabled() or job.programme_id is None:
+    if job.programme_id is None:
         return None
     return ReserveWeek.objects.filter(programme_id=job.programme_id, first_day__lte=job.work_date,
                                       last_day__gte=job.work_date,

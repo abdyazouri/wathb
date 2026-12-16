@@ -160,3 +160,20 @@ class RefundTests(PastWeekFixture, TestCase):
         r = self.api.post(f"{URL}{refund.pk}/sent/", {"reference": "JP-R-5", "destination_wallet": "0599333444"},
                           format="json")
         self.assertEqual((r.data["status"], r.data["destination_wallet"]), ("SENT", "0599333444"))
+
+
+class TurnedOffTests(PastWeekFixture, TestCase):
+    """Turning the setting off stops new weeks only: a running week is paid and closes, money is refunded."""
+
+    def test_a_running_week_goes_on_to_its_close(self):
+        with self.settings(RESERVED_WAGES_ENABLED=True):
+            self.past_setup(members=1, extra=1_000)
+        from reserve import cycle
+        from reserve.models import WagePayout
+        _create_wage_obligation(self.assignment())
+        self.assertEqual(WagePayout.objects.count(), 1)  # paid through the reserved balance as before
+        cycle.tick(self.week.closes_at + H)
+        self.assertEqual(ReserveWeek.objects.get().status, WeekStatus.CLOSED)
+        self.assertFalse(ReserveWeek.objects.filter(week_start__gt=self.start).exists())  # no new week
+        refund = closing.request_refund(self.p, self.members[0], self.members[0].user)
+        self.assertEqual(refund.amount, self.seats[0].share - SHARE_PER_DAY + 1_000)

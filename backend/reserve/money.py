@@ -47,7 +47,7 @@ def record_topup(programme, business, amount_sent, fee, received_on, reference, 
                  actor, claim=None):
     """Idempotent: the same reference for the same business, programme and amount returns the recorded top-up."""
     from programmes.services import audit
-    if not weeks.enabled():
+    if not weeks.in_use(programme):
         raise MoneyError("disabled")
     amount_sent = _int(amount_sent, "amount")
     fee = _int(fee or 0, "fee", minimum=0)
@@ -120,7 +120,7 @@ def void_topup(topup, reason, actor):
 def claim_transfer(programme, business, amount, reference, source_wallet, actor):
     """«أعلمنا بتحويلك»: waits for the admin to match it; adds nothing by itself."""
     from programmes.services import audit
-    if not weeks.enabled():
+    if not weeks.in_use(programme):
         raise MoneyError("disabled")
     amount = _int(amount, "amount")
     reference = (reference or "").strip()[:100]

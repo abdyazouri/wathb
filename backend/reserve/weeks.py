@@ -29,6 +29,13 @@ GAZA = ZoneInfo("Asia/Gaza")
 FRIDAY = 4
 
 
+def in_use(programme):
+    """The feature is on, or this programme already has reserved weeks: money that arrives for it is still recorded
+    (and refunded) after the setting is turned off."""
+    from reserve.models import ReserveWeek
+    return enabled() or ReserveWeek.objects.filter(programme=programme).exists()
+
+
 def enabled():
     return bool(getattr(settings, "RESERVED_WAGES_ENABLED", False))
 

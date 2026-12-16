@@ -13,9 +13,8 @@ NO = "NO"
 
 
 def decide(business, day, job=None):
-    """None when no reserved week concerns this day; otherwise the programme to link, or NO."""
-    if not weeks.enabled():
-        return None
+    """None when no reserved week concerns this day; otherwise the programme to link, or NO. Weeks created before the
+    setting was turned off still decide their days."""
     from programmes.models import ProgrammeBusiness
     member_of = [m.programme_id for m in ProgrammeBusiness.objects.filter(business=business) if m.covers(day)]
     rows = ReserveWeek.objects.filter(first_day__lte=day, last_day__gte=day).filter(

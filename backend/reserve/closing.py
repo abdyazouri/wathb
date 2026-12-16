@@ -83,10 +83,8 @@ def close_weeks(now=None, actor=None):
 
 
 def request_refund(programme, business, actor):
-    """The business asks for its free balance back (one due refund at a time: asking again returns it)."""
-    from reserve import weeks
-    if not weeks.enabled():
-        raise RefundError("disabled")
+    """The business asks for its free balance back (one due refund at a time: asking again returns it). Always
+    allowed, also after the setting is turned off."""
     with transaction.atomic():
         account = ledger.account_for(programme, business)
         refund = _create(account, "requested", timezone.now() + datetime.timedelta(days=settings.RESERVE_REFUND_DAYS),
