@@ -157,7 +157,12 @@ def programme_for(business, work_date, job=None):
     """The programme a business's work opportunity on work_date belongs to, or None. A FUND programme supports
     only its operating days in the weeks the fund's weekly check activated (fund.ProgrammeWeek). A «وَثْب يدفع عنكم»
     programme supports only its operating days from the day it was funded, and only while the money not yet committed
-    covers the opportunity (programmes.wathb.can_link): we never promise support that is not there."""
+    covers the opportunity (programmes.wathb.can_link): we never promise support that is not there. In a week under
+    the reserved wage balance, reserve.linking decides (a funded seat, the reference wage, the capacity)."""
+    from reserve import linking
+    decided = linking.decide(business, work_date, job)
+    if decided is not None:
+        return None if decided == linking.NO else decided
     for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme__institution"):
         if m.covers(work_date):
             from programmes import payout

@@ -50,3 +50,57 @@ class Fixture:
 
 def now():
     return timezone.now()
+
+
+class WeekFixture(Fixture):
+    """A funded «وَثْب يدفع عنكم» programme starting in 20 days with member businesses, and helpers to run its first
+    week with the given businesses funded."""
+    H = datetime.timedelta(hours=1)
+
+    def wathb_setup(self, members=2, money=10_000_000):
+        from programmes.models import MoneyKind, ProgrammeMoney
+        self.admin = self.make_admin()
+        self.start = timezone.localdate() + 20 * DAY
+        self.p = self.programme(self.start, weeks=4, support_budget=money)
+        self.p.wathb_funded_on = timezone.localdate()
+        self.p.save(update_fields=["wathb_funded_on"])
+        ProgrammeMoney.objects.create(programme=self.p, kind=MoneyKind.INCOMING, amount=money,
+                                      on_date=timezone.localdate(), reference="IN-1", recorded_by=self.admin)
+        self.members = [self.business(f"منشأة {i + 1}") for i in range(members)]
+        for b in self.members:
+            self.join(self.p, b)
+
+    def times(self, week_start=None):
+        from reserve import weeks
+        week_start = week_start or self.start
+        return weeks.timeline(self.p, week_start, weeks.work_days(self.p, week_start))
+
+    def run_week(self, funded=None, extra=0):
+        """Requests, funds the given businesses (all members by default) with share + extra, passes the deadline."""
+        from django.db import transaction
+        from reserve import ledger, weeks
+        from reserve.models import EntryKind, ReserveSeat, ReserveWeek
+        request, deadline, _, _ = self.times()
+        weeks.open_weeks(request + self.H)
+        week = ReserveWeek.objects.get(programme=self.p, week_start=self.start)
+        for b in (self.members if funded is None else funded):
+            seat = ReserveSeat.objects.get(week=week, business=b)
+            with transaction.atomic():
+                account = ledger.account_for(self.p, b)
+                if seat.requested + extra:
+                    ledger.move(account, EntryKind.TOPUP, seat.requested + extra, self.admin)
+                weeks.try_fund(seat, account, self.admin)
+        weeks.process_deadlines(deadline + self.H)
+        week.refresh_from_db()
+        return week
+
+    def job(self, business, day, wage=WAGE, workers=1):
+        from jobs.models import JobListing, JobListingStatus
+        from programmes.services import programme_for
+        job = JobListing.objects.create(
+            business=business, title="فرصة", description="d", location_address="غزة", location_city="غزة",
+            work_date=day, start_time=datetime.time(8), end_time=datetime.time(14), wage_amount=wage,
+            num_workers_needed=workers, status=JobListingStatus.PUBLISHED, published_at=timezone.now())
+        job.programme = programme_for(business, day, job=job)
+        job.save(update_fields=["programme"])
+        return job
