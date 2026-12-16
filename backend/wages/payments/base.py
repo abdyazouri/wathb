@@ -1,8 +1,9 @@
 """Payment provider interface.
 
-Hard rule: money moves directly from the business's wallet to the worker's wallet.
-Wathb never receives, holds or forwards funds; a provider only *initiates* a transfer
-that the payer authorises with a one-time code the provider sends to the payer.
+Money rule: Wathb holds only three kinds of money: Wathb Fund donations, the budgets of «وَثْب يدفع عنكم»
+programmes, and businesses' reserved balances for supported days (reserve/, behind RESERVED_WAGES_ENABLED). Outside
+those, money moves directly from the business's wallet to the worker's wallet: a provider only *initiates* a
+transfer that the payer authorises with a one-time code the provider sends to the payer.
 """
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
