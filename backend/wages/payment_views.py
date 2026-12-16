@@ -149,13 +149,14 @@ def _payment_info(obligation, attempt=None):
         worker_name = ""
     wallet = obligation.assignment.job.business.jawwal_pay_wallet
     payee, provider = wage_wallet.frozen(obligation.assignment)
-    mode = _mode(obligation)
+    # "wathb": a reserved supported day; Wathb pays the full wage from the business's reserved balance.
+    mode = "wathb" if hasattr(obligation, "reserve_payout") else _mode(obligation)
     attempt = attempt or PaymentAttempt.objects.filter(wage_obligation=obligation).first()
     return {
         "wage_id": str(obligation.pk),
         "mode": mode,
         "status": obligation.status,
-        "payable": obligation.status in PAYABLE,
+        "payable": obligation.status in PAYABLE and mode != "wathb",
         "amount": obligation.amount,
         "amount_display": format_money(obligation.amount),
         "job_title": obligation.assignment.job.title,
@@ -199,6 +200,9 @@ class PaymentInitiateView(APIView):
             obligation = _lock_wage(request, pk)
             if obligation is None:
                 return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+            if hasattr(obligation, "reserve_payout"):
+                return Response({"error": "wathb_pays", "detail": "يدفع وَثْب هذا الأجر من رصيدكم المحجوز."},
+                                status=status.HTTP_409_CONFLICT)
             if _mode(obligation) != AUTOMATIC:
                 name = wage_wallet.provider_name(wage_wallet.frozen(obligation.assignment)[1])
                 return Response({"detail": f"التحويل الآلي غير مفعّل. حوّل من تطبيق {name} ثم اضغط «حوّلت الأجر»."},

@@ -104,3 +104,56 @@ class WeekFixture(Fixture):
         job.programme = programme_for(business, day, job=job)
         job.save(update_fields=["programme"])
         return job
+
+
+class PastWeekFixture(WeekFixture):
+    """A «وَثْب يدفع عنكم» programme whose first reserved week started 3 days ago and runs, with member businesses'
+    seats funded (share committed), and helpers for an accepted assignment on a supported day."""
+
+    def past_setup(self, members=1, money=10_000_000, extra=0):
+        from django.db import transaction
+        from programmes.models import MoneyKind, ProgrammeMoney
+        from reserve import ledger, weeks
+        from reserve.models import EntryKind, ReserveSeat, ReserveWeek, SeatStatus, WeekStatus
+        self.admin = self.make_admin()
+        today = timezone.localdate()
+        self.start = today - 3 * DAY
+        self.p = self.programme(self.start, weeks=4, support_budget=money)
+        self.p.wathb_funded_on = self.start - 10 * DAY
+        self.p.save(update_fields=["wathb_funded_on"])
+        ProgrammeMoney.objects.create(programme=self.p, kind=MoneyKind.INCOMING, amount=money,
+                                      on_date=self.start - 10 * DAY, reference="IN-1", recorded_by=self.admin)
+        self.members = [self.business(f"منشأة {i + 1}") for i in range(members)]
+        days = weeks.work_days(self.p, self.start)
+        request, deadline, replacement, closes = weeks.timeline(self.p, self.start, days)
+        self.week = ReserveWeek.objects.create(
+            programme=self.p, week_start=self.start, first_day=days[0], last_day=days[-1], work_days=len(days),
+            request_at=request, deadline=deadline, replacement_deadline=replacement, closes_at=closes,
+            status=WeekStatus.RUNNING, support_reserved=members * 2 * len(days) * SUPPORT)
+        self.seats = []
+        for b in self.members:
+            self.join(self.p, b)
+            share = 2 * len(days) * SHARE_PER_DAY
+            seat = ReserveSeat.objects.create(week=self.week, business=b, capacity=2, share=share, requested=share,
+                                              deadline=deadline, status=SeatStatus.FUNDED, committed=share)
+            with transaction.atomic():
+                account = ledger.account_for(self.p, b)
+                ledger.move(account, EntryKind.TOPUP, share + extra, self.admin)
+                ledger.move(account, EntryKind.COMMIT, share, self.admin, seat=seat)
+            self.seats.append(seat)
+        self.day = next(d for d in days if d < today)
+
+    def assignment(self, business=None, day=None, worker=None):
+        from assignments.models import Assignment, AssignmentStatus
+        from jobs.models import ApplicationStatus, JobApplication
+        business = business or self.members[0]
+        job = self.job(business, day or self.day)
+        worker = worker or self.worker()
+        app = JobApplication.objects.create(job=job, worker=worker, status=ApplicationStatus.ACCEPTED)
+        return Assignment.objects.create(job=job, worker=worker, application=app,
+                                         terms_snapshot=job.material_terms_snapshot(),
+                                         status=AssignmentStatus.ACCEPTED, accepted_at=timezone.now())
+
+    def account(self, business=None):
+        from reserve.models import ReserveAccount
+        return ReserveAccount.objects.get(programme=self.p, business=business or self.members[0])

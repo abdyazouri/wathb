@@ -74,6 +74,9 @@ class WageObligationDetailView(generics.RetrieveAPIView):
         return WageObligation.objects.none()
 
 
+RESERVED_DETAIL = "يدفع وَثْب هذا الأجر من رصيدكم المحجوز، فلا تحوّله بنفسك."
+
+
 class DeclarePaymentView(APIView):
     permission_classes = [IsBusiness]
 
@@ -95,6 +98,8 @@ class DeclarePaymentView(APIView):
             wage_obligation=obligation, status__in=OPEN_ATTEMPT_STATUSES
         ).exists():
             return Response({"detail": "توجد عملية تحويل آلي جارية لهذا الأجر."}, status=status.HTTP_409_CONFLICT)
+        if hasattr(obligation, "reserve_payout"):
+            return Response({"error": "wathb_pays", "detail": RESERVED_DETAIL}, status=status.HTTP_409_CONFLICT)
 
         serializer = PaymentDeclarationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -468,7 +473,7 @@ class AdminUnpaidWageListView(APIView):
         obligations = WageObligation.objects.filter(
             status__in=[WageObligationStatus.PENDING, WageObligationStatus.DUE],
             created_at__lte=cutoff,
-        ).select_related(
+        ).filter(reserve_payout__isnull=True).select_related(
             "assignment", "assignment__worker", "assignment__job", "assignment__job__business__user"
         ).prefetch_related("declarations").order_by("created_at")
         return Response(WageObligationSerializer(obligations, many=True).data)

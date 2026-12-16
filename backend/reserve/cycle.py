@@ -21,4 +21,5 @@ def tick(now=None):
 
 
 def _steps():
-    return [weeks.open_weeks, weeks.process_deadlines]
+    from reserve import payouts
+    return [weeks.open_weeks, weeks.process_deadlines, payouts.auto_confirm, payouts.retry_short]
