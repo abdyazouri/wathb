@@ -349,6 +349,10 @@ class AdminVerifyPaymentView(APIView):
         else:
             obligation.status = WageObligationStatus.DUE
             obligation.save(update_fields=["status"])
+            payout = getattr(obligation, "reserve_payout", None)
+            if payout is not None:  # a reserved day: Wathb's transfer failed; queued again, never sent twice blindly
+                from reserve import sending
+                sending.failed(payout, review_notes, request.user, declaration_done=True)
 
         _resolve_wage_disputes(obligation, request.user, review_notes)
         _log_audit(

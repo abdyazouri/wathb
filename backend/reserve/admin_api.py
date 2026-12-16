@@ -99,3 +99,62 @@ class ClaimRejectView(APIView):
         audit(request.user, "reserve_claim_rejected", "TopUpClaim", claim.pk,
               note=str(request.data.get("note") or "")[:300])
         return Response(claim_json(claim))
+
+
+# ── payouts (manual mode) ───────────────────────────────────────────────────────
+
+def payout_json(p):
+    from accounts import wage_wallet
+    worker = p.obligation.assignment.worker
+    profile = getattr(worker, "worker_profile", None)
+    return {"id": p.pk, "status": p.status, "status_display": p.get_status_display(),
+            "short_reason": p.short_reason, "work_date": p.work_date.isoformat(),
+            "programme": {"id": p.week.programme_id, "name": p.week.programme.name},
+            "business": {"id": p.seat.business_id, "name": p.seat.business.legal_name},
+            "worker": {"id": worker.pk and str(worker.pk), "name": getattr(profile, "full_name", "")},
+            "wage": money(p.wage), "business_share": money(p.business_share), "support_share": money(p.support_share),
+            "payee_wallet": p.payee_wallet, "payee_provider": p.payee_provider,
+            "payee_provider_name": wage_wallet.provider_name(p.payee_provider),
+            "due_at": p.due_at.isoformat(), "overdue": p.status == "QUEUED" and p.due_at < timezone.now(),
+            "wage_status": p.obligation.status,
+            "transfers": [{"reference": t.reference, "fee": money(t.fee), "sent_at": t.sent_at.isoformat(),
+                           "failed": t.failed_at is not None, "failed_reason": t.failed_reason}
+                          for t in p.transfers.all()]}
+
+
+class PayoutsView(APIView):
+    """GET ?status=QUEUED|HELD|SHORT|SENT (default: everything not yet sent), the oldest due first."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        from reserve.models import PayoutStatus, WagePayout
+        wanted = request.query_params.get("status")
+        rows = WagePayout.objects.select_related(
+            "obligation__assignment__worker__worker_profile", "week__programme", "seat__business").prefetch_related(
+            "transfers")
+        rows = rows.filter(status=wanted) if wanted in PayoutStatus.values else rows.filter(
+            status__in=[PayoutStatus.SHORT, PayoutStatus.HELD, PayoutStatus.QUEUED])
+        return Response([payout_json(p) for p in rows.order_by("due_at", "pk")[:300]])
+
+
+class PayoutActionView(APIView):
+    """POST payouts/<id>/sent/ {"reference", "fee"?} or payouts/<id>/failed/ {"reason"}."""
+    permission_classes = [IsAdminRole]
+    action = ""
+
+    def post(self, request, pk):
+        from reserve import sending
+        from reserve.models import WagePayout
+        payout = WagePayout.objects.filter(pk=pk).first()
+        if payout is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            if self.action == "sent":
+                payout = sending.sent(payout, request.data.get("reference"), request.data.get("fee") or 0,
+                                      request.user)
+            else:
+                payout = sending.failed(payout, request.data.get("reason"), request.user)
+        except sending.SendError as exc:
+            code = 409 if str(exc) in ("already_sent", "not_queued", "held", "not_sent") else 400
+            return Response({"error": str(exc), "detail": sending.ERRORS.get(str(exc), str(exc))}, status=code)
+        return Response(payout_json(WagePayout.objects.get(pk=payout.pk)))

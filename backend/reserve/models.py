@@ -72,6 +72,7 @@ class EntryKind(models.TextChoices):
     HOLD = "HOLD", "تعليق ليوم مؤكَّد"
     RELEASE = "RELEASE", "تحرير بعد الحسم"
     PAYOUT = "PAYOUT", "دفع أجر"
+    PAYOUT_FAILED = "PAYOUT_FAILED", "تحويل أجر فشل فعاد معلّقًا"
     REFUND = "REFUND", "إعادة"
     REFUND_FEE = "REFUND_FEE", "رسوم الإعادة"
 
@@ -80,7 +81,7 @@ class ReserveEntry(models.Model):
     """Append-only: every change of a ReserveAccount (amount > 0; the kind gives the direction)."""
 
     account = models.ForeignKey(ReserveAccount, on_delete=models.PROTECT, related_name="entries")
-    kind = models.CharField(max_length=12, choices=EntryKind.choices)
+    kind = models.CharField(max_length=20, choices=EntryKind.choices)
     amount = models.PositiveBigIntegerField()
     seat = models.ForeignKey("reserve.ReserveSeat", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     payout = models.ForeignKey("reserve.WagePayout", on_delete=models.PROTECT, null=True, blank=True, related_name="+")

@@ -20,6 +20,7 @@ MOVES = {
     EntryKind.HOLD: ("committed", "held"),
     EntryKind.RELEASE: ("held", "free"),
     EntryKind.PAYOUT: ("held", None),
+    EntryKind.PAYOUT_FAILED: (None, "held"),
     EntryKind.REFUND: ("free", None),
     EntryKind.REFUND_FEE: ("free", None),
 }
