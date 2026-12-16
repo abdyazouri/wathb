@@ -20,3 +20,8 @@ urlpatterns += [
     path("refunds/<int:pk>/sent/", v.RefundActionView.as_view(action="sent"), name="reserve-refund-sent"),
     path("refunds/<int:pk>/cancel/", v.RefundActionView.as_view(action="cancel"), name="reserve-refund-cancel"),
 ]
+urlpatterns += [
+    path("accounts/", v.MoneyAccountsView.as_view(), name="reserve-money-accounts"),
+    path("reconciliation/", v.ReconciliationView.as_view(), name="reserve-reconciliation"),
+    path("operating/", v.OperatingView.as_view(), name="reserve-operating"),
+]

@@ -224,3 +224,91 @@ class RefundActionView(APIView):
             return Response({"error": str(exc), "detail": closing.ERRORS.get(str(exc), str(exc))}, status=code)
         return Response(admin_refund_json(ReserveRefund.objects.select_related(
             "account__business", "account__programme").get(pk=pk)))
+
+
+# ── reconciliation across accounts ──────────────────────────────────────────────
+
+def money_account_json(a):
+    last = a.snapshots.order_by("-as_of", "-pk").first()
+    return {"id": a.pk, "name": a.name, "kind": a.kind, "kind_display": a.get_kind_display(), "last4": a.last4,
+            "active": a.active, "last_balance": money(last.balance) if last else None,
+            "last_as_of": last.as_of.isoformat() if last else None}
+
+
+def reconciliation_json(r):
+    return {"id": r.pk, "as_of": r.as_of.isoformat(), "app_total": money(r.app_total),
+            "snapshot_total": money(r.snapshot_total), "difference": money(r.difference),
+            "matches": r.difference == 0, "breakdown": {k: money(v) for k, v in r.breakdown.items()},
+            "note": r.note, "snapshots": [{"account": s.account.name, "balance": money(s.balance)}
+                                          for s in r.snapshots.select_related("account")]}
+
+
+class MoneyAccountsView(APIView):
+    """GET: the accounts holding Wathb money. POST {"name", "kind", "last4"?}; or {"id", "active"} to turn one off."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        from reserve.models import MoneyAccount
+        return Response([money_account_json(a) for a in MoneyAccount.objects.order_by("-active", "name")])
+
+    def post(self, request):
+        from reserve import reconcile
+        from reserve.models import MoneyAccount
+        d = request.data
+        try:
+            if d.get("id") is not None:
+                account = MoneyAccount.objects.filter(pk=d.get("id")).first() if str(d.get("id")).isdigit() else None
+                if account is None:
+                    return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+                account = reconcile.set_active(account, d.get("active"), request.user)
+                return Response(money_account_json(account))
+            account = reconcile.add_account(d.get("name"), d.get("kind"), d.get("last4"), request.user)
+        except reconcile.ReconcileError as exc:
+            return _error(exc, reconcile.ERRORS)
+        return Response(money_account_json(account), status=status.HTTP_201_CREATED)
+
+
+class ReconciliationView(APIView):
+    """GET: what the app holds now (by part), what is due or late, and the latest counts. POST {"balances": [{"account",
+    "balance"}], "note"?}: one count of every active account."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        from reserve import reconcile
+        from reserve.models import MoneyAccount, Reconciliation
+        return Response({"holdings": {k: money(v) for k, v in reconcile.holdings().items()},
+                         "due": reconcile.due(),
+                         "accounts": [money_account_json(a) for a in MoneyAccount.objects.filter(active=True)],
+                         "counts": [reconciliation_json(r) for r in Reconciliation.objects.all()[:10]]})
+
+    def post(self, request):
+        from reserve import reconcile
+        try:
+            count = reconcile.record(request.data.get("balances"), request.user, request.data.get("note") or "")
+        except reconcile.ReconcileError as exc:
+            return _error(exc, reconcile.ERRORS)
+        return Response(reconciliation_json(count), status=status.HTTP_201_CREATED)
+
+
+class OperatingView(APIView):
+    """GET: Wathb's operating entries. POST {"kind": FUNDING|ADJUSTMENT, "amount", "reference"?, "note"?}."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        from reserve.models import OperatingEntry
+        rows = OperatingEntry.objects.order_by("-created_at", "-pk")[:200]
+        return Response({"total": money(sum(e.amount for e in OperatingEntry.objects.all())),
+                         "entries": [{"id": e.pk, "kind": e.kind, "kind_display": e.get_kind_display(),
+                                      "amount": money(e.amount), "reference": e.reference, "note": e.note,
+                                      "at": e.created_at.isoformat()} for e in rows]})
+
+    def post(self, request):
+        from reserve import reconcile
+        d = request.data
+        try:
+            entry = reconcile.operating(d.get("kind"), d.get("amount"), d.get("reference"), d.get("note"),
+                                        request.user)
+        except reconcile.ReconcileError as exc:
+            return _error(exc, reconcile.ERRORS)
+        return Response({"id": entry.pk, "kind": entry.kind, "amount": money(entry.amount)},
+                        status=status.HTTP_201_CREATED)

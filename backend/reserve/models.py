@@ -258,10 +258,32 @@ class MoneyAccount(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class Reconciliation(models.Model):
+    """One count of every account holding Wathb money: the sum of their snapshots against what the app says Wathb holds
+    at that moment (the fund, «وَثْب يدفع عنكم» budgets, the reserved balances and the operating money)."""
+
+    as_of = models.DateTimeField()
+    app_total = models.BigIntegerField()
+    snapshot_total = models.BigIntegerField()
+    breakdown = models.JSONField(default=dict)
+    recorded_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
+    note = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-as_of", "-pk"]
+
+    @property
+    def difference(self):
+        return self.snapshot_total - self.app_total
+
+
 class AccountSnapshot(models.Model):
     """The actual balance of one account at a moment, as its statement shows (entered by the admin)."""
 
     account = models.ForeignKey(MoneyAccount, on_delete=models.PROTECT, related_name="snapshots")
+    reconciliation = models.ForeignKey(Reconciliation, on_delete=models.PROTECT, null=True, blank=True,
+                                       related_name="snapshots")
     as_of = models.DateTimeField()
     balance = models.BigIntegerField()
     recorded_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="+")
