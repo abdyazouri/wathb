@@ -108,3 +108,10 @@ class TolerantJsonTest {
         assertFalse(DisplayOnly.allows("id"))
     }
 }
+
+/** An unreadable answer is reported once per code (and never from the tests: the reporter is on only after start). */
+class ErrorReporterTest {
+    @Test fun `off until the app starts`() {
+        assertFalse(com.yawmiyati.app.data.api.ErrorReporter.enabled)
+    }
+}

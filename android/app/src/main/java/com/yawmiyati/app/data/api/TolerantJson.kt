@@ -13,6 +13,8 @@ import com.google.gson.reflect.TypeToken
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
 import kotlin.reflect.KProperty1
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.javaField
@@ -174,6 +176,7 @@ object DecodingErrors {
 
     private fun log(e: DecodingException): DecodingException {
         runCatching { android.util.Log.w("WathbDecoding", "Unreadable answer ${e.code}: ${e.path}") }
+        ErrorReporter.report(e.code, e.path)
         return e
     }
 
@@ -183,5 +186,36 @@ object DecodingErrors {
         if (e !is JsonParseException && e !is IllegalStateException) return null
         val detail = e.message.orEmpty().substringAfter("Exception: ").take(200)
         return if (detail.isBlank()) MESSAGE else "$MESSAGE\n$detail"
+    }
+}
+
+/**
+ * An answer the app could not read is reported to the server (POST app/errors/): the code the user sees, the endpoint
+ * and key path, the platform and the app version. No personal data. Once per code per run; the server rate-limits and
+ * deletes them after 30 days. On only once the app has started (ApiClient.init): never from the JVM tests.
+ */
+object ErrorReporter {
+    @Volatile var enabled = false
+    /** The endpoint being read on this thread (set by ApiClient's interceptor; OkHttp reads and parses on one thread). */
+    val endpoint = ThreadLocal<String?>()
+    private val sent = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun report(code: String, path: String) {
+        if (!enabled || !sent.add(code)) return
+        val where = endpoint.get().orEmpty()
+        val body = com.google.gson.JsonObject().apply {
+            addProperty("code", code); addProperty("path", path); addProperty("endpoint", where)
+            addProperty("platform", "android")
+            addProperty("app_version", "${com.yawmiyati.app.BuildConfig.VERSION_NAME} (${com.yawmiyati.app.BuildConfig.VERSION_CODE})")
+        }.toString()
+        Thread {
+            runCatching {
+                val request = okhttp3.Request.Builder()
+                    .url(com.yawmiyati.app.BuildConfig.API_BASE_URL + "app/errors/")
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .build()
+                okhttp3.OkHttpClient().newCall(request).execute().close()
+            }
+        }.start()
     }
 }

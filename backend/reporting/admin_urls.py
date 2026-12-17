@@ -9,6 +9,7 @@ from audit.views import AuditLogView, RequestIpView
 from disputes.urls import admin_urlpatterns as dispute_admin_urls
 from funding.urls import admin_urlpatterns as funding_admin_urls
 from wages.views import AdminStaleWageListView, AdminUnpaidWageListView
+from audit.client_errors import AdminListView as ClientErrorListView
 from jobs.admin_categories import CategoriesView, CategoryDetailView
 from jobs.views import AdminApplicationActionView, AdminBusinessJobsView, AdminJobApplicationsView, AdminJobPublishView
 from moderation.views import AdminReportListView, AdminReportResolveView
@@ -39,6 +40,7 @@ urlpatterns = [
     path("observers/", include("observers.api_urls")),
     path("reserve/", include("reserve.admin_urls")),
     path("categories/", CategoriesView.as_view(), name="admin-categories"),
+    path("app-errors/", ClientErrorListView.as_view(), name="admin-app-errors"),
     path("categories/<int:pk>/", CategoryDetailView.as_view(), name="admin-category"),
     path("jobs/<uuid:pk>/publish/", AdminJobPublishView.as_view(), name="admin-job-publish"),
     path("jobs/<uuid:pk>/applications/", AdminJobApplicationsView.as_view(), name="admin-job-applications"),

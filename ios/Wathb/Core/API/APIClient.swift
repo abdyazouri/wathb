@@ -120,11 +120,13 @@ actor APIClient {
         } catch let failure as TolerantDecoding.Failure {
             let detail = "\(path): \(failure.detail)"
             TolerantDecoding.logFailure(detail, code: APIError.code(detail))
+            ErrorReporter.report(code: APIError.code(detail), detail: detail, endpoint: path)
             TolerantDecoding.logRaw(payload, path: "\(path) \(failure.path)")
             throw APIError(message: "ردّ غير متوقع من الخادم.", detail: detail)
         } catch {
             let detail = "\(path): \(error)"
             TolerantDecoding.logFailure(detail, code: APIError.code(detail))
+            ErrorReporter.report(code: APIError.code(detail), detail: detail, endpoint: path)
             TolerantDecoding.logRaw(payload, path: path)
             throw APIError(message: "ردّ غير متوقع من الخادم.", detail: detail)
         }
