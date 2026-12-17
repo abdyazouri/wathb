@@ -81,6 +81,13 @@ class JobListingCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("يجب أن يكون الأجر أكبر من صفر.")
         return value
 
+    def validate_work_date(self, value):
+        """No past dates (Gaza time), on create and on edit."""
+        from django.utils import timezone
+        if value < timezone.localdate():
+            raise serializers.ValidationError("لا يمكن أن يكون تاريخ العمل في الماضي. اختر اليوم أو يومًا بعده.")
+        return value
+
     def validate(self, attrs):
         start = attrs.get("start_time")
         end = attrs.get("end_time")

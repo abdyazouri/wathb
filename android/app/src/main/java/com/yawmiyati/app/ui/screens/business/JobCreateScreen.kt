@@ -133,7 +133,11 @@ fun JobForm(
     var showDatePicker by remember { mutableStateOf(false) }
     var showStartTimePicker by remember { mutableStateOf(false) }
     var showEndTimePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState()
+    // No past days in the calendar (Gaza time); the server refuses them too.
+    val datePickerState = rememberDatePickerState(selectableDates = object : androidx.compose.material3.SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long) = com.yawmiyati.app.viewmodels.JobDates.selectable(utcTimeMillis)
+        override fun isSelectableYear(year: Int) = year >= com.yawmiyati.app.viewmodels.JobDates.today().year
+    })
     val startTimeState = rememberTimePickerState(is24Hour = false)
     val endTimeState = rememberTimePickerState(is24Hour = false)
     var numWorkers by remember { mutableStateOf("1") }

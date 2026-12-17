@@ -28,8 +28,13 @@ data class JobFormInput(
     val endTime: String,        // HH:MM
     val numWorkers: Int,
     val wageAmountIls: Long,    // in full ILS — converted to agorot (×100) here
-    val wageBasis: String
+    val wageBasis: String,
 ) {
+    /** No past dates (Gaza time): the server refuses them too. */
+    fun dateError(today: java.time.LocalDate = JobDates.today()): String? =
+        runCatching { java.time.LocalDate.parse(workDate.trim()) }.getOrNull()
+            ?.takeIf { it.isBefore(today) }?.let { JobDates.PAST }
+
     fun toRequest() = JobCreateRequest(
         title = title.trim(),
         description = description.trim(),
@@ -40,8 +45,19 @@ data class JobFormInput(
         endTime = endTime.trim(),
         numWorkersNeeded = numWorkers,
         wageAmount = wageAmountIls * 100,   // store in minor units
-        wageBasis = wageBasis
+        wageBasis = wageBasis,
     )
+}
+
+object JobDates {
+    const val PAST = "لا يمكن أن يكون تاريخ العمل في الماضي. اختر اليوم أو يومًا بعده."
+    private val GAZA: java.time.ZoneId = java.time.ZoneId.of("Asia/Gaza")
+
+    fun today(): java.time.LocalDate = java.time.LocalDate.now(GAZA)
+
+    /** The calendar's days (UTC midnights) from today in Gaza on. */
+    fun selectable(utcMillis: Long, today: java.time.LocalDate = today()): Boolean =
+        !java.time.Instant.ofEpochMilli(utcMillis).atZone(java.time.ZoneOffset.UTC).toLocalDate().isBefore(today)
 }
 
 class JobCreateViewModel(
@@ -52,6 +68,7 @@ class JobCreateViewModel(
     val uiState: StateFlow<JobCreateUiState> = _uiState
 
     fun createJob(input: JobFormInput) {
+        input.dateError()?.let { _uiState.value = JobCreateUiState.Error(it); return }
         viewModelScope.launch {
             _uiState.value = JobCreateUiState.Loading
             _uiState.value = when (val result = repository.createJob(input.toRequest())) {
