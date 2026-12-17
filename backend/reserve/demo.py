@@ -183,26 +183,42 @@ def state(programme):
 
 
 def _jobs(week):
-    """Each opportunity of the week's members on its days, and where its day is: supported or not, the completion,
-    the wage and the payout (what the demo shows, so a stuck step names its cause)."""
+    """Every opportunity of the week's members on its days, and where it is: supported or not, then for each worker
+    the task, the completion, the wage and the payout, or «لا عامل بعد» (what the demo shows, so an unsupported
+    opportunity shows before anyone applies, and a stuck step names its cause)."""
     from assignments.models import Assignment
+    from jobs.models import JobListing
     rows = []
-    tasks = Assignment.objects.filter(job__business__reserve_seats__week=week, job__work_date__gte=week.first_day,
-                                      job__work_date__lte=week.last_day).select_related(
-        "job", "completion_record", "wage_obligation", "wage_obligation__reserve_payout").distinct().order_by("job__work_date")
-    for a in tasks:
-        record = getattr(a, "completion_record", None)
-        wage = getattr(a, "wage_obligation", None)
-        payout = getattr(wage, "reserve_payout", None) if wage else None
-        rows.append(" · ".join([
-            f"{_ar(a.job.work_date)} «{a.job.title}»",
-            "مدعومة" if a.job.programme_id == week.programme_id else "غير مدعومة",
-            f"المهمة: {a.get_status_display()}",
-            f"الإتمام: {record.get_status_display() if record else 'لم يُفتح'}",
-            f"الأجر: {wage.get_status_display() if wage else 'لا أجر'}",
-            f"الدفعة: {payout.get_status_display() if payout else 'لا دفعة'}",
-        ]))
-    return rows
+    jobs = JobListing.objects.filter(business__reserve_seats__week=week, work_date__gte=week.first_day,
+                                     work_date__lte=week.last_day).distinct().order_by("work_date", "created_at")
+    for job in jobs:
+        head = [f"{_ar(job.work_date)} «{job.title}»",
+                "مدعومة" if job.programme_id == week.programme_id else "غير مدعومة"]
+        tasks = Assignment.objects.filter(job=job).select_related(
+            "completion_record", "wage_obligation", "wage_obligation__reserve_payout").order_by("accepted_at", "pk")
+        if not tasks:
+            rows.append(" · ".join(head + [f"الفرصة: {job.get_status_display()}", "لا عامل بعد"]))
+        for a in tasks:
+            record = getattr(a, "completion_record", None)
+            wage = getattr(a, "wage_obligation", None)
+            payout = getattr(wage, "reserve_payout", None) if wage else None
+            rows.append(" · ".join(head + [
+                f"المهمة: {a.get_status_display()}",
+                f"الإتمام: {record.get_status_display() if record else 'لم يُفتح'}",
+                f"الأجر: {wage.get_status_display() if wage else 'لا أجر'}",
+                f"الدفعة: {payout.get_status_display() if payout else 'لا دفعة'}",
+            ]))
+    return _distinct(rows)
+
+
+def _distinct(rows):
+    """The apps key these lines by their text: a repeated line (two alike opportunities) is numbered."""
+    from reserve.texts import _ar as digits
+    seen, out = {}, []
+    for row in rows:
+        seen[row] = seen.get(row, 0) + 1
+        out.append(row if seen[row] == 1 else f"{row} ({digits(seen[row])})")
+    return out
 
 
 def _moment(value):
