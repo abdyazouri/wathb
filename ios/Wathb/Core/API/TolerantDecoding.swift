@@ -1,10 +1,13 @@
 import Foundation
 import os
 
-/// A missing, null or new field never breaks a whole screen: when the strict decode fails because a field is
-/// missing, null or of another JSON type, the field gets a sensible default ("" / 0 / false / [] / {}) and the decode is
-/// tried again (new fields are ignored by Decodable anyway). What was repaired is logged in Debug builds. What cannot
-/// be repaired is reported with its exact key path (APIError.detail), which admin screens show under the message.
+/// A missing, null or new field never breaks a whole screen, but a default is never invented where it could mislead:
+/// - a display-only text (DisplayOnly: a label, title, name, note, description, message, reason, address…) that is
+///   missing, null or of another JSON type reads "" and the decode is tried again; new fields are ignored as before;
+/// - anything else (money amounts, IDs, states, flags and dates that drive a button or an action, counts, lists,
+///   whole objects) is never defaulted: the screen shows «ردّ غير متوقع من الخادم.» with the exact key path
+///   (a worker never sees a wage of 0 ₪ because a field changed).
+/// What was repaired is logged in Debug builds, and the raw answer when nothing can be read.
 enum TolerantDecoding {
     private static let log = Logger(subsystem: "com.wathb.app", category: "decoding")
 
@@ -66,25 +69,21 @@ enum TolerantDecoding {
 
     /// (where, what, whether the last key is added under the decoder's own name).
     private static func repair(_ error: DecodingError) -> ([CodingKey], Any, Bool)? {
+        // Only display-only texts are repaired; everything else fails with its path.
+        let last: CodingKey?
+        switch error {
+        case .keyNotFound(let key, _): last = key
+        case .valueNotFound(_, let c), .typeMismatch(_, let c): last = c.codingPath.last
+        default: last = nil
+        }
+        guard let name = last?.stringValue, DisplayOnly.allows(name) else { return nil }
         switch error {
         // A missing key: null first, then valueNotFound tells its type. Added under the decoder's name for it, even
         // when the wire has a key the decoder cannot map (e.g. "last_24h" read as "last24H").
         case .keyNotFound(let key, let c): return (c.codingPath + [key], NSNull(), true)
-        case .valueNotFound(let t, let c): return c.codingPath.isEmpty ? nil : (c.codingPath, defaultValue(t), false)
-        case .typeMismatch(let t, let c): return c.codingPath.isEmpty ? nil : (c.codingPath, defaultValue(t), false)
+        case .valueNotFound(let t, let c): return c.codingPath.isEmpty || !(t is String.Type) ? nil : (c.codingPath, "", false)
+        case .typeMismatch(let t, let c): return c.codingPath.isEmpty || !(t is String.Type) ? nil : (c.codingPath, "", false)
         default: return nil
-        }
-    }
-
-    static func defaultValue(_ type: Any.Type) -> Any {
-        switch type {
-        case is String.Type: return ""
-        case is Int.Type, is Int64.Type, is Int32.Type, is Double.Type, is Float.Type, is Decimal.Type: return 0
-        case is Bool.Type: return false
-        default:
-            let name = String(describing: type)
-            if name.hasPrefix("Array<") || name.hasPrefix("[") && !name.contains(":") { return [Any]() }
-            return [String: Any]()  // a dictionary or a struct: its own fields get their defaults next
         }
     }
 
@@ -113,5 +112,22 @@ enum TolerantDecoding {
         if dict[codingKey] != nil { return codingKey }
         let wanted = codingKey.replacingOccurrences(of: "_", with: "").lowercased()
         return dict.keys.first { $0.replacingOccurrences(of: "_", with: "").lowercased() == wanted } ?? codingKey
+    }
+}
+
+/// The fields that may read "" when the server leaves them out, sends null or another type: texts only shown, never
+/// money, IDs, states, flags, dates, counts or lists. By the key's ending (the decoder's camelCase name).
+enum DisplayOnly {
+    static let endings = ["display", "label", "title", "name", "note", "notes", "description", "text", "message",
+                          "reason", "detail", "subtitle", "hint", "city", "address", "comment", "error", "problem",
+                          "sender"]
+
+    /// Never, even shown as text: money (an amount shown empty would mislead as much as 0 ₪).
+    static let money = ["amount", "wage", "share", "fee", "total", "balance", "price", "cost", "credit", "money",
+                        "paid", "due", "refund", "budget"]
+
+    static func allows(_ key: String) -> Bool {
+        let k = key.lowercased()
+        return endings.contains { k.hasSuffix($0) } && !money.contains { k.contains($0) }
     }
 }

@@ -7,19 +7,28 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.TypeAdapter
 import com.google.gson.TypeAdapterFactory
+import com.google.gson.annotations.SerializedName
 import com.google.gson.internal.bind.TypeAdapters
 import com.google.gson.reflect.TypeToken
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonWriter
+import kotlin.reflect.KProperty1
 import kotlin.reflect.full.memberProperties
+import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.javaField
 
 /**
- * A missing, null or mistyped field never breaks a whole screen (same rule as iOS TolerantDecoding): for the app's own
- * models, a field of another JSON type is dropped and read again, and a non-null Kotlin field the server left out or
- * sent as null gets a sensible default ("" / 0 / false / empty list or map / a model with its own defaults). Gson
- * already ignores new fields. What still cannot be read keeps Gson's message with its path ($.a.b), which the admin
- * screens show under «ردّ غير متوقع من الخادم.».
+ * A missing, null or new field never breaks a whole screen, but a default is never invented where it could mislead
+ * (same rule as iOS TolerantDecoding), for the app's own models:
+ * - a display-only text (DisplayOnly: a label, title, name, note, description, message, reason, address…) that is
+ *   missing, null or of another JSON type reads "";
+ * - a field the Kotlin model declares with a default keeps it only when the server leaves it out entirely (the
+ *   model's meaning for "not sent", e.g. an older server or another role), never when it is null or mistyped, and
+ *   never for money;
+ * - anything else that is non-null in Kotlin (money amounts, IDs, states, flags, dates, counts, lists, objects) and
+ *   missing, null or of another type is never defaulted (Gson alone would leave 0 or null): the screen shows
+ *   «ردّ غير متوقع من الخادم.» with the key path. A worker never sees a wage of 0 ₪ because a field changed.
+ * New fields are ignored as before.
  */
 object TolerantJson : TypeAdapterFactory {
     val gson: Gson by lazy { GsonBuilder().registerTypeAdapterFactory(this).create() }
@@ -32,38 +41,48 @@ object TolerantJson : TypeAdapterFactory {
         if (!raw.name.startsWith(PACKAGE) || raw.isEnum || raw.isInterface || raw.isPrimitive ||
             raw.getAnnotation(Metadata::class.java) == null) return null
         val delegate = gson.getDelegateAdapter(this, type)
+        val fields = Fields.of(raw)
         return object : TypeAdapter<T>() {
             override fun write(out: JsonWriter, value: T?) = delegate.write(out, value)
 
             override fun read(reader: JsonReader): T? {
                 val tree: JsonElement = TypeAdapters.JSON_ELEMENT.read(reader)
                 if (tree.isJsonNull) return null
-                var current = tree
+                val obj = tree as? JsonObject ?: return delegate.fromJsonTree(tree)
+                for (f in fields) {
+                    if (f.nullable || f.displayOnly) continue
+                    val value = obj.get(f.json)
+                    // Absent: a declared default stands (the model's meaning for "not sent"), unless it is money.
+                    // Null: never, whatever the declaration.
+                    if (value == null && !f.mayDefault) throw DecodingErrors.missing(raw, f.json)
+                    if (value != null && value.isJsonNull) throw DecodingErrors.missing(raw, f.json)
+                }
+                var current: JsonObject = obj
                 repeat(30) {
                     try {
-                        return delegate.fromJsonTree(current)?.also { fill(gson, it as Any) }
+                        return delegate.fromJsonTree(current)?.also { fill(gson, it as Any, fields) }
                     } catch (e: JsonParseException) {
-                        val obj = current as? JsonObject ?: throw e
-                        // The field named in Gson's path; without a path (a number that is not one), the first field
+                        if (e.message.orEmpty().startsWith(DecodingErrors.MESSAGE)) throw e  // a nested model's own
+                        // The field named in Gson's path; without one (a number that is not one), the first field
                         // whose removal lets the object read.
-                        val field = PATH.find(e.message.orEmpty())?.groupValues?.get(1)?.takeIf { obj.has(it) }
-                            ?: obj.keySet().firstOrNull { key ->
-                                runCatching { delegate.fromJsonTree(obj.deepCopy().apply { remove(key) }) }.isSuccess
-                            } ?: throw e
-                        current = obj.deepCopy().apply { remove(field) }  // read without it: its default below
+                        val name = PATH.find(e.message.orEmpty())?.groupValues?.get(1)?.takeIf { current.has(it) }
+                            ?: current.keySet().firstOrNull { key ->
+                                runCatching { delegate.fromJsonTree(current.deepCopy().apply { remove(key) }) }.isSuccess
+                            } ?: throw DecodingErrors.unreadable(raw, "?", e)
+                        val field = fields.firstOrNull { it.json == name }
+                        if (field == null || !field.displayOnly) throw DecodingErrors.unreadable(raw, name, e)
+                        current = current.deepCopy().apply { remove(name) }  // a display-only text: read as ""
                     }
                 }
-                return delegate.fromJsonTree(current)?.also { fill(gson, it as Any) }
+                throw DecodingErrors.unreadable(raw, "?", null)
             }
         }
     }
 
-    /** Non-null Kotlin properties Gson left null get a default. */
-    fun fill(gson: Gson, value: Any) {
-        for (p in value::class.memberProperties) {
-            if (p.returnType.isMarkedNullable) continue
-            val field = p.javaField ?: continue
-            if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
+    private fun fill(gson: Gson, value: Any, fields: List<Fields.Info>) {
+        for (f in fields) {
+            if (f.nullable || !f.mayDefault) continue
+            val field = f.property.javaField ?: continue
             field.isAccessible = true
             if (field.get(value) != null) continue
             defaultFor(gson, field.type, field.genericType)?.let { field.set(value, it) }
@@ -74,22 +93,60 @@ object TolerantJson : TypeAdapterFactory {
         type == String::class.java -> ""
         List::class.java.isAssignableFrom(type) || Collection::class.java.isAssignableFrom(type) -> emptyList<Any>()
         Map::class.java.isAssignableFrom(type) -> emptyMap<Any, Any>()
-        type == java.lang.Integer::class.java -> 0
-        type == java.lang.Long::class.java -> 0L
-        type == java.lang.Double::class.java -> 0.0
         type == java.lang.Boolean::class.java -> false
         type.name.startsWith(PACKAGE) && !type.isEnum -> runCatching { gson.fromJson<Any>("{}", generic) }.getOrNull()
         else -> null
     }
+
+    /** A model's fields: JSON name, Kotlin nullability, and whether a default may stand in for it. */
+    object Fields {
+        class Info(val property: KProperty1<*, *>, val json: String, val nullable: Boolean, val displayOnly: Boolean,
+                   val declaredDefault: Boolean) {
+            val mayDefault: Boolean get() = displayOnly || (declaredDefault && !DisplayOnly.isMoney(property.name))
+        }
+
+        private val cache = java.util.concurrent.ConcurrentHashMap<Class<*>, List<Info>>()
+
+        fun of(raw: Class<*>): List<Info> = cache.getOrPut(raw) {
+            val k = raw.kotlin
+            val optional = k.primaryConstructor?.parameters.orEmpty().filter { it.isOptional }.mapNotNull { it.name }.toSet()
+            k.memberProperties.mapNotNull { p ->
+                val field = p.javaField ?: return@mapNotNull null
+                if (java.lang.reflect.Modifier.isStatic(field.modifiers) || java.lang.reflect.Modifier.isTransient(field.modifiers)) return@mapNotNull null
+                val json = field.getAnnotation(SerializedName::class.java)?.value ?: field.name
+                Info(p, json, p.returnType.isMarkedNullable,
+                     field.type == String::class.java && DisplayOnly.allows(p.name), p.name in optional)
+            }
+        }
+    }
 }
 
-/** «ردّ غير متوقع من الخادم.» with the exact path, for the admin screens. */
+/** The fields that may read "" (same lists as iOS DisplayOnly): texts only shown, never money. */
+object DisplayOnly {
+    val endings = listOf("display", "label", "title", "name", "note", "notes", "description", "text", "message",
+        "reason", "detail", "subtitle", "hint", "city", "address", "comment", "error", "problem", "sender")
+    val money = listOf("amount", "wage", "share", "fee", "total", "balance", "price", "cost", "credit", "money",
+        "paid", "due", "refund", "budget")
+
+    fun isMoney(name: String) = name.lowercase().let { k -> money.any { k.contains(it) } }
+
+    fun allows(name: String): Boolean = name.lowercase().let { k -> endings.any { k.endsWith(it) } } && !isMoney(name)
+}
+
+/** «ردّ غير متوقع من الخادم.» with the key path, for every screen. */
 object DecodingErrors {
     const val MESSAGE = "ردّ غير متوقع من الخادم."
 
+    fun missing(model: Class<*>, field: String) = JsonParseException("$MESSAGE\nحقل ناقص: \$.$field (${model.simpleName})")
+
+    fun unreadable(model: Class<*>, field: String, cause: Throwable?) =
+        JsonParseException("$MESSAGE\nقيمة غير صالحة: \$.$field (${model.simpleName})", cause)
+
     fun adminMessage(e: Throwable): String? {
         if (e !is JsonParseException && e !is IllegalStateException) return null
-        val detail = e.message?.substringAfter("Exception: ")?.take(200).orEmpty()
+        val text = e.message.orEmpty()
+        if (text.startsWith(MESSAGE)) return text
+        val detail = text.substringAfter("Exception: ").take(200)
         return if (detail.isBlank()) MESSAGE else "$MESSAGE\n$detail"
     }
 }

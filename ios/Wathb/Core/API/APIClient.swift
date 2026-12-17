@@ -6,12 +6,13 @@ struct APIError: Error, LocalizedError {
     var status: Int? = nil
     /// The raw error body, for screens that read extra keys (e.g. «تحويل الأجر»).
     var body: Data? = nil
-    /// Why an answer could not be read (the exact key path): shown under the message on admin screens.
+    /// Why an answer could not be read (the exact key path): shown under the message.
     var detail: String? = nil
     var errorDescription: String? { Self.text(message, detail: detail, role: TokenStore.role) }
 
+    /// The key path is shown to everyone: an unreadable amount, ID or state shows the error, never a default.
     static func text(_ message: String, detail: String?, role: String?) -> String {
-        guard let detail, role == "ADMIN" else { return message }
+        guard let detail else { return message }
         return "\(message)\n\(detail)"
     }
 
