@@ -4,15 +4,28 @@ from django.utils import timezone
 from django.conf import settings
 
 
-class JobCategory(models.TextChoices):
-    LOADING      = "LOADING",      "تحميل وتنزيل"
-    CLEANING     = "CLEANING",     "تنظيف"
-    CONSTRUCTION = "CONSTRUCTION", "بناء وترميم"
-    AGRICULTURE  = "AGRICULTURE",  "زراعة"
-    DELIVERY     = "DELIVERY",     "نقل وتوصيل"
-    FOOD         = "FOOD",         "مطاعم ومطابخ"
-    RETAIL       = "RETAIL",       "محلات وبيع"
-    OTHER        = "OTHER",        "أخرى"
+class Category(models.Model):
+    """A sector of work opportunities, managed by the admin (jobs/categories.py, admin/categories/). Every record keeps
+    the code (a business, an opportunity, a programme, a donation, a fund pool account): generated once, never edited.
+    A stopped category is left out of every new choice; old records still show it. Deleted only while nothing uses
+    it. OTHER is the fallback: never stopped or deleted."""
+
+    OTHER = "OTHER"
+
+    code = models.CharField(max_length=20, unique=True, editable=False)
+    name_ar = models.CharField(max_length=60)
+    name_en = models.CharField(max_length=60, help_text="Shown on the donor portal.")
+    keywords = models.CharField(max_length=300, blank=True, default="",
+                                help_text="More words a donor's answer may use (Chuffed), separated by commas.")
+    sort_order = models.PositiveIntegerField(default=0)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+
+    def __str__(self):
+        return f"{self.code} ({self.name_ar})"
 
 
 class WageBasis(models.TextChoices):
@@ -72,9 +85,7 @@ class JobListing(models.Model):
         on_delete=models.PROTECT,
         related_name="job_listings",
     )
-    category = models.CharField(
-        max_length=20, choices=JobCategory.choices, default=JobCategory.OTHER
-    )
+    category = models.CharField(max_length=20, default="OTHER", help_text="A Category code (jobs.Category).")
     title = models.CharField(max_length=300)
     description = models.TextField()
     location_address = models.CharField(max_length=500)

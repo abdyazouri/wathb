@@ -2,7 +2,8 @@
 deadlines and the sentences built from them. The iPhone app fetches it (GET /api/v1/app/rules/), keeps the last copy,
 and shows the server's value over the one built into it: a change here reaches every installed app with no new build.
 Pure design text stays in the apps."""
-from jobs.models import JobCategory, WageBasis
+from jobs import categories
+from jobs.models import WageBasis
 from programmes.models import FundingPath, InstitutionKind, MemberRole, Payer
 
 # The deadlines the apps mention (the server applies them where named).
@@ -55,12 +56,12 @@ LABELS = {
 
 def rules():
     labels = dict(LABELS)
-    labels["category"] = dict(JobCategory.choices)
+    labels["category"] = categories.labels()  # every category, stopped ones too: old records still show theirs
     return {
         "version": 1,
         "labels": labels,
         "lists": {
-            "category": _options(JobCategory.choices),
+            "category": categories.options(),  # active only: the choices for anything new
             "wage_basis": [{"value": v, "label": LABELS["wage_basis_word"][v]} for v in
                            (WageBasis.PER_DAY, WageBasis.PER_HOUR, WageBasis.PER_TASK)],
             "institution_kind": _options(InstitutionKind.choices),

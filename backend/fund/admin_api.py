@@ -20,7 +20,7 @@ from fund.models import (
 )
 from django.utils import timezone
 
-from jobs.models import JobCategory
+from jobs import categories
 from programmes import ledger as L
 from programmes import payout
 from yawmiyati.money import format_money
@@ -83,7 +83,7 @@ def foreign(amount, currency):
 
 
 def category_label(code):
-    return dict(JobCategory.choices).get(code, "")
+    return categories.label(code) if code else ""
 
 
 def campaign_json(c, raised=None, count=None):
@@ -376,7 +376,7 @@ class PoolsView(FundAdminView):
     def get(self, request):
         services.apply_fallbacks()
         result = []
-        for code, label in JobCategory.choices:
+        for code, label in categories.labels().items():
             entries = list(PoolEntry.objects.filter(account=code).select_related("programme", "programme_week")[:200])
             bal = services.balance(code)
             if entries or bal:
@@ -501,13 +501,13 @@ class DemoSimulateDonationView(FundAdminView):
             return Response({"detail": "البريد، والمبلغ (بالسنت)، والعملة (USD أو GBP أو EUR أو AUD أو CAD أو ILS)."},
                             status=400)
         category = d.get("category") or ""
-        if category and category not in JobCategory.values:
+        if category and not categories.choosable(category):
             return _error("unknown_category")
         rate = DEMO_RATES_TO_USD[currency] / DEMO_RATES_TO_USD.get(campaign.currency, 1.0)
         import secrets
         donation_id = 900_000_000 + secrets.randbelow(99_999_999)  # demo ids, far from real Chuffed ones
         money = {"amount": amount, "currency": currency}
-        label = dict(JobCategory.choices).get(category, "")
+        label = categories.label(category) if category else ""
         # Exactly the shape Chuffed posts (dev-portal webhooks guide): one key, "data"; money in minor units.
         payload = {"data": {
             "id": donation_id,

@@ -29,7 +29,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import Role, User
 from audit.models import AuditEvent
-from jobs.models import JobCategory
+from jobs import categories as sectors
 from observers.audit import client_ip
 from observers.models import ObserverLevel
 from programmes.tokens import institution_password_token
@@ -371,7 +371,7 @@ def businesses(request, member, programme, ctx):
     categories = defaultdict(Counter)
     for business_id, category in Assignment.objects.filter(job__programme=programme).values_list("job__business_id", "job__category"):
         categories[business_id][category] += 1
-    labels = dict(JobCategory.choices)
+    labels = sectors.labels()
     rows, total = [], L.Counts()
     total_due = total_disputes = 0
     for business_id, name in sorted(ledger.business_names.items(), key=lambda kv: kv[1]):

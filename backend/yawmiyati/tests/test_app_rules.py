@@ -5,7 +5,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from assignments.models import AssignmentStatus, AttendanceStatus, CompletionStatus
-from jobs.models import ApplicationStatus, JobCategory, JobListingStatus, WageBasis
+from jobs import categories
+from jobs.models import ApplicationStatus, JobListingStatus, WageBasis
 from wages.models import WageObligationStatus
 from yawmiyati import app_rules
 
@@ -24,7 +25,7 @@ class AppRulesTests(TestCase):
             self.assertFalse(missing, f"{kind}: {missing}")
 
     def test_lists_follow_the_models(self):
-        self.assertEqual([o["value"] for o in self.data["lists"]["category"]], JobCategory.values)
+        self.assertEqual([o["value"] for o in self.data["lists"]["category"]], categories.codes(active_only=True))
         self.assertEqual({o["value"] for o in self.data["lists"]["wage_basis"]}, set(WageBasis.values))
         self.assertEqual(self.data["labels"]["category"]["FOOD"], "مطاعم ومطابخ")
 

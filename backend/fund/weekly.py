@@ -232,11 +232,12 @@ def supported_days_text(programme):
 def _notify_workers(category, check):
     """Verified workers who applied to or worked in the category in the last 60 days: once per category per check."""
     from accounts.models import Role, User
-    from jobs.models import JobCategory, JobApplication
+    from jobs import categories
+    from jobs.models import JobApplication
     from notifications.models import Notification, NotificationType
     since = timezone.now() - datetime.timedelta(days=60)
     ids = JobApplication.objects.filter(job__category=category, applied_at__gte=since).values("worker_id")
-    label = dict(JobCategory.choices).get(category, category)
+    label = categories.label(category)
     for worker in User.objects.filter(pk__in=ids, role=Role.WORKER, is_verified=True, is_active=True,
                                       deleted_at__isnull=True):
         Notification.objects.create(

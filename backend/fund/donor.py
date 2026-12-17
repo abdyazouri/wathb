@@ -15,16 +15,10 @@ LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_MAX_FAILURES = 5
 SESSION_SECONDS = 7 * 24 * 3600
 
-CATEGORY_EN = {"LOADING": "Loading and unloading", "CLEANING": "Cleaning", "CONSTRUCTION": "Construction",
-               "AGRICULTURE": "Agriculture", "DELIVERY": "Delivery", "FOOD": "Food and kitchens", "RETAIL": "Shops",
-               "OTHER": "Other"}
-
-
 def category_label(code, lang):
-    from jobs.models import JobCategory
-    if lang == "ar":
-        return dict(JobCategory.choices).get(code, code)
-    return CATEGORY_EN.get(code, code)
+    """The admin's names (jobs.Category): English on the donor portal by default, Arabic when switched."""
+    from jobs import categories
+    return categories.label(code, "ar" if lang == "ar" else "en")
 
 
 # ── sign-in ─────────────────────────────────────────────────────────────────────
@@ -59,8 +53,10 @@ def choosable_categories():
     """The categories that have fund programmes still running or to come."""
     from django.utils import timezone
     from programmes.models import FundingPath, Programme
+    from jobs import categories
+    active = set(categories.codes(active_only=True))  # a stopped category is no longer offered to donors
     return sorted(set(Programme.objects.filter(funding_path=FundingPath.FUND, end_date__gte=timezone.localdate())
-                      .exclude(category="").values_list("category", flat=True)))
+                      .exclude(category="").values_list("category", flat=True)) & active)
 
 
 def can_change(donation, uses):

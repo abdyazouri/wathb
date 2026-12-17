@@ -11,7 +11,8 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from accounts.models import Role, User
-from jobs.models import JobCategory, JobListing
+from jobs import categories
+from jobs.models import JobListing
 from jobs.tests.test_admin_job_on_behalf import job_body
 from jobs.tests.test_c5_cancel import make_business
 from programmes.tests.helpers import make_programme
@@ -33,7 +34,7 @@ class SectorTests(APITestCase):
 
     def test_the_list_comes_from_the_server_with_the_businesss_default(self):
         rows = self.client.get(reverse("job-categories")).data
-        self.assertEqual({r["value"]: r["label"] for r in rows}, dict(JobCategory.choices))
+        self.assertEqual({r["value"]: r["label"] for r in rows}, categories.labels())
         self.assertEqual([r["value"] for r in rows if r["default"]], ["FOOD"])
         other_user, other = make_business("+970599720003")
         self.client.force_authenticate(self.admin)

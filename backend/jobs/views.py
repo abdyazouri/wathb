@@ -11,7 +11,8 @@ from accounts.models import Role
 from accounts.permissions import IsAdminRole, IsWorker, IsBusiness, IsVerifiedBusiness
 from accounts.test_data import jobs_for_worker
 from moderation.blocking import exclude_blocked_applicants, exclude_blocked_jobs
-from jobs.models import PaymentMethod, JobListing, JobApplication, JobListingStatus, ApplicationStatus, JobCategory
+from jobs import categories
+from jobs.models import PaymentMethod, JobListing, JobApplication, JobListingStatus, ApplicationStatus
 from jobs.serializers import (
     JobListingSerializer,
     JobListingCreateSerializer,
@@ -395,8 +396,9 @@ class JobCloneView(APIView):
 
 
 class JobCategoryListView(APIView):
-    """The sectors with their Arabic labels: the apps never write the list themselves. "default" marks the sector the
-    opportunity form starts on: the business's own (an admin passes ?business=<profile id> when acting for one)."""
+    """The active sectors (jobs.Category, the admin's list) with their Arabic labels: the apps never write the list.
+    "default" marks the sector the opportunity form starts on: the business's own (an admin passes
+    ?business=<profile id> when acting for one); OTHER when it has none or it was stopped."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -404,12 +406,9 @@ class JobCategoryListView(APIView):
         business = getattr(request.user, "business_profile", None) if request.user.role == Role.BUSINESS else None
         if request.user.role == Role.ADMIN and str(request.query_params.get("business", "")).isdigit():
             business = BusinessProfile.objects.filter(pk=request.query_params["business"]).first()
-        own = business.category if business is not None and business.category in JobCategory.values \
-            else JobCategory.OTHER
-        return Response([
-            {"value": value, "label": label, "default": value == own}
-            for value, label in JobCategory.choices
-        ])
+        active = categories.codes(active_only=True)
+        own = business.category if business is not None and business.category in active else categories.OTHER
+        return Response([{**o, "default": o["value"] == own} for o in categories.options()])
 
 
 class JobApplicationListView(generics.ListAPIView):

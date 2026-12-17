@@ -1,7 +1,8 @@
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from rest_framework import serializers
-from jobs.models import JobListing, JobApplication, JobCategory
+from jobs import categories
+from jobs.models import JobListing, JobApplication
 from yawmiyati.money import format_money
 
 
@@ -96,8 +97,12 @@ class JobListingCreateSerializer(serializers.ModelSerializer):
         business = self.context.get("business") or getattr(self.instance, "business", None)
         if self.instance is None and "category" not in self.initial_data and business is not None:
             # The sector defaults to the business's own (OTHER when it has none).
-            attrs["category"] = business.category if business.category in JobCategory.values else JobCategory.OTHER
-        error = sector_error(business, attrs.get("category", getattr(self.instance, "category", JobCategory.OTHER)),
+            attrs["category"] = business.category if categories.choosable(business.category) else categories.OTHER
+        # A new or changed category: an active one (a stopped one stays on the opportunities that have it).
+        if "category" in attrs and attrs["category"] != getattr(self.instance, "category", None) \
+                and not categories.choosable(attrs["category"]):
+            raise serializers.ValidationError({"category": "هذا القطاع غير متاح لفرص العمل الجديدة. اختر قطاعًا آخر."})
+        error = sector_error(business, attrs.get("category", getattr(self.instance, "category", categories.OTHER)),
                              attrs.get("work_date", getattr(self.instance, "work_date", None)))
         if error:
             raise serializers.ValidationError({"category": error})
@@ -113,7 +118,7 @@ def sector_error(business, category, work_date):
     for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme"):
         sector = m.programme.category
         if m.covers(work_date) and sector and sector != category:
-            label = dict(JobCategory.choices).get(sector, sector)
+            label = categories.label(sector)
             return (f"أيام برنامج «{m.programme.name}» مدعومة لفرص العمل من قطاع «{label}» فقط. "
                     f"اختر قطاع «{label}» لهذه الفرصة.")
     return None
