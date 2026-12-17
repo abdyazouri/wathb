@@ -5,6 +5,7 @@ from collections import Counter
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 from django.test import TestCase, override_settings
 
 from disputes.models import Dispute, DisputeStatus
@@ -34,6 +35,19 @@ class SeedNumbersTests(TestCase):
     def setUpTestData(cls):
         cls.programme = demo.build("جمعية للاختبار", LOGIN, PASSWORD, demo.DEFAULT_PROGRAMME_NAME,
                                    FINANCE_LOGIN, FINANCE_PASSWORD)
+
+    def test_the_reserved_balance_walk_has_its_programme(self):
+        """«وَثْب يدفع عنكم» with «مخبز السنابل»: running, funded, open to every verified worker, its own institution
+        (the association's /org/ demo is unchanged), its first week in six days, the demo clock ready."""
+        from programmes.models import Programme
+        from reserve.demo import PROGRAMME_NAME
+        p = Programme.objects.get(name=PROGRAMME_NAME)
+        self.assertEqual((p.payer, p.eligibility, p.category), ("WATHB", "OPEN", "FOOD"))
+        self.assertIsNotNone(p.wathb_funded_on)
+        self.assertNotEqual(p.institution_id, self.programme.institution_id)
+        self.assertEqual([m.business.legal_name for m in p.memberships.select_related("business")], ["مخبز السنابل"])
+        self.assertEqual((p.start_date - timezone.localdate()).days, 6)
+        self.assertTrue(hasattr(p, "demo_clock"))
 
     def check_numbers(self, today=None):
         ledger = L.Ledger(self.programme, today)

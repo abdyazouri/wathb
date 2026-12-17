@@ -345,3 +345,36 @@ class RulesView(APIView):
     def get(self, request):
         from reserve import texts
         return Response({"rules": texts.rules(), "texts": texts.admin()})
+
+
+# ── demo only (DEMO_MODE): walk a programme's reserve cycle ───────────────────────
+
+class DemoClockView(APIView):
+    """GET ?programme=<id>: where the programme's demo clock is and what the next move does. POST {"programme"}: move
+    to the next point (the request, the deadline, the end of a work day, 24 hours later, the week's close) and run the
+    cycle there. Routed only on the demo service; refused anywhere else."""
+    permission_classes = [IsAdminRole]
+
+    def _programme(self, value):
+        from django.conf import settings
+        from reserve import demo
+        if not getattr(settings, "DEMO_MODE", False):
+            raise demo.DemoError("متاح في الخدمة التجريبية فقط.")
+        programme = Programme.objects.filter(pk=value).first() if str(value or "").isdigit() else None
+        if programme is None or programme.payer != "WATHB":
+            raise demo.DemoError("برنامج «وَثْب يدفع عنكم» غير موجود.")
+        return programme
+
+    def get(self, request):
+        from reserve import demo
+        try:
+            return Response(demo.state(self._programme(request.query_params.get("programme"))))
+        except demo.DemoError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+
+    def post(self, request):
+        from reserve import demo
+        try:
+            return Response(demo.advance(self._programme(request.data.get("programme")), request.user))
+        except demo.DemoError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)

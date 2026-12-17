@@ -95,3 +95,10 @@ urlpatterns = [
     path("fund/", include("fund.admin_urls")),
     path("sms/", include("sms.admin_urls")),
 ] + dispute_admin_urls + funding_admin_urls
+
+# The demo service only: walking a «وَثْب يدفع عنكم» programme's reserve cycle. Not routed at all elsewhere.
+from django.conf import settings as _settings  # noqa: E402
+
+if getattr(_settings, "DEMO_MODE", False):
+    from reserve.admin_api import DemoClockView  # noqa: E402
+    urlpatterns += [path("demo/reserve-clock/", DemoClockView.as_view(), name="admin-demo-reserve-clock")]
