@@ -82,10 +82,13 @@ class JobListView(generics.ListCreateAPIView):
         # so the client receives id, status, and all computed fields.
         write_ser = JobListingCreateSerializer(data=request.data, context={"business": request.user.business_profile})
         write_ser.is_valid(raise_exception=True)
-        refused = _support_guard(request, request.user.business_profile, write_ser.validated_data)
-        if refused is not None:
-            return refused
-        instance = write_ser.save(business=request.user.business_profile)
+        with transaction.atomic():  # the warning a confirmation uses stays locked until the opportunity is saved
+            refused = _support_guard(request, request.user.business_profile, write_ser.validated_data)
+            if refused is not None:
+                return refused
+            instance = write_ser.save(business=request.user.business_profile)
+            from jobs.support_check import bind
+            bind(request, instance)
         return Response(JobListingSerializer(instance, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
@@ -253,6 +256,8 @@ class AdminBusinessJobsView(APIView):
         if refused is not None:
             return refused
         job = write_ser.save(business=business)  # status DRAFT (model default)
+        from jobs.support_check import bind
+        bind(request, job)
         _admin_audit(request, "job_created_by_admin", job, on_behalf_of_business=business.pk,
                      note=f"created by admin on behalf of business {business.pk}")
         _notify_business(job, NotificationType.JOB_CREATED_BY_ADMIN, f"أضاف مشرف وَثْب فرصة عمل باسمك: {job.title}",

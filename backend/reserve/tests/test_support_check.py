@@ -68,6 +68,28 @@ class SupportedOrNotBeforePublishing(WeekFixture, TestCase):
         worker = self.client_for(self.worker())
         self.assertIsNone(worker.get(f"/api/v1/jobs/{job.pk}/").data.get("support"))
 
+    def test_a_confirmation_publishes_one_opportunity_only(self):
+        self.assertEqual(self.publish(self.biz, self.body(wage=4800)).status_code, 409)
+        self.assertEqual(self.publish(self.biz, self.body(wage=4800)).status_code, 200)
+        # A second, separate opportunity with the same values (a duplicate by mistake): warned again.
+        r = self.publish(self.biz, self.body(wage=4800))
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(JobListing.objects.count(), 1)
+        confirmed = AuditEvent.objects.get(action="job_unsupported_confirmed")
+        self.assertEqual(confirmed.details["job"], str(JobListing.objects.get().pk))
+        self.assertIsNotNone(confirmed.details["warning"])
+        # Confirmed again on purpose: the second one is published too.
+        self.assertEqual(self.publish(self.biz, self.body(wage=4800)).status_code, 200)
+        self.assertEqual(JobListing.objects.count(), 2)
+
+    def test_a_saved_draft_published_later_from_the_list(self):
+        r = self.biz.post("/api/v1/jobs/", self.body(wage=4800), format="json")
+        self.assertEqual(r.status_code, 409)
+        r = self.biz.post("/api/v1/jobs/", self.body(wage=4800), format="json")  # confirmed: a draft
+        job_id = r.data["id"]
+        self.assertEqual(self.biz.post(f"/api/v1/jobs/{job_id}/submit/", {}, format="json").status_code, 200)
+        self.assertEqual(self.biz.post(f"/api/v1/jobs/{job_id}/publish/", {}, format="json").status_code, 200)
+
     def test_the_warning_expires(self):
         self.assertEqual(self.publish(self.biz, self.body(wage=4800)).status_code, 409)
         from django.utils import timezone
