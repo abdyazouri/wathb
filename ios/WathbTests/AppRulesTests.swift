@@ -7,7 +7,7 @@ final class AppRulesTests: XCTestCase {
     override func tearDown() { AppRules.apply(nil); super.tearDown() }
 
     func testTheServersRulesWin() throws {
-        let json = #"{"version": 1, "labels": {"job": {"PUBLISHED": "منشورة الآن", "NEW_STATE": "حالة جديدة"}},"#
+        let json = #"{"version": 1, "labels": {"job": {"PUBLISHED": "منشورة الآن", "NEW_STATE": "حالة جديدة"}, "category": {"FOOD": "مطاعم"}},"#
             + #" "lists": {"wage_basis": [{"value": "PER_DAY", "label": "باليوم"}], "category": [{"value": "FOOD", "label": "مطاعم"}]},"#
             + #" "texts": {"completion_request_worker": "خلال ١٢ ساعة"}}"#
         let d = JSONDecoder(); d.keyDecodingStrategy = .convertFromSnakeCase

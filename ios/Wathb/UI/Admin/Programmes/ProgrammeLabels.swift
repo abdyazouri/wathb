@@ -2,10 +2,8 @@ import SwiftUI
 
 /// Arabic labels for «المؤسسات والبرامج» (server values → what the admin reads).
 enum ProgrammeLabels {
-    static var categories: [(String, String)] { AppRules.options("category", [
-        ("LOADING", "تحميل وتنزيل"), ("CLEANING", "تنظيف"), ("CONSTRUCTION", "بناء وترميم"), ("AGRICULTURE", "زراعة"),
-        ("DELIVERY", "نقل وتوصيل"), ("FOOD", "مطاعم ومطابخ"), ("RETAIL", "محلات وبيع"), ("OTHER", "أخرى"),
-    ]) }
+    /// The active sectors, from the server (app/rules/, the admin's list in «القطاعات»): never written here.
+    static var categories: [(String, String)] { AppRules.options("category", []) }
     static var kinds: [(String, String)] { AppRules.options("institution_kind", [
         ("ASSOCIATION", "جمعية"), ("NGO", "منظمة غير حكومية"), ("INTERNATIONAL", "منظمة دولية"),
         ("WATHB_FUND", "صندوق وَثْب"), ("OTHER", "أخرى"),
@@ -18,7 +16,10 @@ enum ProgrammeLabels {
         ("INSTITUTION_DIRECT", "المؤسسة، من ميزانيتها"),
     ]) }
 
-    static func category(_ v: String) -> String { label(categories, v) }
+    /// Any sector's name, a stopped one too (old records keep showing it).
+    static func category(_ v: String) -> String {
+        AppRules.labels("category", [:])[v] ?? (v.isEmpty ? "—" : v)
+    }
     static func kind(_ v: String) -> String { label(kinds, v) }
     static func role(_ v: String) -> String { label(roles, v) }
     static func fundingPath(_ v: String) -> String { label(fundingPaths, v) }

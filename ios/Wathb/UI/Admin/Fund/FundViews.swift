@@ -465,7 +465,7 @@ struct SimulateDonationSheet: View {
     @State private var name = ""
     @State private var amount = "25"
     @State private var currency = "USD"
-    @State private var category = "CONSTRUCTION"
+    @State private var category = ""
     @State private var busy = false
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss

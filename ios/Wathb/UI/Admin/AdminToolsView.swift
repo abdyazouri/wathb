@@ -10,6 +10,7 @@ struct AdminToolsView: View {
                     InstitutionsProgrammesView()
                 }
                 tool("صندوق وَثْب", "الحملات والتبرعات والتحويلات والأوعية", "banknote.fill") { FundHubView() }
+                tool("القطاعات", "قطاعات فرص العمل: إضافة وتعديل وإيقاف", "square.grid.2x2.fill") { CategoriesView() }
                 tool("الرصيد المحجوز", "الأجور المستحقة، وتحويلات المنشآت، والإعادات، ومطابقة الحسابات",
                      "lock.shield.fill") { ReserveHubView() }
                 tool("الاعتراضات", "نزاعات الأجور، والأجور المتأخرة", "hammer.fill") { AdminDisputesView() }
