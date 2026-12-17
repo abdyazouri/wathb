@@ -2,38 +2,33 @@ import SwiftUI
 
 /// Arabic labels for «المؤسسات والبرامج» (server values → what the admin reads).
 enum ProgrammeLabels {
-    static let categories: [(String, String)] = [
+    static var categories: [(String, String)] { AppRules.options("category", [
         ("LOADING", "تحميل وتنزيل"), ("CLEANING", "تنظيف"), ("CONSTRUCTION", "بناء وترميم"), ("AGRICULTURE", "زراعة"),
         ("DELIVERY", "نقل وتوصيل"), ("FOOD", "مطاعم ومطابخ"), ("RETAIL", "محلات وبيع"), ("OTHER", "أخرى"),
-    ]
-    static let kinds: [(String, String)] = [
+    ]) }
+    static var kinds: [(String, String)] { AppRules.options("institution_kind", [
         ("ASSOCIATION", "جمعية"), ("NGO", "منظمة غير حكومية"), ("INTERNATIONAL", "منظمة دولية"),
         ("WATHB_FUND", "صندوق وَثْب"), ("OTHER", "أخرى"),
-    ]
-    static let roles: [(String, String)] = [
+    ]) }
+    static var roles: [(String, String)] { AppRules.options("member_role", [
         ("MANAGER", "مدير البرنامج"), ("ME", "المتابعة والتقييم"), ("FINANCE", "المالية"),
-    ]
-    static let fundingPaths: [(String, String)] = [
+    ]) }
+    static var fundingPaths: [(String, String)] { AppRules.options("funding_path", [
         ("FUND", "صندوق وَثْب"), ("INSTITUTION_INDIRECT", "المؤسسة، من تمويل مانح"),
         ("INSTITUTION_DIRECT", "المؤسسة، من ميزانيتها"),
-    ]
+    ]) }
 
     static func category(_ v: String) -> String { label(categories, v) }
     static func kind(_ v: String) -> String { label(kinds, v) }
     static func role(_ v: String) -> String { label(roles, v) }
     static func fundingPath(_ v: String) -> String { label(fundingPaths, v) }
 
-    static let payers: [(String, String)] = [("INSTITUTION", "المؤسسة تدفع بنفسها"), ("WATHB", "وَثْب يدفع عنكم")]
+    static var payers: [(String, String)] { AppRules.options("payer", [("INSTITUTION", "المؤسسة تدفع بنفسها"), ("WATHB", "وَثْب يدفع عنكم")]) }
     static func payer(_ v: String) -> String { label(payers, v) }
 
     /// The stage the API computes from the dates.
     static func stage(_ v: String) -> String {
-        switch v {
-        case "BEFORE_START": return "قبل البدء"
-        case "RUNNING": return "جارٍ"
-        case "ENDED": return "منتهٍ"
-        default: return v
-        }
+        AppRules.labels("programme_stage", ["BEFORE_START": "قبل البدء", "RUNNING": "جارٍ", "ENDED": "منتهٍ"])[v] ?? v
     }
 
     static func stageColor(_ v: String) -> Color {

@@ -32,3 +32,13 @@ class AppConfigView(APIView):
         if getattr(settings, "DEMO_MODE", False):  # the demo service only; production never sends the key
             data["demo_mode"] = True
         return Response(data)
+
+
+class AppRulesView(APIView):
+    """GET /api/v1/app/rules/: the business rules the apps show (yawmiyati/app_rules.py). Public: labels only."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        from yawmiyati import app_rules
+        return Response(app_rules.rules())

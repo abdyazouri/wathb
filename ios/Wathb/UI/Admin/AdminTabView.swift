@@ -246,7 +246,7 @@ struct BusinessVerifySheet: View {
 
 enum AdminLabels {
     static func verification(_ s: String) -> String {
-        ["PENDING": "معلق", "APPROVED": "موافق عليه", "REJECTED": "مرفوض", "SUSPENDED": "موقوف"][s] ?? StatusLabels.unmapped
+        AppRules.label("verification_admin", s, ["PENDING": "معلق", "APPROVED": "موافق عليه", "REJECTED": "مرفوض", "SUSPENDED": "موقوف"])
     }
 
     static func color(_ s: String) -> Color {
@@ -269,7 +269,7 @@ enum AdminLabels {
     }
 
     static func dispute(_ s: String) -> String {
-        ["OPEN": "مفتوح", "IN_REVIEW": "قيد المراجعة", "RESOLVED": "محلول", "CLOSED": "مغلق"][s] ?? StatusLabels.unmapped
+        AppRules.label("dispute", s, ["OPEN": "مفتوح", "IN_REVIEW": "قيد المراجعة", "RESOLVED": "محلول", "CLOSED": "مغلق"])
     }
 }
 

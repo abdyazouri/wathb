@@ -101,8 +101,8 @@ struct ApplicantsView: View {
     private func color(_ s: String) -> Color { ApplicantsView.color(s) }
 
     static func label(_ s: String) -> String {
-        ["PENDING": "بانتظار ردّك", "OFFERED": "عُرض عليه", "ACCEPTED": "قبل", "REJECTED": "مرفوض",
-         "WITHDRAWN": "انسحب", "EXPIRED": "انتهت المهلة", "CANCELLED": "ملغى"][s] ?? StatusLabels.unmapped
+        AppRules.label("application_business", s, ["PENDING": "بانتظار ردّك", "OFFERED": "عُرض عليه", "ACCEPTED": "قبل",
+            "REJECTED": "مرفوض", "WITHDRAWN": "انسحب", "EXPIRED": "انتهت المهلة", "CANCELLED": "ملغى"])
     }
 
     static func color(_ s: String) -> Color {

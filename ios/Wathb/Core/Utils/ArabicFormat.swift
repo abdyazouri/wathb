@@ -58,31 +58,18 @@ enum ArabicFormat {
     /// wage_amount (agorot) → "٢٥٠ ₪ / يوم"
     static func wage(_ minor: Int, currency: String, basis: String) -> String {
         let sym = currency == "ILS" ? "₪" : currency
-        let basisAr: String
-        switch basis {
-        case "PER_DAY": basisAr = "/ يوم"
-        case "PER_HOUR": basisAr = "/ ساعة"
-        case "PER_TASK": basisAr = "/ مهمة"
-        default: basisAr = ""
-        }
+        let basisAr = AppRules.labels("wage_basis_unit", ["PER_DAY": "/ يوم", "PER_HOUR": "/ ساعة", "PER_TASK": "/ مهمة"])[basis] ?? ""
         return "\((minor / 100).arabic) \(sym) \(basisAr)".trimmingCharacters(in: .whitespaces)
     }
 
     static func basisWord(_ basis: String?) -> String {
-        switch basis {
-        case "PER_DAY": return "يومي"
-        case "PER_HOUR": return "بالساعة"
-        case "PER_TASK": return "بالمهمة"
-        default: return basis ?? ""
-        }
+        guard let basis else { return "" }
+        return AppRules.labels("wage_basis_word", ["PER_DAY": "يومي", "PER_HOUR": "بالساعة", "PER_TASK": "بالمهمة"])[basis] ?? basis
     }
 
     static func paymentMethod(_ method: String?) -> String {
-        switch method {
-        case "JAWWAL_PAY": return "جوال باي"
-        case "PALPAY": return "بال باي"
-        case "BANK_OF_PALESTINE": return "بنك فلسطين"
-        default: return method ?? ""
-        }
+        guard let method else { return "" }
+        return AppRules.labels("payment_method", ["JAWWAL_PAY": "جوال باي", "PALPAY": "بال باي",
+                                                  "BANK_OF_PALESTINE": "بنك فلسطين"])[method] ?? method
     }
 }

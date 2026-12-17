@@ -48,6 +48,7 @@ struct RootView: View {
         .animation(.default, value: session.updateRequired)
         .toast($session.homeToast)
         .task { await session.loadConfig() }
+        .task { await AppRules.refresh() }  // the business rules the screens show (backend yawmiyati/app_rules.py)
         .task(id: session.screen) { await session.checkPasswordChange() }
     }
 

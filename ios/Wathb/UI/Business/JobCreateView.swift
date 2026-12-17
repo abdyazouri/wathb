@@ -4,7 +4,7 @@ import SwiftUI
 /// Shared by «نشر فرصة عمل جديدة» (the business) and «إضافة فرصة عمل نيابة عن المنشأة» (an admin).
 struct JobForm: View {
     let buttonTitle: String
-    var footnote = "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه."
+    var footnote = AppRules.text("job_payment_footnote", "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه.")
     /// An admin acting for a business: the sector list marks that business's own as the default.
     var businessId: Int? = nil
     /// Sends the request; returns an error message to show, or nil when it worked.
@@ -58,9 +58,8 @@ struct JobForm: View {
 
                 Text("أساس الأجر").font(.wathb(14, .medium)).foregroundStyle(Brand.muted)
                 Picker("أساس الأجر", selection: $basis) {
-                    Text("يومي").tag("PER_DAY")
-                    Text("بالساعة").tag("PER_HOUR")
-                    Text("بالمهمة").tag("PER_TASK")
+                    ForEach(AppRules.options("wage_basis", [("PER_DAY", "يومي"), ("PER_HOUR", "بالساعة"), ("PER_TASK", "بالمهمة")]),
+                            id: \.0) { Text($0.1).tag($0.0) }
                 }
                 .pickerStyle(.segmented)
 
