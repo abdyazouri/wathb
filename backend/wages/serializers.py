@@ -13,13 +13,14 @@ class WageObligationSerializer(serializers.ModelSerializer):
     declarations = serializers.SerializerMethodField()
     # A supported day under the reserved balance: Wathb pays this wage in full; the business does nothing.
     paid_by_wathb = serializers.SerializerMethodField()
+    payer_note = serializers.SerializerMethodField()
 
     class Meta:
         model = WageObligation
         fields = [
             "id", "assignment", "worker_phone", "worker_name", "job_title", "business_name", "business_phone",
             "amount", "currency", "amount_display", "due_date", "status", "proof_level", "created_at",
-            "declarations", "paid_by_wathb",
+            "declarations", "paid_by_wathb", "payer_note",
         ]
         read_only_fields = fields
 
@@ -34,6 +35,13 @@ class WageObligationSerializer(serializers.ModelSerializer):
 
     def get_paid_by_wathb(self, obj):
         return hasattr(obj, "reserve_payout")
+
+    def get_payer_note(self, obj):
+        """The line the apps show on a wage Wathb pays (reserve.texts); empty otherwise."""
+        if not hasattr(obj, "reserve_payout"):
+            return ""
+        from reserve import texts
+        return texts.business()["wathb_pays_wage_short"]
 
     def get_declarations(self, obj):
         from wages.serializers import PaymentDeclarationSerializer

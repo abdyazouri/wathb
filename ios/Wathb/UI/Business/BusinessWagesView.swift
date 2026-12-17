@@ -38,7 +38,7 @@ struct BusinessWagesView: View {
             Text(w.amountDisplay.arabicAmount).font(.wathb(20, .bold)).foregroundStyle(Brand.primary)
             Text("تاريخ الاستحقاق: \(ArabicFormat.date(w.dueDate))").font(.wathb(13)).foregroundStyle(Brand.muted)
             if w.paidByWathb == true {
-                Label("يدفعه وَثْب كاملًا من رصيدكم المحجوز", systemImage: "checkmark.shield")
+                Label(w.payerNote ?? "", systemImage: "checkmark.shield")
                     .font(.wathb(14)).foregroundStyle(Brand.tertiary)
             } else if ["PENDING", "DUE", "REJECTED"].contains(w.status) {
                 Button("تحويل الأجر") { nav.open(.payment(w.id)) }.buttonStyle(PrimaryButtonStyle())
@@ -99,8 +99,7 @@ struct WagePaymentView: View {
                 } else if let info {
                     summary(info)
                     if info.mode == "wathb" {
-                        Note(text: "يدفع وَثْب هذا الأجر كاملًا من رصيدكم المحجوز، فلا تحوّله بنفسك. يصل العامل إشعار حين يُحوَّل، ويؤكد الاستلام من جهته.",
-                             background: Brand.note)
+                        if let note = info.wathbNote, !note.isEmpty { Note(text: note, background: Brand.note) }
                         Text("حالة الأجر: \(businessWageLabel(info.status))").font(.wathb(16))
                     } else if paid {
                         paidSection(info)

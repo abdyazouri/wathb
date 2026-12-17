@@ -8,7 +8,7 @@ from accounts.permissions import IsBusiness
 from programmes.models import Programme
 from reserve import closing
 from reserve import money as M
-from reserve import weeks
+from reserve import texts, weeks
 from reserve.models import ReserveAccount, ReserveSeat
 from reserve.views_common import account_json, merchant
 
@@ -28,7 +28,11 @@ class ReserveView(APIView):
         for programme in Programme.objects.filter(pk__in=programmes).order_by("-start_date"):
             account, _ = ReserveAccount.objects.get_or_create(programme=programme, business=business)
             accounts.append(account_json(account))
-        return Response({"enabled": weeks.enabled(), "merchant": merchant(), "accounts": accounts})
+        # show: the apps show the screen only when the server says so (no app build when it is turned on); texts and
+        # rules: every deadline, fee and rule sentence comes from here.
+        shown = weeks.shown_to(business)
+        return Response({"enabled": shown, "show": shown, "merchant": merchant(), "accounts": accounts,
+                         "rules": texts.rules(), "texts": texts.business()})
 
 
 class NotifyTransferView(APIView):

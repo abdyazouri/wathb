@@ -22,6 +22,7 @@ struct ReserveHubView: View {
         .background(Brand.background)
         .navigationTitle("الرصيد المحجوز")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await ReserveAdminTexts.load() }  // the fee and deadline sentences of the screens below
     }
 }
 
@@ -63,7 +64,7 @@ struct ReservePayoutsView: View {
         .toast($toast)
         .sheet(item: $sending) { p in
             ReferenceFeeSheet(title: "سجّل التحويل", subtitle: "\(p.wage.display) إلى \(p.payeeWallet.localPhone) (\(p.payeeProviderName))",
-                              feeNote: "رسوم التحويل على حساب وَثْب التشغيلي، ويصل العامل الأجر كاملًا.") { reference, fee, _ in
+                              feeNote: ReserveAdminTexts.text("payout_fee_note")) { reference, fee, _ in
                 replace(try await API.reservePayoutSent(p.id, reference: reference, fee: fee))
                 toast = "سُجّل التحويل، وأُبلغ العامل"
             }
@@ -340,7 +341,7 @@ struct TopUpSheet: View {
                     MenuField(label: "المنشأة والبرنامج", selection: $pair, options: options, disabled: draft.claim != nil)
                     ShekelField(label: "المبلغ المُرسَل", text: $sent)
                     ShekelField(label: "رسوم التحويل (إن وُجدت)", text: $fee)
-                    Text("تتحمّلها المنشأة: يُضاف إلى رصيدها ما وصل فعلًا.").font(.wathb(12)).foregroundStyle(Brand.muted)
+                    Text(ReserveAdminTexts.text("topup_fee_note")).font(.wathb(12)).foregroundStyle(Brand.muted)
                     DatePicker("تاريخ الوصول", selection: $date, in: ...Date(), displayedComponents: .date)
                         .environment(\.locale, .arabicDigits).font(.wathb(16))
                     FormField(label: "رقم التحويل", text: $reference)
@@ -436,7 +437,7 @@ struct ReserveRefundsView: View {
         .toast($toast)
         .sheet(item: $sending) { r in
             ReferenceFeeSheet(title: "سجّل الإعادة", subtitle: "\(r.amount.display) إلى \(r.business?.name ?? "")",
-                              feeNote: "تُخصم الرسوم من المبلغ المُعاد.", askDestination: r.destinationWallet.isEmpty) { reference, fee, destination in
+                              feeNote: ReserveAdminTexts.text("refund_fee_note"), askDestination: r.destinationWallet.isEmpty) { reference, fee, destination in
                 _ = try await API.reserveRefundSent(r.id, reference: reference, fee: fee, destination: destination)
                 toast = "سُجّلت الإعادة، وأُبلغت المنشأة"
                 await load()
@@ -610,7 +611,7 @@ struct ReserveCountView: View {
         if !late.isEmpty {
             Note(text: "فات موعد المطابقة بعد إغلاق \(late.count.arabic) أسبوع. احفظ عدًّا جديدًا.", background: Brand.errorContainer)
         } else if !due.reconcileWeeks.isEmpty {
-            Note(text: "أُغلق \(due.reconcileWeeks.count.arabic) أسبوع منذ آخر عدّ: المطابقة خلال ٢٤ ساعة من الإغلاق.", background: Brand.note)
+            Note(text: "أُغلق \(due.reconcileWeeks.count.arabic) أسبوع منذ آخر عدّ. \(ReserveAdminTexts.text("reconcile_note"))", background: Brand.note)
         }
         if due.payoutsOverdue > 0 { Note(text: "\(due.payoutsOverdue.arabic) أجر فات موعد تحويله.", background: Brand.errorContainer) }
         if due.payoutsShort > 0 { Note(text: "\(due.payoutsShort.arabic) أجر لا يكفيه الرصيد.", background: Brand.note) }

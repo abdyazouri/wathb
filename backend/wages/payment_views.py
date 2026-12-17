@@ -141,6 +141,11 @@ def _mode(obligation):
     return payment_mode() if provider == WalletProvider.JAWWAL_PAY else MANUAL
 
 
+def _wathb_note():
+    from reserve import texts
+    return texts.business()["wathb_pays_wage"]
+
+
 def _payment_info(obligation, attempt=None):
     worker = obligation.assignment.worker
     try:
@@ -157,6 +162,8 @@ def _payment_info(obligation, attempt=None):
         "mode": mode,
         "status": obligation.status,
         "payable": obligation.status in PAYABLE and mode != "wathb",
+        # mode wathb: the sentence to show instead of the transfer (reserve.texts), never written in the apps.
+        "wathb_note": _wathb_note() if mode == "wathb" else "",
         "amount": obligation.amount,
         "amount_display": format_money(obligation.amount),
         "job_title": obligation.assignment.job.title,

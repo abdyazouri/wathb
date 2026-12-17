@@ -24,11 +24,13 @@ class ReserveTest {
          "week_status": "REQUESTED", "replacement": false}
     """
 
-    private fun summary(enabled: Boolean, free: Long, seats: List<String>) = gson.fromJson("""
-        {"enabled": $enabled, "merchant": {"wallet": "0599000777", "provider": "JAWWAL_PAY"}, "accounts": [
+    private fun summary(show: Boolean, free: Long, seats: List<String>) = gson.fromJson("""
+        {"enabled": $show, "show": $show, "merchant": {"wallet": "0599000777", "provider": "JAWWAL_PAY"},
+         "texts": {"refund_note": "خلال ٣ أيام", "empty": "لا رصيد"}, "accounts": [
           {"id": 1, "programme": {"id": 1, "name": "ب"}, "business": {"id": 9, "name": "م"},
            "free": ${m(free)}, "committed": ${m(0)}, "held": ${m(0)}, "total": ${m(free)},
-           "seats": [${seats.joinToString(",")}], "refunds": [], "entries": []}]}
+           "seats": [${seats.joinToString(",")}], "refunds": [], "entries": [],
+           "refund_confirm": "يعيد وَثْب ${free / 100} ₪ خلال ٣ أيام."}]}
     """.trimIndent(), ReserveSummaryResponse::class.java)
 
     @Test fun `the request decodes with netting`() {
@@ -39,9 +41,13 @@ class ReserveTest {
         assertTrue(ReserveFormat.visible(s))
     }
 
-    @Test fun `shown only when on or with a balance`() {
-        assertFalse(ReserveFormat.visible(summary(false, 0, emptyList())))
-        assertTrue(ReserveFormat.visible(summary(false, 500, emptyList())))
+    @Test fun `the server decides the screen and its sentences`() {
+        assertFalse(ReserveFormat.visible(summary(false, 0, emptyList())))  // hidden until the server says so
+        val on = summary(true, 500, emptyList())
+        assertTrue(ReserveFormat.visible(on))
+        assertEquals("خلال ٣ أيام", on.text("refund_note"))
+        assertEquals("", on.text("missing"))
+        assertEquals("يعيد وَثْب 5 ₪ خلال ٣ أيام.", on.accounts[0].refundConfirm)
         assertNull(ReserveFormat.openSeat(summary(true, 0, listOf(seat("FUNDED", 0))).accounts[0]))
     }
 
@@ -49,7 +55,10 @@ class ReserveTest {
         val base = """"id": "w-1", "assignment": "a-1", "worker_phone": "+970599111222", "job_title": "ف",
             "amount": 5000, "currency": "ILS", "amount_display": "50 ₪", "due_date": "2026-12-19", "status": "DUE",
             "created_at": "2026-12-19T12:00:00Z", "declarations": []"""
-        assertEquals(true, gson.fromJson("{$base, \"paid_by_wathb\": true}", WageObligationResponse::class.java).paidByWathb)
+        val wathb = gson.fromJson("{$base, \"paid_by_wathb\": true, \"payer_note\": \"يدفعه وَثْب\"}",
+            WageObligationResponse::class.java)
+        assertEquals(true, wathb.paidByWathb)
+        assertEquals("يدفعه وَثْب", wathb.payerNote)
         assertNull(gson.fromJson("{$base}", WageObligationResponse::class.java).paidByWathb)
     }
 

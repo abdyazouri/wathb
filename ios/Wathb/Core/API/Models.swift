@@ -204,6 +204,8 @@ struct WageObligation: Decodable, Identifiable, Hashable {
     /// A supported day under «الرصيد المحجوز»: Wathb pays the full wage; nothing for the business to do (absent from
     /// an older server).
     var paidByWathb: Bool? = nil
+    /// The line to show on a wage Wathb pays, from the server.
+    var payerNote: String? = nil
 }
 
 struct PaymentDeclaration: Decodable, Hashable {
@@ -271,6 +273,8 @@ struct CompletionDisputeRequest: Encodable { let category: String; let descripti
 struct PaymentInfo: Decodable {
     let wageId: String
     let mode: String              // automatic | manual | wathb (paid by Wathb from the reserved balance)
+    /// mode wathb: the sentence to show instead of the transfer, from the server.
+    var wathbNote: String? = nil
     let status: String
     let payable: Bool
     let amount: Int               // agorot

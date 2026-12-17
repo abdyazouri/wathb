@@ -107,7 +107,7 @@ fun ReserveBalanceScreen(onBack: () -> Unit, viewModel: ReserveViewModel = viewM
                 is ReserveUiState.Success -> if (s.summary.accounts.isEmpty()) {
                     PullableState {
                         EmptyState(
-                            message = "لا رصيد محجوزًا لكم بعد. يصلكم إشعار حين يُطلب تحويل حصتكم لأسبوع مدعوم.",
+                            message = s.summary.text("empty"),
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -116,6 +116,9 @@ fun ReserveBalanceScreen(onBack: () -> Unit, viewModel: ReserveViewModel = viewM
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item { Spacer(Modifier.height(8.dp)) }
+                    s.summary.text("intro").takeIf { it.isNotBlank() }?.let { intro ->
+                        item { Text(intro, style = MaterialTheme.typography.bodyMedium) }
+                    }
                     items(s.summary.accounts, key = { it.id }) { account ->
                         AccountCard(s.summary, account, copy, onNotify = { notifying = account },
                             onRefund = { refunding = account })
@@ -129,6 +132,7 @@ fun ReserveBalanceScreen(onBack: () -> Unit, viewModel: ReserveViewModel = viewM
     notifying?.let { account ->
         TransferNoticeDialog(
             account = account,
+            walletNote = (state as? ReserveUiState.Success)?.summary?.text("notice_wallet_note").orEmpty(),
             busy = busy,
             onDismiss = { notifying = null },
             onSend = { notice -> viewModel.notifyTransfer(notice) { notifying = null } },
@@ -138,9 +142,7 @@ fun ReserveBalanceScreen(onBack: () -> Unit, viewModel: ReserveViewModel = viewM
         AlertDialog(
             onDismissRequest = { refunding = null },
             title = { Text("إعادة الرصيد") },
-            text = {
-                Text("يعيد وَثْب ${account.free.display.toArabicNumerals()} إلى آخر محفظة حوّلتم منها، خلال ٣ أيام. تُخصم رسوم التحويل من المبلغ إن وُجدت.")
-            },
+            text = { Text(account.refundConfirm.orEmpty().toArabicNumerals()) },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = { viewModel.requestRefund(account.programme.id); refunding = null }) {
                     Text("نعم، أعيدوه")
@@ -216,7 +218,7 @@ private fun RequestCard(
                 CopyLine("إلى محفظة وَثْب", summary.merchant.wallet.toLocalPhone(), summary.merchant.wallet.toLocalPhone(), copy)
             }
             Text(
-                "قبل ${ReserveFormat.moment(seat.deadline)}. إن لم يكتمل المبلغ في الموعد يذهب مقعد هذا الأسبوع لمنشأة أخرى، ويبقى ما وصل في رصيدكم.",
+                "قبل ${ReserveFormat.moment(seat.deadline)}. ${summary.text("request_note")}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Button(onClick = onNotify, modifier = Modifier.fillMaxWidth()) { Text("حوّلت: أعلمني وَثْب") }
@@ -268,6 +270,7 @@ private fun CopyLine(label: String, shown: String, copied: String, copy: (String
 @Composable
 private fun TransferNoticeDialog(
     account: ReserveAccountResponse,
+    walletNote: String,
     busy: Boolean,
     onDismiss: () -> Unit,
     onSend: (ReserveTransferNotice) -> Unit,
@@ -288,7 +291,7 @@ private fun TransferNoticeDialog(
                     singleLine = true)
                 OutlinedTextField(value = wallet, onValueChange = { wallet = it }, label = { Text("المحفظة التي حوّلتم منها") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
-                Text("يعيد وَثْب ما يبقى لكم إلى هذه المحفظة.", style = MaterialTheme.typography.bodySmall)
+                if (walletNote.isNotBlank()) Text(walletNote, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {

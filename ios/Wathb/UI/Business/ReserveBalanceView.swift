@@ -16,7 +16,10 @@ struct ReserveBalanceView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let summary {
                     if summary.accounts.isEmpty {
-                        MessageView(message: "لا رصيد محجوزًا لكم بعد. يصلكم إشعار حين يُطلب تحويل حصتكم لأسبوع مدعوم.")
+                        MessageView(message: summary.text("empty"))
+                    }
+                    if !summary.accounts.isEmpty, !summary.text("intro").isEmpty {
+                        Note(text: summary.text("intro"), background: Brand.note)
                     }
                     ForEach(summary.accounts) { account(summary, $0) }
                 } else if let error {
@@ -34,9 +37,10 @@ struct ReserveBalanceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toast($toast)
         .sheet(item: $notifying) { account in
-            TransferNoticeSheet(account: account, suggested: account.openSeat?.stillToPay ?? 0) { notice in
+            TransferNoticeSheet(account: account, suggested: account.openSeat?.stillToPay ?? 0,
+                                walletNote: summary?.text("notice_wallet_note") ?? "") { notice in
                 _ = try await API.notifyReserveTransfer(notice)
-                toast = "أعلمنا وَثْب بتحويلكم، ويُضاف إلى رصيدكم حين يطابقه المشرف."
+                toast = summary?.text("notice_sent")
             }
         }
         .alert("إعادة الرصيد", isPresented: Binding(get: { refunding != nil }, set: { if !$0 { refunding = nil } }),
@@ -44,7 +48,7 @@ struct ReserveBalanceView: View {
             Button("نعم، أعيدوه") { refund(account) }
             Button("إلغاء", role: .cancel) {}
         } message: { account in
-            Text("يعيد وَثْب \(account.free.display) إلى آخر محفظة حوّلتم منها، خلال ٣ أيام. تُخصم رسوم التحويل من المبلغ إن وُجدت.")
+            Text(account.refundConfirm)
         }
     }
 
@@ -112,7 +116,7 @@ struct ReserveBalanceView: View {
                     copyButton(summary.merchant.wallet.localPhone, label: "رقم المحفظة")
                 }
             }
-            Text("قبل \(ReserveFormat.moment(seat.deadline)). إن لم يكتمل المبلغ في الموعد يذهب مقعد هذا الأسبوع لمنشأة أخرى، ويبقى ما وصل في رصيدكم.")
+            Text("قبل \(ReserveFormat.moment(seat.deadline)). \(summary.text("request_note"))")
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
             Button("حوّلت: أعلمني وَثْب") { notifying = a }.buttonStyle(PrimaryButtonStyle())
         }
@@ -162,6 +166,7 @@ struct ReserveBalanceView: View {
 struct TransferNoticeSheet: View {
     let account: ReserveAccount
     let suggested: Int
+    var walletNote = ""
     let onSend: (ReserveTransferNotice) async throws -> Void
     @State private var shekels = ""
     @State private var reference = ""
@@ -177,7 +182,7 @@ struct TransferNoticeSheet: View {
                     ShekelField(label: "المبلغ المحوَّل", text: $shekels)
                     FormField(label: "رقم العملية", text: $reference)
                     FormField(label: "المحفظة التي حوّلتم منها", text: $wallet, keyboard: .phonePad)
-                    Text("يعيد وَثْب ما يبقى لكم إلى هذه المحفظة.").font(.wathb(12)).foregroundStyle(Brand.muted)
+                    if !walletNote.isEmpty { Text(walletNote).font(.wathb(12)).foregroundStyle(Brand.muted) }
                     FieldError(text: error)
                     LoadingButton(title: "إرسال", loading: busy, action: send)
                         .disabled((Shekels.agorot(shekels) ?? 0) <= 0 || reference.isBlank || wallet.isBlank)

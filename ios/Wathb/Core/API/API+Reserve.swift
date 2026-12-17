@@ -65,6 +65,8 @@ extension API {
 
     static func reserveWeeks() async throws -> [ReserveWeekRow] { try await reserveClient.get("admin/reserve/weeks/") }
 
+    static func reserveRules() async throws -> ReserveRules { try await reserveClient.get("admin/reserve/rules/") }
+
     static func reserveReconciliation() async throws -> ReserveReconciliation {
         try await reserveClient.get("admin/reserve/reconciliation/")
     }
@@ -165,9 +167,14 @@ struct ReserveSummary: Decodable {
     let enabled: Bool
     let merchant: Merchant
     let accounts: [ReserveAccount]
+    /// The server decides whether the business sees «الرصيد المحجوز» (the setting, its programme, money left).
+    let show: Bool
+    /// Every rule sentence (deadlines, fees) comes from the server (backend reserve/texts.py).
+    let texts: [String: String]
 
-    /// The business sees «الرصيد المحجوز» once the feature is on, or while it still has a balance.
-    var visible: Bool { enabled || accounts.contains { $0.total.amount > 0 } }
+    var visible: Bool { show }
+
+    func text(_ key: String) -> String { texts[key] ?? "" }
 }
 
 struct ReserveAccount: Decodable, Identifiable, Hashable {
@@ -187,6 +194,8 @@ struct ReserveAccount: Decodable, Identifiable, Hashable {
     let seats: [ReserveSeat]
     let refunds: [ReserveRefund]
     let entries: [Entry]
+    /// «أعيدوا رصيدي»: the confirmation, with the amount, the deadline and who bears the fee (from the server).
+    let refundConfirm: String
 
     var openSeat: ReserveSeat? { seats.first { $0.status == "INVITED" } }
     var dueRefund: ReserveRefund? { refunds.first { $0.status == "DUE" } }
@@ -330,6 +339,20 @@ struct ReserveReconciliation: Decodable {
 }
 
 struct OperatingAck: Decodable { let id: Int; let kind: String; let amount: Money }
+
+/// The admin's rule sentences (fees, deadlines), from the server; loaded by «الرصيد المحجوز» and kept for its screens.
+struct ReserveRules: Decodable { let texts: [String: String] }
+
+@MainActor
+enum ReserveAdminTexts {
+    private(set) static var texts: [String: String] = [:]
+
+    static func load() async {
+        if let rules = try? await API.reserveRules() { texts = rules.texts }
+    }
+
+    static func text(_ key: String) -> String { texts[key] ?? "" }
+}
 
 // MARK: - Formatting
 

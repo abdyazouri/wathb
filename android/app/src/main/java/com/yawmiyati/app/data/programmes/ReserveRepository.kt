@@ -45,8 +45,8 @@ class ReserveRepository(private val api: ProgrammesApi = ApiClient.programmesApi
 object ReserveFormat {
     private val GAZA: ZoneId = ZoneId.of("Asia/Gaza")
 
-    /** Shown once the feature is on, or while the business still has a balance. */
-    fun visible(s: ReserveSummaryResponse): Boolean = s.enabled || s.accounts.any { it.total.amount > 0 }
+    /** The server decides (the setting, the business's programme, money left): no app build when it is turned on. */
+    fun visible(s: ReserveSummaryResponse): Boolean = s.show
 
     /** The seat waiting for the business's transfer, if any. */
     fun openSeat(a: ReserveAccountResponse): ReserveSeatResponse? = a.seats.firstOrNull { it.status == "INVITED" }

@@ -3,6 +3,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from programmes.summary import money
+from reserve import texts
 from reserve.models import ReserveSeat
 
 
@@ -36,6 +37,7 @@ def account_json(account, entries=20):
             "free": money(account.free), "committed": money(account.committed), "held": money(account.held),
             "total": money(account.total), "seats": [seat_json(s) for s in seats],
             "refunds": [refund_json(r) for r in account.refunds.order_by("-pk")[:5]],
+            "refund_confirm": texts.refund_confirm(account),
             "entries": [{"id": e.pk, "kind": e.kind, "kind_display": e.get_kind_display(), "amount": money(e.amount),
                          "at": e.created_at.isoformat()}
                         for e in account.entries.order_by("-created_at", "-pk")[:entries]]}

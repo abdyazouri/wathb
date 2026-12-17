@@ -176,7 +176,7 @@ private fun WageObligationCard(
             )
             if (obligation.paidByWathb == true) {
                 Text(
-                    text = "يدفعه وَثْب كاملًا من رصيدكم المحجوز",
+                    text = obligation.payerNote.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary
                 )

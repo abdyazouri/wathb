@@ -9,9 +9,15 @@ data class NamedRef(val id: Int, val name: String)
 
 data class ReserveSummaryResponse(
     val enabled: Boolean,
+    /** The server decides whether the business sees «الرصيد المحجوز» (the setting, its programme, money left). */
+    val show: Boolean = false,
     val merchant: ReserveMerchant,
     val accounts: List<ReserveAccountResponse> = emptyList(),
-)
+    /** Every rule sentence (deadlines, fees) comes from the server (backend reserve/texts.py). */
+    val texts: Map<String, String>? = null,
+) {
+    fun text(key: String): String = texts?.get(key).orEmpty()
+}
 
 data class ReserveMerchant(val wallet: String, val provider: String)
 
@@ -25,6 +31,8 @@ data class ReserveAccountResponse(
     val seats: List<ReserveSeatResponse> = emptyList(),
     val refunds: List<ReserveRefundResponse> = emptyList(),
     val entries: List<ReserveEntryResponse> = emptyList(),
+    /** «أعيدوا رصيدي»: the confirmation with the amount, deadline and fee, from the server. */
+    @SerializedName("refund_confirm") val refundConfirm: String? = null,
 )
 
 data class ReserveSeatResponse(

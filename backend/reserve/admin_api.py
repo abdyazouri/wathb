@@ -336,3 +336,12 @@ class WeeksView(APIView):
                         "seats": [{**seat_json(s), "business": {"id": s.business_id, "name": s.business.legal_name}}
                                   for s in seats]})
         return Response(out)
+
+
+class RulesView(APIView):
+    """GET: the rules (deadlines, fee bearers) and the sentences the admin's screens show."""
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        from reserve import texts
+        return Response({"rules": texts.rules(), "texts": texts.admin()})

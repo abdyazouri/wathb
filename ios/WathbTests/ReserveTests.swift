@@ -18,15 +18,18 @@ final class ReserveTests: XCTestCase {
             + #" "week_status": "REQUESTED", "replacement": false}"#
     }
 
-    private func summary(enabled: Bool, free: Int, seats: [String]) -> String {
-        #"{"enabled": \#(enabled), "merchant": {"wallet": "0599000777", "provider": "JAWWAL_PAY"}, "accounts": ["#
+    private func summary(show: Bool, free: Int, seats: [String]) -> String {
+        #"{"enabled": \#(show), "show": \#(show), "merchant": {"wallet": "0599000777", "provider": "JAWWAL_PAY"},"#
+            + #" "rules": {"refund_days": 3}, "texts": {"empty": "لا رصيد", "request_note": "إن لم يكتمل…","#
+            + #" "refund_note": "خلال ٣ أيام"}, "accounts": ["#
             + #"{"id": 1, "programme": {"id": 1, "name": "ب"}, "business": {"id": 9, "name": "م"},"#
             + #" "free": \#(m(free)), "committed": \#(m(0)), "held": \#(m(0)), "total": \#(m(free)),"#
-            + #" "seats": [\#(seats.joined(separator: ","))], "refunds": [], "entries": []}]}"#
+            + #" "seats": [\#(seats.joined(separator: ","))], "refunds": [], "entries": [],"#
+            + #" "refund_confirm": "يعيد وَثْب \#(free / 100) ₪ خلال ٣ أيام."}]}"#
     }
 
     func testTheBusinessRequestDecodesWithNetting() throws {
-        let s = try decoder.decode(ReserveSummary.self, from: Data(summary(enabled: true, free: 10000,
+        let s = try decoder.decode(ReserveSummary.self, from: Data(summary(show: true, free: 10000,
                                                                           seats: [seat("INVITED", requested: 26000)]).utf8))
         let account = try XCTUnwrap(s.accounts.first)
         XCTAssertEqual(account.openSeat?.stillToPay, 26000)  // share 360 ₪ − 100 ₪ free
@@ -35,12 +38,15 @@ final class ReserveTests: XCTestCase {
         XCTAssertTrue(s.visible)
     }
 
-    func testTheScreenShowsOnlyWhenOnOrWithABalance() throws {
-        let off = try decoder.decode(ReserveSummary.self, from: Data(summary(enabled: false, free: 0, seats: []).utf8))
-        XCTAssertFalse(off.visible)
-        let leftover = try decoder.decode(ReserveSummary.self, from: Data(summary(enabled: false, free: 500, seats: []).utf8))
-        XCTAssertTrue(leftover.visible)
-        let funded = try decoder.decode(ReserveSummary.self, from: Data(summary(enabled: true, free: 0,
+    func testTheServerDecidesTheScreenAndItsSentences() throws {
+        let off = try decoder.decode(ReserveSummary.self, from: Data(summary(show: false, free: 0, seats: []).utf8))
+        XCTAssertFalse(off.visible)  // hidden until the server says so: no app build when it is turned on
+        let on = try decoder.decode(ReserveSummary.self, from: Data(summary(show: true, free: 500, seats: []).utf8))
+        XCTAssertTrue(on.visible)
+        XCTAssertEqual(on.text("refund_note"), "خلال ٣ أيام")
+        XCTAssertEqual(on.text("missing"), "")
+        XCTAssertEqual(on.accounts[0].refundConfirm, "يعيد وَثْب 5 ₪ خلال ٣ أيام.")
+        let funded = try decoder.decode(ReserveSummary.self, from: Data(summary(show: true, free: 0,
                                                                                seats: [seat("FUNDED", requested: 0)]).utf8))
         XCTAssertNil(funded.accounts[0].openSeat)
     }
@@ -67,8 +73,10 @@ final class ReserveTests: XCTestCase {
         let base = #""id": "w-1", "assignment": "a-1", "job_title": "ف", "worker_phone": null, "worker_name": "ع","#
             + #" "business_name": "م", "business_phone": null, "amount": 5000, "currency": "ILS","#
             + #" "amount_display": "50 ₪", "due_date": "2026-12-19", "status": "DUE", "declarations": []"#
-        let wathb = try decoder.decode(WageObligation.self, from: Data(("{" + base + #", "paid_by_wathb": true}"#).utf8))
+        let wathb = try decoder.decode(WageObligation.self, from: Data(("{" + base
+            + #", "paid_by_wathb": true, "payer_note": "يدفعه وَثْب"}"#).utf8))
         XCTAssertEqual(wathb.paidByWathb, true)
+        XCTAssertEqual(wathb.payerNote, "يدفعه وَثْب")
         let older = try decoder.decode(WageObligation.self, from: Data(("{" + base + "}").utf8))
         XCTAssertNil(older.paidByWathb)
     }

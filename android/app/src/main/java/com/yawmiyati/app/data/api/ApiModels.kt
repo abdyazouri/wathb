@@ -414,6 +414,8 @@ data class WageObligationResponse(
     val declarations: List<PaymentDeclarationResponse> = emptyList(),
     /** A supported day under «الرصيد المحجوز»: Wathb pays the full wage. Absent from older servers. */
     @SerializedName("paid_by_wathb") val paidByWathb: Boolean? = null,
+    /** The line to show on a wage Wathb pays, from the server. */
+    @SerializedName("payer_note") val payerNote: String? = null,
 )
 
 // Matches PaymentDeclarationSerializer
@@ -457,6 +459,8 @@ data class PaymentInfoResponse(
     /** Where the worker receives this wage, frozen at acceptance: "Jawwal Pay", "PalPay", «بنك فلسطين».
      *  Absent from older servers. */
     @SerializedName("worker_wallet_provider_name") val workerWalletProviderName: String? = null,
+    /** mode wathb: the sentence to show instead of the transfer, from the server. */
+    @SerializedName("wathb_note") val wathbNote: String? = null,
 ) {
     /** The provider to name on the screen; Jawwal Pay when the server does not say. */
     val walletProviderName: String get() = workerWalletProviderName?.takeIf { it.isNotBlank() } ?: "Jawwal Pay"

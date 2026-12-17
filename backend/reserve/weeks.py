@@ -29,6 +29,25 @@ GAZA = ZoneInfo("Asia/Gaza")
 FRIDAY = 4
 
 
+def shown_to(business):
+    """The business sees «الرصيد المحجوز» while the setting is on and it is in a programme whose weeks use it (a fund
+    programme or «وَثْب يدفع عنكم»), or has a seat; and always while money is left in its balance."""
+    from django.db.models import Q
+
+    from programmes.models import FundingPath, ProgrammeBusiness
+    from reserve.models import ReserveAccount, ReserveSeat
+    if business is None:
+        return False
+    if ReserveAccount.objects.filter(business=business).exclude(free=0, committed=0, held=0).exists():
+        return True
+    if not enabled():
+        return False
+    today = timezone.localdate()
+    member = any(m.last_day >= today for m in ProgrammeBusiness.objects.filter(business=business).filter(
+        Q(programme__funding_path=FundingPath.FUND) | Q(programme__payer="WATHB")).select_related("programme"))
+    return member or ReserveSeat.objects.filter(business=business).exists()
+
+
 def in_use(programme):
     """The feature is on, or this programme already has reserved weeks: money that arrives for it is still recorded
     (and refunded) after the setting is turned off."""

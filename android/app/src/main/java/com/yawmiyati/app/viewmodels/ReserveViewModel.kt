@@ -44,7 +44,7 @@ class ReserveViewModel(private val repository: ReserveRepository = ReserveReposi
     fun notifyTransfer(notice: ReserveTransferNotice, onDone: () -> Unit) = act {
         when (val r = repository.notifyTransfer(notice)) {
             is SupportPaymentResult.Success -> {
-                _message.value = "أعلمنا وَثْب بتحويلكم، ويُضاف إلى رصيدكم حين يطابقه المشرف."
+                _message.value = (_state.value as? ReserveUiState.Success)?.summary?.text("notice_sent")
                 onDone()
             }
             is SupportPaymentResult.Error -> _message.value = r.message
