@@ -17,8 +17,8 @@ settings:
       API_BASE_URL: "https:/$()/wathb.onrender.com/api/v1/"
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "11"
     API_BASE_URL: "https:/$()/wathb-api2.onrender.com/api/v1/"
 targets:
   Wathb:
