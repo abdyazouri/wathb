@@ -6,6 +6,7 @@ struct NotificationsView: View {
     @State private var openJob: String?
     @State private var openApplicants: Job?
     @State private var openSupportPayments = false
+    @State private var openReserve = false
     @State private var openOpportunities = false
     @State private var openAccount = false
     @State private var openAssignment: Assignment?
@@ -46,6 +47,7 @@ struct NotificationsView: View {
         .navigationDestination(item: $openJob) { JobDetailView(jobId: $0) }
         .navigationDestination(item: $openApplicants) { ApplicantsView(job: $0) }
         .navigationDestination(isPresented: $openSupportPayments) { SupportPaymentsView() }
+        .navigationDestination(isPresented: $openReserve) { ReserveBalanceView() }
         .navigationDestination(isPresented: $openOpportunities) {
             if business { BusinessJobsView() } else { JobsView() }
         }
@@ -85,6 +87,7 @@ struct NotificationsView: View {
         switch NotificationRouting.destination(type: n.notificationType, relatedModel: n.relatedModel,
                                                relatedId: n.relatedId, role: TokenStore.role) {
         case .supportPayments: openSupportPayments = true
+        case .reserve: openReserve = true
         case .opportunities: openOpportunities = true
         case .account: openAccount = true
         case .assignment(let id): Task { if let a = try? await API.assignment(id) { openAssignment = a } }

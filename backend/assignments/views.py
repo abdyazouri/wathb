@@ -648,17 +648,22 @@ def _create_wage_obligation(assignment):
                 due_date=due_date,
                 status=WageObligationStatus.DUE,
             )
+            # A supported day under the reserved balance: Wathb pays the full wage (reserve.payouts), created with it.
+            from reserve import payouts
+            payouts.create_for(obligation)
     except IntegrityError:
         return
     _audit(None, "wage_created", "WageObligation", obligation.pk,
            {"amount": obligation.amount, "assignment_id": str(assignment.pk)})
 
 
-def _auto_confirm_pending(assignment):
+def _auto_confirm_pending(assignment, now=None):
     """The 24-hour auto-confirm of attendance and completion, run lazily when lists and screens
-    load. Each record is confirmed in its own transaction (yawmiyati.lazy.run_item): a failure
-    rolls back that record alone, is logged, and is retried on the next request."""
-    now = timezone.now()
+    load (and from the cron cycle for reserved days, reserve.payouts.auto_confirm). Each record is confirmed in its
+    own transaction (yawmiyati.lazy.run_item): a failure rolls back that record alone, is logged, and is retried on
+    the next request. On a reserved day the completion waits RESERVE_CONFIRM_HOURS after the work day ends."""
+    from reserve import payouts
+    now = now or timezone.now()
     cutoff = now - datetime.timedelta(hours=24)
 
     for record_pk in list(AttendanceRecord.objects.filter(
@@ -669,11 +674,15 @@ def _auto_confirm_pending(assignment):
         run_item("attendance confirmation", record_pk,
                  lambda: _auto_confirm_attendance(assignment, record_pk, now))
 
-    comp_pk = CompletionRecord.objects.filter(
-        assignment=assignment,
-        status=CompletionStatus.SUBMITTED,
-        submitted_at__lte=cutoff,
-    ).values_list("pk", flat=True).first()
+    if payouts.week_for(assignment.job) is not None:
+        comp = CompletionRecord.objects.filter(assignment=assignment, status=CompletionStatus.SUBMITTED).first()
+        comp_pk = comp.pk if comp and now >= payouts.confirm_cutoff(assignment.job, comp.submitted_at) else None
+    else:
+        comp_pk = CompletionRecord.objects.filter(
+            assignment=assignment,
+            status=CompletionStatus.SUBMITTED,
+            submitted_at__lte=cutoff,
+        ).values_list("pk", flat=True).first()
     if comp_pk is None:
         return
     if not run_item("completion confirmation", comp_pk, lambda: _auto_confirm_completion(assignment, comp_pk, now)):

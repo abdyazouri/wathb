@@ -37,7 +37,10 @@ struct BusinessWagesView: View {
             Text("العامل: \(w.workerName ?? w.workerPhone?.localPhone ?? "")").font(.wathb(13)).foregroundStyle(Brand.muted)
             Text(w.amountDisplay.arabicAmount).font(.wathb(20, .bold)).foregroundStyle(Brand.primary)
             Text("تاريخ الاستحقاق: \(ArabicFormat.date(w.dueDate))").font(.wathb(13)).foregroundStyle(Brand.muted)
-            if ["PENDING", "DUE", "REJECTED"].contains(w.status) {
+            if w.paidByWathb == true {
+                Label(w.payerNote ?? "", systemImage: "checkmark.shield")
+                    .font(.wathb(14)).foregroundStyle(Brand.tertiary)
+            } else if ["PENDING", "DUE", "REJECTED"].contains(w.status) {
                 Button("تحويل الأجر") { nav.open(.payment(w.id)) }.buttonStyle(PrimaryButtonStyle())
             }
         }
@@ -95,7 +98,10 @@ struct WagePaymentView: View {
                     LoadingView().frame(height: 300)
                 } else if let info {
                     summary(info)
-                    if paid {
+                    if info.mode == "wathb" {
+                        if let note = info.wathbNote, !note.isEmpty { Note(text: note, background: Brand.note) }
+                        Text("حالة الأجر: \(businessWageLabel(info.status))").font(.wathb(16))
+                    } else if paid {
                         paidSection(info)
                     } else if !info.payable {
                         Text("حالة الأجر: \(businessWageLabel(info.status))").font(.wathb(16))

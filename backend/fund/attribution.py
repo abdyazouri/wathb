@@ -1,6 +1,7 @@
 """Where each donation's money went (the donor portal).
 
-Per category, the fund's daily support payments (fund.daily) consume the donations' credits first in, first out:
+Per category, the fund's daily support payments (fund.daily), and the support share of each wage Wathb sent from the
+reserved balance (reserve.payouts: one worker-day each), consume the donations' credits first in, first out:
 in the order the money reached the fund (transfer date, then donated_at, then id). Each donation gets: ILS credited
 (net of the fee), ILS used, verified days funded (amount used ÷ the line's rate) and the weeks, programmes and
 businesses it reached. The parts always add up: per category, the sum used over donations equals the payments
@@ -129,4 +130,12 @@ def load():
     payments = [Payment(p.pk, p.programme.category, p.amount, p.rate, p.recorded_at, week_start(p.work_date),
                         p.programme_id, p.business_id)
                 for p in DailyPayment.objects.filter(programme__funding_path=FundingPath.FUND).select_related("programme")]
+    from reserve.models import PayoutStatus, WagePayout
+    for p in WagePayout.objects.filter(week__programme__funding_path=FundingPath.FUND, status=PayoutStatus.SENT,
+                                       support_share__gt=0).select_related("week__programme", "seat"):
+        sent = p.transfers.filter(failed_at__isnull=True).order_by("-pk").first()
+        # Negative ids keep them apart from DailyPayment ids; the rate is the share, so each is one worker-day.
+        payments.append(Payment(-p.pk, p.week.programme.category, p.support_share, p.support_share,
+                                sent.sent_at if sent else p.created_at, week_start(p.work_date),
+                                p.week.programme_id, p.seat.business_id))
     return attribute(credits, payments)

@@ -353,6 +353,8 @@ def lazy(now=None):
         wathb.send_reminders(now)
     except Exception:
         logger.exception("Programme balance reminders failed; they will be retried on the next request")
+    from reserve import cycle
+    cycle.tick(now)  # the reserved wage balance (nothing while RESERVED_WAGES_ENABLED is off); never raises
     from fund import mailer
     mailer.send_due()  # never raises
     from sms import outbox

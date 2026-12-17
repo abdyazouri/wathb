@@ -9,9 +9,9 @@ class AppConfigView(APIView):
     authentication_classes = []
 
     def get(self, request):
-        from fund import weekly
         from sms import codes
-        weekly.lazy()  # no cron on the free service: the fund's weekly check runs on the first call after its time
+        from yawmiyati import cycle
+        cycle.run_throttled()  # a backup for the scheduler (manage.py run_cycle every 15 minutes)
         data = {
             "min_supported_version_code": settings.APP_MIN_SUPPORTED_VERSION_CODE,
             "latest_version_code": settings.APP_LATEST_VERSION_CODE,

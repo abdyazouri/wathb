@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "observers",
     "programmes",
     "fund",
+    "reserve",
     "moderation",
     "sms",
 ]
@@ -199,6 +200,23 @@ WAGE_WALLET_CHOICE_ENABLED = config("WAGE_WALLET_CHOICE_ENABLED", default=False,
 # «وَثْب يدفع عنكم» (programmes.wathb): while off, the server refuses payer=WATHB on create and edit. Turn on only
 # after the apps that name the payer in «دفعات الدعم» are required (docs/play-store/release-day.md).
 WATHB_PAYS_ENABLED = config("WATHB_PAYS_ENABLED", default=False, cast=bool)
+# The reserved wage balance for supported days (reserve/, docs/reserved-wage-balance.md). Off until the owner turns it
+# on (the merchant wallet's contract and the legal answer first). Timings in hours unless named in days.
+RESERVED_WAGES_ENABLED = config("RESERVED_WAGES_ENABLED", default=False, cast=bool)
+RESERVE_REQUEST_DAYS = config("RESERVE_REQUEST_DAYS", default=4, cast=int)
+RESERVE_PAY_HOURS = config("RESERVE_PAY_HOURS", default=48, cast=int)
+RESERVE_REPLACEMENT_HOURS = config("RESERVE_REPLACEMENT_HOURS", default=24, cast=int)
+RESERVE_MIN_GAP_HOURS = config("RESERVE_MIN_GAP_HOURS", default=24, cast=int)
+RESERVE_CONFIRM_HOURS = config("RESERVE_CONFIRM_HOURS", default=24, cast=int)
+RESERVE_MANUAL_PAYOUT_HOURS = config("RESERVE_MANUAL_PAYOUT_HOURS", default=24, cast=int)
+RESERVE_WEEK_CLOSE_HOURS = config("RESERVE_WEEK_CLOSE_HOURS", default=24, cast=int)
+RESERVE_RECONCILE_HOURS = config("RESERVE_RECONCILE_HOURS", default=24, cast=int)
+RESERVE_REFUND_DAYS = config("RESERVE_REFUND_DAYS", default=3, cast=int)
+RESERVE_TOPUP_FEE_BEARER = config("RESERVE_TOPUP_FEE_BEARER", default="business")
+RESERVE_PAYOUT_FEE_BEARER = config("RESERVE_PAYOUT_FEE_BEARER", default="wathb")
+RESERVE_REFUND_FEE_BEARER = config("RESERVE_REFUND_FEE_BEARER", default="business")
+WATHB_MERCHANT_WALLET = config("WATHB_MERCHANT_WALLET", default="")
+WATHB_MERCHANT_PROVIDER = config("WATHB_MERCHANT_PROVIDER", default="JAWWAL_PAY")
 # The weekly reconciliation (reporting.reconciliation): a wage declared paid and not confirmed by the worker after
 # this many hours (also «الأجور المتأخرة», wages.views.AdminStaleWageListView), and a support payment the business has
 # not answered after this many days (fund daily and institution weekly alike).

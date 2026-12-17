@@ -174,7 +174,13 @@ private fun WageObligationCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (obligation.status in listOf("PENDING", "DUE", "REJECTED")) {
+            if (obligation.paidByWathb == true) {
+                Text(
+                    text = obligation.payerNote.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            } else if (obligation.status in listOf("PENDING", "DUE", "REJECTED")) {
                 Button(
                     onClick = onDeclare,
                     modifier = Modifier.fillMaxWidth()

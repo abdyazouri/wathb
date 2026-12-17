@@ -44,6 +44,13 @@ class NotificationType(models.TextChoices):
     SUPPORT_PAYMENT_REMINDER = "SUPPORT_PAYMENT_REMINDER", "تذكير بتأكيد دفعة دعم من مؤسسة"
     WATHB_RETURN_DUE = "WATHB_RETURN_DUE", "موعد إعادة رصيد برنامج إلى المؤسسة"
     WATHB_KEPT_MONEY = "WATHB_KEPT_MONEY", "رصيد محجوز لبرنامج المؤسسة القادم"
+    RESERVE_REQUEST = "RESERVE_REQUEST", "طلب حصة الأسبوع المدعوم"
+    RESERVE_SEAT_FUNDED = "RESERVE_SEAT_FUNDED", "اكتمل تمويل المقعد"
+    RESERVE_SEAT_LOST = "RESERVE_SEAT_LOST", "فات موعد التحويل"
+    RESERVE_WEEK_NOT_RUNNING = "RESERVE_WEEK_NOT_RUNNING", "لم يجرِ الأسبوع المدعوم"
+    RESERVE_TOPUP = "RESERVE_TOPUP", "وصل تحويلكم إلى الرصيد المحجوز"
+    RESERVE_REFUND = "RESERVE_REFUND", "إعادة من الرصيد المحجوز"
+    RESERVE_SHORT = "RESERVE_SHORT", "رصيد لا يكفي لدفع أجر"
 
 
 class Notification(models.Model):

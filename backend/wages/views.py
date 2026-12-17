@@ -48,7 +48,7 @@ class WageObligationListView(generics.ListAPIView):
         if user.role == Role.WORKER:
             qs = WageObligation.objects.filter(assignment__worker=user).select_related("assignment__job", "assignment__worker")
         elif user.role == Role.BUSINESS:
-            qs = WageObligation.objects.filter(assignment__job__business__user=user).select_related("assignment__job", "assignment__worker")
+            qs = WageObligation.objects.filter(assignment__job__business__user=user).select_related("assignment__job", "assignment__worker", "reserve_payout")
         elif user.role == Role.ADMIN:
             qs = WageObligation.objects.all().select_related("assignment__job", "assignment__worker")
         else:
@@ -74,6 +74,9 @@ class WageObligationDetailView(generics.RetrieveAPIView):
         return WageObligation.objects.none()
 
 
+RESERVED_DETAIL = "يدفع وَثْب هذا الأجر من رصيدكم المحجوز، فلا تحوّله بنفسك."
+
+
 class DeclarePaymentView(APIView):
     permission_classes = [IsBusiness]
 
@@ -95,6 +98,8 @@ class DeclarePaymentView(APIView):
             wage_obligation=obligation, status__in=OPEN_ATTEMPT_STATUSES
         ).exists():
             return Response({"detail": "توجد عملية تحويل آلي جارية لهذا الأجر."}, status=status.HTTP_409_CONFLICT)
+        if hasattr(obligation, "reserve_payout"):
+            return Response({"error": "wathb_pays", "detail": RESERVED_DETAIL}, status=status.HTTP_409_CONFLICT)
 
         serializer = PaymentDeclarationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -344,6 +349,10 @@ class AdminVerifyPaymentView(APIView):
         else:
             obligation.status = WageObligationStatus.DUE
             obligation.save(update_fields=["status"])
+            payout = getattr(obligation, "reserve_payout", None)
+            if payout is not None:  # a reserved day: Wathb's transfer failed; queued again, never sent twice blindly
+                from reserve import sending
+                sending.failed(payout, review_notes, request.user, declaration_done=True)
 
         _resolve_wage_disputes(obligation, request.user, review_notes)
         _log_audit(
@@ -468,7 +477,7 @@ class AdminUnpaidWageListView(APIView):
         obligations = WageObligation.objects.filter(
             status__in=[WageObligationStatus.PENDING, WageObligationStatus.DUE],
             created_at__lte=cutoff,
-        ).select_related(
+        ).filter(reserve_payout__isnull=True).select_related(
             "assignment", "assignment__worker", "assignment__job", "assignment__job__business__user"
         ).prefetch_related("declarations").order_by("created_at")
         return Response(WageObligationSerializer(obligations, many=True).data)

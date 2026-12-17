@@ -100,6 +100,13 @@ fun WagePaymentScreen(
                 ) {
                     PaymentSummary(info, showCopy = info.mode == "manual" && !state.paid)
                     when {
+                        info.mode == "wathb" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            info.wathbNote?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, style = MaterialTheme.typography.bodyLarge)
+                            }
+                            Text("حالة الأجر: ${StatusLabels.wageForBusiness(info.status)}",
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
                         state.paid -> PaidSection(info, onBack)
                         !info.payable -> Text(
                             "حالة الأجر: ${StatusLabels.wageForBusiness(info.status)}",

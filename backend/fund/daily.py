@@ -194,8 +194,11 @@ def business_days(programmes=None, date_from=None, date_to=None, now=None):
             return programme.wathb_funded_on is not None and programme.wathb_funded_on <= day <= wathb.last_day(programme)
         return week_start(day) in weeks[programme.pk]
 
+    from reserve.linking import reserved_days
+    reserved = reserved_days(programmes)  # paid through the reserved balance (reserve.payouts), not here
     tasks = [t for t in tasks if covered(t.job.programme, t.job.work_date)
-             and operating_day(t.job.programme, t.job.work_date)]
+             and operating_day(t.job.programme, t.job.work_date)
+             and (t.job.programme_id, t.job.work_date) not in reserved]
     ids = [t.pk for t in tasks]
     absent_ids = set(WorkerAbsence.objects.filter(assignment_id__in=ids).values_list("assignment_id", flat=True))
     open_statuses = [DisputeStatus.OPEN, DisputeStatus.IN_REVIEW]
@@ -230,15 +233,21 @@ def business_day(programme, business, date):
 # ── totals (summary, settlement, attribution) ───────────────────────────────────
 
 def week_due(programme, week):
-    """What the fund owes for a week: its paid and ready business-days."""
+    """What the fund owes for a week: its paid and ready business-days, and the support share of the wages Wathb
+    pays from the reserved balance (reserve.payouts: queued, held or sent)."""
+    from reserve import support
     end = week + datetime.timedelta(days=6)
-    return sum(d.amount for d in business_days([programme], week, end) if d.state in (READY, PAID))
+    return sum(d.amount for d in business_days([programme], week, end) if d.state in (READY, PAID)) + \
+        support.taken_between(programme, week, end)
 
 
 def totals(programme):
+    from reserve import support
     days = business_days([programme])
     paid = DailyPayment.objects.filter(programme=programme).aggregate(s=Sum("amount"))["s"] or 0
-    return {"due": sum(d.amount for d in days if d.state in (READY, PAID)), "paid": paid}
+    taken = support.taken_between(programme, datetime.date.min, datetime.date.max)
+    return {"due": sum(d.amount for d in days if d.state in (READY, PAID)) + taken,
+            "paid": paid + support.sent_between(programme)}
 
 
 # ── actions ─────────────────────────────────────────────────────────────────────

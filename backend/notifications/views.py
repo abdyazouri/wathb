@@ -78,6 +78,7 @@ def _create_business_unpaid_reminders(user):
         assignment__job__business__user=user,
         status__in=[WageObligationStatus.PENDING, WageObligationStatus.DUE],
         created_at__lte=now - datetime.timedelta(days=1),
+        reserve_payout__isnull=True,  # Wathb pays it from the reserved balance: nothing for the business to do
     ).select_related("assignment__job")
     for obl in unpaid:
         if obl.created_at <= now - datetime.timedelta(days=3):

@@ -3,6 +3,8 @@ import Foundation
 /// Where tapping a notification goes (same mapping as android). Unknown types stay on the notifications list.
 enum NotificationDestination: Equatable {
     case supportPayments
+    /// «الرصيد المحجوز» (business)
+    case reserve
     case opportunities
     case assignment(String)
     case account
@@ -26,6 +28,9 @@ enum NotificationRouting {
             return .list
         case "PASSWORD_CHANGED", "WAGE_WALLET_CHANGED":
             return .account
+        case "RESERVE_REQUEST", "RESERVE_SEAT_FUNDED", "RESERVE_SEAT_LOST", "RESERVE_WEEK_NOT_RUNNING", "RESERVE_TOPUP",
+             "RESERVE_REFUND":
+            return business ? .reserve : .list
         default:
             break
         }

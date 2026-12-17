@@ -36,6 +36,7 @@ urlpatterns = [
     path("disputes/stale-wages/", AdminStaleWageListView.as_view(), name="admin-stale-wages"),
     path("disputes/unpaid-wages/", AdminUnpaidWageListView.as_view(), name="admin-unpaid-wages"),
     path("observers/", include("observers.api_urls")),
+    path("reserve/", include("reserve.admin_urls")),
     path("jobs/<uuid:pk>/publish/", AdminJobPublishView.as_view(), name="admin-job-publish"),
     path("businesses/<int:pk>/jobs/", AdminBusinessJobsView.as_view(), name="admin-business-jobs"),
     path("reports/", AdminReportListView.as_view(), name="admin-report-list"),
