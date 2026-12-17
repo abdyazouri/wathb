@@ -638,6 +638,7 @@ def _create_wage_obligation(assignment):
     due_date = timezone.localdate()
 
     from wages.models import WageObligationStatus
+    from wages.not_created import WageNotCreated
     try:
         # The amount comes only from the agreed terms, in integer agorot.
         with transaction.atomic():  # savepoint: callers are often inside a transaction
@@ -651,8 +652,15 @@ def _create_wage_obligation(assignment):
             # A supported day under the reserved balance: Wathb pays the full wage (reserve.payouts), created with it.
             from reserve import payouts
             payouts.create_for(obligation)
-    except IntegrityError:
-        return
+    except IntegrityError as exc:
+        if WageObligation.objects.filter(assignment=assignment).exists():
+            return  # the same wage, created at the same moment by another request
+        logger.exception("The wage of assignment %s was not created", assignment.pk)
+        raise WageNotCreated(assignment, exc) from exc
+    except Exception as exc:
+        # The wage and its payout fail together: the confirmation that called this rolls back and is retried.
+        logger.exception("The wage of assignment %s was not created", assignment.pk)
+        raise WageNotCreated(assignment, exc) from exc
     _audit(None, "wage_created", "WageObligation", obligation.pk,
            {"amount": obligation.amount, "assignment_id": str(assignment.pk)})
 
