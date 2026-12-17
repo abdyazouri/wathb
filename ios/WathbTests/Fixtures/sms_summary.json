@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "problem": "",
+  "configured": true,
+  "sender": "Wathb",
+  "wage_reminders": false,
+  "low_credit_threshold": 200,
+  "can_connect_webhook": true,
+  "phone_codes": {"last_hour": 1, "last_24h": 3, "hourly_cap": 30, "daily_cap": 200},
+  "account": {"credits": "512", "credits_low": false, "webhook_state": "active", "webhook_display": "يعمل",
+              "checked_at": "2026-12-17T10:00:00+00:00", "error": ""},
+  "last_7_days": {
+    "states": [{"state": "SENT", "display": "أُرسلت", "count": 4}],
+    "deliveries": [{"status": "DELIVERED", "display": "وصلت", "count": 3}]
+  }
+}
