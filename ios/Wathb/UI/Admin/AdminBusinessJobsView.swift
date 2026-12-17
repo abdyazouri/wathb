@@ -119,6 +119,7 @@ struct AdminJobRow: View {
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
             Text("\(ArabicFormat.wage(job.wageAmount, currency: job.wageCurrency, basis: job.wageBasis)) · \(job.numWorkersNeeded.arabic) عمال · \(job.locationCity)")
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
+            SupportBadge(support: job.support)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -147,6 +148,11 @@ struct AdminJobDetailView: View {
                     .padding(.top, 8)
                 }
                 if published { Text("نُشرت فرصة العمل وأُبلغت المنشأة").font(.wathb(14)).foregroundStyle(Brand.primary) }
+                if !job.isDraft || published {
+                    NavigationLink { AdminApplicantsView(job: job) } label: { Label("المتقدّمون (نيابة عن المنشأة)", systemImage: "person.2") }
+                        .buttonStyle(OutlineButtonStyle())
+                        .padding(.top, 8)
+                }
             }
             .padding(20)
         }
@@ -171,7 +177,9 @@ struct JobTermsView: View {
             DetailRow(label: "عدد العمال", value: job.numWorkersNeeded.arabic)
             DetailRow(label: "المدينة", value: job.locationCity)
             DetailRow(label: "العنوان", value: job.locationAddress)
-            DetailRow(label: "الدفع", value: "عبر Jawwal Pay يوم العمل نفسه")
+            DetailRow(label: "الدفع", value: job.support?.supported == true ? "يدفعه وَثْب كاملًا من الرصيد المحجوز"
+                                                                         : "عبر Jawwal Pay يوم العمل نفسه")
+            SupportBadge(support: job.support)
             if job.isFunded { DetailRow(label: "التمويل", value: "ممولة من صندوق دعم العمال") }
 
             section("وصف فرصة العمل", job.description)
@@ -272,7 +280,8 @@ struct AdminJobFormView: View {
 
     var body: some View {
         JobForm(buttonTitle: "حفظ كمسودة",
-                footnote: "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.") { request in
+                footnote: "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.",
+                businessId: business.id) { request in
             do {
                 _ = try await API.adminCreateJob(business.id, request)
                 onSaved()

@@ -118,6 +118,7 @@ struct ReserveBalanceView: View {
             }
             Text("قبل \(ReserveFormat.moment(seat.deadline)). \(summary.text("request_note"))")
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
+            if let card = a.collect { ServerCardView(card: card) { await load() } }
             Button("حوّلت: أعلمني وَثْب") { notifying = a }.buttonStyle(PrimaryButtonStyle())
         }
         .card()

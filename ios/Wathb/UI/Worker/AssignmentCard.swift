@@ -39,7 +39,7 @@ struct AssignmentCard: View {
             Button("إرسال الطلب") { model.requestWage(a) }
             Button("إلغاء", role: .cancel) {}
         } message: {
-            Text("سيصل طلب أجرك إلى صاحب العمل الآن. إن لم يرد خلال ٢٤ ساعة يتأكد إتمام العمل تلقائيًا ويصبح أجرك مستحقًا.")
+            Text(AppRules.text("completion_request_worker", "سيصل طلب أجرك إلى صاحب العمل الآن. إن لم يرد خلال ٢٤ ساعة يتأكد إتمام العمل تلقائيًا ويصبح أجرك مستحقًا."))
         }
         .wageDisputeAlert(isPresented: $disputing, reason: $disputeReason, amount: wage?.amountDisplay) {
             if let wage { model.disputeWage(wage.id, reason: disputeReason) }
@@ -168,7 +168,7 @@ struct WageRequestStatus: View {
         switch assignment.completionStatus {
         case "SUBMITTED":
             if byWorker {
-                Text("✓ أرسلت طلب أجرك. بانتظار صاحب العمل، ويتأكد تلقائيًا بعد ٢٤ ساعة.")
+                Text(AppRules.text("completion_sent_worker", "✓ أرسلت طلب أجرك. بانتظار صاحب العمل، ويتأكد تلقائيًا بعد ٢٤ ساعة."))
                     .font(.wathb(15)).foregroundStyle(Brand.tertiary)
             } else {
                 Text("سجّل صاحب العمل إتمام العمل — أكّده أو اعترض من صفحة المهمة.")

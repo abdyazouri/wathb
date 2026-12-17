@@ -42,6 +42,10 @@ final class NotificationRoutingTests: XCTestCase {
         XCTAssertEqual(go("RESERVE_SHORT", "WagePayout", "1", role: "ADMIN"), .list)
     }
 
+    func testTheAdminsDecisionOnAnApplicantOpensTheApplicants() {
+        XCTAssertEqual(go("APPLICANT_DECIDED_BY_ADMIN", "JobListing", "j-1"), .jobApplicants("j-1"))
+    }
+
     func testAccountJobsAndUnknown() {
         XCTAssertEqual(go("PASSWORD_CHANGED"), .account)
         XCTAssertEqual(go("JOB_OFFER", "JobListing", "j-1", role: "WORKER"), .job("j-1"))

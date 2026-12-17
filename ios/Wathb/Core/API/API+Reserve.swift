@@ -50,6 +50,14 @@ extension API {
         try await reserveClient.post("admin/reserve/payouts/\(id)/decide/", DecisionRequest(decision: decision, note: note))
     }
 
+    static func payoutAction(_ id: Int, key: String) async throws -> ServerActionResult {
+        try await reserveClient.post("admin/reserve/payouts/\(id)/actions/\(key)/")
+    }
+
+    static func payoutBatchAction(key: String) async throws -> ServerActionResult {
+        try await reserveClient.post("admin/reserve/payouts/batch/\(key)/")
+    }
+
     static func reserveRefunds(status: String = "DUE") async throws -> [ReserveRefund] {
         try await reserveClient.get("admin/reserve/refunds/", query: ["status": status])
     }
@@ -196,6 +204,8 @@ struct ReserveAccount: Decodable, Identifiable, Hashable {
     let entries: [Entry]
     /// «أعيدوا رصيدي»: the confirmation, with the amount, the deadline and who bears the fee (from the server).
     let refundConfirm: String
+    /// Paying the share through a provider: the card the server sends (null until it is on).
+    var collect: ServerCard? = nil
 
     var openSeat: ReserveSeat? { seats.first { $0.status == "INVITED" } }
     var dueRefund: ReserveRefund? { refunds.first { $0.status == "DUE" } }
@@ -262,6 +272,8 @@ struct ReservePayout: Decodable, Identifiable, Hashable {
     let wageStatus: String
     var disputeOpen: Bool? = nil
     var decisionNote: String? = nil
+    /// Provider buttons the server offers for this payout (none until a provider is on).
+    var actions: [ServerAction]? = nil
     let transfers: [Transfer]
 
     /// Why it waits, in a line (SHORT and HELD).
@@ -341,14 +353,22 @@ struct ReserveReconciliation: Decodable {
 struct OperatingAck: Decodable { let id: Int; let kind: String; let amount: Money }
 
 /// The admin's rule sentences (fees, deadlines), from the server; loaded by «الرصيد المحجوز» and kept for its screens.
-struct ReserveRules: Decodable { let texts: [String: String] }
+struct ReserveRules: Decodable {
+    let texts: [String: String]
+    /// Batch payouts through the provider, offered by the server (none until it is on).
+    var payoutBatchActions: [ServerAction]? = nil
+}
 
 @MainActor
 enum ReserveAdminTexts {
     private(set) static var texts: [String: String] = [:]
+    private(set) static var batchActions: [ServerAction] = []
 
     static func load() async {
-        if let rules = try? await API.reserveRules() { texts = rules.texts }
+        if let rules = try? await API.reserveRules() {
+            texts = rules.texts
+            batchActions = rules.payoutBatchActions ?? []
+        }
     }
 
     static func text(_ key: String) -> String { texts[key] ?? "" }

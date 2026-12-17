@@ -238,6 +238,7 @@ def cancel(refund, reason, actor):
 
 def _tell(refund, sent):
     from notifications.models import Notification
+    from programmes.views import Fmt
     from yawmiyati.money import format_money
     account = ReserveAccount.objects.select_related("business__user", "programme").get(pk=refund.account_id)
     business_pays = settings.RESERVE_REFUND_FEE_BEARER == "business"
@@ -248,7 +249,7 @@ def _tell(refund, sent):
     else:
         title = "إعادة رصيدكم قيد التنفيذ"
         body = (f"سيعيد وَثْب {format_money(refund.amount)} من رصيدكم المحجوز في «{account.programme.name}» إلى آخر "
-                f"محفظة حوّلتم منها، في موعد أقصاه {timezone.localtime(refund.due_by):%Y-%m-%d}."
+                f"محفظة حوّلتم منها، في موعد أقصاه {Fmt('ar').date(timezone.localtime(refund.due_by).date())}."
                 + (" تُخصم رسوم التحويل من المبلغ إن وُجدت." if business_pays else ""))
     Notification.objects.create(recipient=account.business.user, notification_type="RESERVE_REFUND", title=title,
                                 body=body, related_model="ReserveRefund", related_id=str(refund.pk))

@@ -11,12 +11,14 @@ from accounts.models import Role
 from accounts.permissions import IsAdminRole, IsWorker, IsBusiness, IsVerifiedBusiness
 from accounts.test_data import jobs_for_worker
 from moderation.blocking import exclude_blocked_applicants, exclude_blocked_jobs
-from jobs.models import PaymentMethod, JobListing, JobApplication, JobListingStatus, ApplicationStatus, JobCategory
+from jobs import categories
+from jobs.models import PaymentMethod, JobListing, JobApplication, JobListingStatus, ApplicationStatus
 from jobs.serializers import (
     JobListingSerializer,
     JobListingCreateSerializer,
     JobApplicationSerializer,
 )
+from yawmiyati.money import ar_date
 from yawmiyati.request_ip import client_ip
 
 logger = logging.getLogger(__name__)
@@ -79,10 +81,16 @@ class JobListView(generics.ListCreateAPIView):
     def create(self, request, *args, **kwargs):
         # Validate with the write serializer, respond with the full read serializer
         # so the client receives id, status, and all computed fields.
-        write_ser = JobListingCreateSerializer(data=request.data)
+        write_ser = JobListingCreateSerializer(data=request.data, context={"business": request.user.business_profile})
         write_ser.is_valid(raise_exception=True)
-        instance = write_ser.save(business=request.user.business_profile)
-        return Response(JobListingSerializer(instance).data, status=status.HTTP_201_CREATED)
+        with transaction.atomic():  # the warning a confirmation uses stays locked until the opportunity is saved
+            refused = _support_guard(request, request.user.business_profile, write_ser.validated_data)
+            if refused is not None:
+                return refused
+            instance = write_ser.save(business=request.user.business_profile)
+            from jobs.support_check import bind
+            bind(request, instance)
+        return Response(JobListingSerializer(instance, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -109,10 +117,17 @@ class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance = self.get_object()
         write_ser = JobListingCreateSerializer(instance, data=request.data, partial=partial)
         write_ser.is_valid(raise_exception=True)
+        if instance.status == JobListingStatus.PUBLISHED and request.user.role == Role.BUSINESS:
+            from jobs.support_check import guard_job
+            v = write_ser.validated_data
+            refused = guard_job(request, instance, day=v.get("work_date"), wage=v.get("wage_amount"),
+                                workers=v.get("num_workers_needed"))
+            if refused is not None:
+                return refused
         instance = write_ser.save(version=instance.version + 1)
         if instance.status == JobListingStatus.PUBLISHED:
             _refresh_programme(instance, request.user)
-        return Response(JobListingSerializer(instance).data)
+        return Response(JobListingSerializer(instance, context={"request": request}).data)
 
     def perform_destroy(self, instance):
         if instance.status != JobListingStatus.DRAFT:
@@ -137,9 +152,13 @@ class JobSubmitView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        from jobs.support_check import guard_job
+        refused = guard_job(request, job)
+        if refused is not None:
+            return refused
         job.status = JobListingStatus.PENDING_REVIEW
         job.save(update_fields=["status"])
-        return Response(JobListingSerializer(job).data)
+        return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
 class JobPublishView(APIView):
@@ -168,11 +187,15 @@ class JobPublishView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        from jobs.support_check import guard_job
+        refused = guard_job(request, job)
+        if refused is not None:
+            return refused
         job.status = JobListingStatus.PUBLISHED
         job.published_at = timezone.now()
         job.save(update_fields=["status", "published_at"])
         _refresh_programme(job, request.user)
-        return Response(JobListingSerializer(job).data)
+        return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
 def _admin_audit(request, action, job, **details):
@@ -214,7 +237,7 @@ class AdminBusinessJobsView(APIView):
         if business is None:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         jobs = JobListing.objects.filter(business=business).select_related("business").order_by("-created_at")
-        return Response(JobListingSerializer(jobs, many=True).data)
+        return Response(JobListingSerializer(jobs, many=True, context={"request": request}).data)
 
     @transaction.atomic
     def post(self, request, pk):
@@ -228,14 +251,19 @@ class AdminBusinessJobsView(APIView):
         if business.verification_status != VerificationStatus.APPROVED or not business.user.is_active:
             return Response({"detail": "المنشأة غير موثّقة أو حسابها غير مفعّل، فلا يمكن إضافة فرص عمل لها."},
                             status=status.HTTP_403_FORBIDDEN)
-        write_ser = JobListingCreateSerializer(data=request.data)
+        write_ser = JobListingCreateSerializer(data=request.data, context={"business": business})
         write_ser.is_valid(raise_exception=True)
+        refused = _support_guard(request, business, write_ser.validated_data)
+        if refused is not None:
+            return refused
         job = write_ser.save(business=business)  # status DRAFT (model default)
+        from jobs.support_check import bind
+        bind(request, job)
         _admin_audit(request, "job_created_by_admin", job, on_behalf_of_business=business.pk,
                      note=f"created by admin on behalf of business {business.pk}")
         _notify_business(job, NotificationType.JOB_CREATED_BY_ADMIN, f"أضاف مشرف وَثْب فرصة عمل باسمك: {job.title}",
-                         f"فرصة عمل يوم {job.work_date} محفوظة كمسودة في «فرص العمل». راجعها، وتُنشر بموافقتك.")
-        return Response(JobListingSerializer(job).data, status=status.HTTP_201_CREATED)
+                         f"فرصة عمل يوم {ar_date(job.work_date)} محفوظة كمسودة في «فرص العمل». راجعها، وتُنشر بموافقتك.")
+        return Response(JobListingSerializer(job, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class AdminJobPublishView(APIView):
@@ -277,6 +305,10 @@ class AdminJobPublishView(APIView):
                 return Response({"detail": "فرصة العمل الممولة تحتاج تخصيص تمويل معتمد قبل النشر."},
                                 status=status.HTTP_400_BAD_REQUEST)
 
+        from jobs.support_check import guard_job
+        refused = guard_job(request, job)
+        if refused is not None:
+            return refused
         previous = job.status
         # The same path as the business's own button: DRAFT → PENDING_REVIEW → PUBLISHED.
         if job.status == JobListingStatus.DRAFT:
@@ -289,8 +321,8 @@ class AdminJobPublishView(APIView):
                      previous_status=previous, version=job.version, reason=str(request.data.get("reason", ""))[:300])
         from notifications.models import NotificationType
         _notify_business(job, NotificationType.JOB_PUBLISHED_BY_ADMIN, f"نشر مشرف وَثْب فرصة عملك: {job.title}",
-                         f"فرصة عمل يوم {job.work_date} منشورة الآن ويراها العمال. تابع المتقدمين من «فرص العمل».")
-        return Response(JobListingSerializer(job).data)
+                         f"فرصة عمل يوم {ar_date(job.work_date)} منشورة الآن ويراها العمال. تابع المتقدمين من «فرص العمل».")
+        return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
 def cancel_job(job, reason):
@@ -356,7 +388,7 @@ class JobCancelView(APIView):
 
         cancel_job(job, reason)
 
-        return Response(JobListingSerializer(job).data)
+        return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
 class JobCloneView(APIView):
@@ -391,18 +423,23 @@ class JobCloneView(APIView):
             status=JobListingStatus.DRAFT,
         )
         clone.save()
-        return Response(JobListingSerializer(clone).data, status=status.HTTP_201_CREATED)
+        return Response(JobListingSerializer(clone, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class JobCategoryListView(APIView):
-    """Public-ish list of job categories (no auth required — workers see chips before login)."""
+    """The active sectors (jobs.Category, the admin's list) with their Arabic labels: the apps never write the list.
+    "default" marks the sector the opportunity form starts on: the business's own (an admin passes
+    ?business=<profile id> when acting for one); OTHER when it has none or it was stopped."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response([
-            {"value": value, "label": label}
-            for value, label in JobCategory.choices
-        ])
+        from accounts.models import BusinessProfile
+        business = getattr(request.user, "business_profile", None) if request.user.role == Role.BUSINESS else None
+        if request.user.role == Role.ADMIN and str(request.query_params.get("business", "")).isdigit():
+            business = BusinessProfile.objects.filter(pk=request.query_params["business"]).first()
+        active = categories.codes(active_only=True)
+        own = business.category if business is not None and business.category in active else categories.OTHER
+        return Response([{**o, "default": o["value"] == own} for o in categories.options()])
 
 
 class JobApplicationListView(generics.ListAPIView):
@@ -410,30 +447,35 @@ class JobApplicationListView(generics.ListAPIView):
     serializer_class = JobApplicationSerializer
 
     def get_queryset(self):
-        from django.db.models import Count, Q
-        from django.utils import timezone
         try:
             job = JobListing.objects.get(pk=self.kwargs["pk"], business__user=self.request.user)
         except JobListing.DoesNotExist:
             return JobApplication.objects.none()
-        # «الأقل أيامًا هذا الشهر» first: paid days the worker confirmed (VERIFIED_PAID), by work date in
-        # this Gaza month. Not the optional attendance button, which many never press.
-        month_start = timezone.localdate().replace(day=1)
-        return (
-            exclude_blocked_applicants(JobApplication.objects.filter(job=job), self.request.user)
-            .select_related("worker", "worker__worker_profile")
-            .annotate(
-                paid_days_this_month=Count(
-                    "worker__assignments",
-                    filter=Q(
-                        worker__assignments__wage_obligation__status="VERIFIED_PAID",
-                        worker__assignments__job__work_date__gte=month_start,
-                    ),
-                    distinct=True,
-                )
+        return applicants_for(job, self.request.user)
+
+
+def applicants_for(job, business_user):
+    """A job's applications in the business's order (and an admin's acting for it)."""
+    from django.db.models import Count, Q
+    from django.utils import timezone
+    # «الأقل أيامًا هذا الشهر» first: paid days the worker confirmed (VERIFIED_PAID), by work date in
+    # this Gaza month. Not the optional attendance button, which many never press.
+    month_start = timezone.localdate().replace(day=1)
+    return (
+        exclude_blocked_applicants(JobApplication.objects.filter(job=job), business_user)
+        .select_related("worker", "worker__worker_profile")
+        .annotate(
+            paid_days_this_month=Count(
+                "worker__assignments",
+                filter=Q(
+                    worker__assignments__wage_obligation__status="VERIFIED_PAID",
+                    worker__assignments__job__work_date__gte=month_start,
+                ),
+                distinct=True,
             )
-            .order_by("paid_days_this_month", "applied_at")
         )
+        .order_by("paid_days_this_month", "applied_at")
+    )
 
 
 class WorkerApplicationListView(generics.ListAPIView):
@@ -494,42 +536,9 @@ class ApplicationActionView(APIView):
                 app = JobApplication.objects.get(pk=app_id, job=job)
             except (JobListing.DoesNotExist, JobApplication.DoesNotExist):
                 return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-
-            action_name = request.data.get("action")
-            if action_name == "offer":
-                if app.status != ApplicationStatus.PENDING:
-                    return Response({"detail": "الطلب ليس قيد الانتظار."}, status=status.HTTP_400_BAD_REQUEST)
-                with transaction.atomic():
-                    app.status = ApplicationStatus.OFFERED
-                    app.reviewed_at = timezone.now()
-                    app.save(update_fields=["status", "reviewed_at"])
-                    from assignments.models import Assignment, AssignmentStatus
-                    assignment, created = Assignment.objects.get_or_create(
-                        job=job,
-                        worker=app.worker,
-                        defaults={
-                            "application": app,
-                            "terms_snapshot": {},
-                            "status": AssignmentStatus.OFFERED,
-                        },
-                    )
-                    if not created:
-                        assignment.status = AssignmentStatus.OFFERED
-                        assignment.save(update_fields=["status"])
-                _notify_worker(app.worker, "JOB_OFFER", job)
-            elif action_name == "reject":
-                if app.status not in (ApplicationStatus.PENDING, ApplicationStatus.OFFERED):
-                    return Response({"detail": "لا يمكن الرفض في هذه المرحلة."}, status=status.HTTP_400_BAD_REQUEST)
-                with transaction.atomic():
-                    app.status = ApplicationStatus.REJECTED
-                    app.reviewed_at = timezone.now()
-                    app.save(update_fields=["status", "reviewed_at"])
-                    # «سحب العرض»: the offer must not stay acceptable.
-                    _close_open_offer(app, "CANCELLED", "سحب صاحب العمل العرض.")
-                _notify_worker(app.worker, "APPLICATION_REJECTED", job)
-            else:
-                return Response({"detail": "الإجراء غير صالح. الخيارات: offer أو reject."}, status=status.HTTP_400_BAD_REQUEST)
-
+            error = decide_application(job, app, request.data.get("action"))
+            if error:
+                return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
             return Response(JobApplicationSerializer(app).data)
 
         elif user.role == Role.WORKER:
@@ -564,6 +573,88 @@ class ApplicationActionView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def decide_application(job, app, action_name):
+    """The business's «عرض فرصة العمل» (offer) or «رفض» on an application, the same for the business and for an admin
+    acting on its behalf. Returns an Arabic error, or None. No offer once the opportunity has all its workers (the
+    worker's acceptance checks the same, with the job locked)."""
+    if action_name == "offer":
+        if app.status != ApplicationStatus.PENDING:
+            return "الطلب ليس قيد الانتظار."
+        with transaction.atomic():
+            locked = JobListing.objects.select_for_update().get(pk=job.pk)
+            if locked.places_taken() >= locked.num_workers_needed:
+                return "اكتمل عدد العمال المطلوب لفرصة العمل هذه."
+            app.status = ApplicationStatus.OFFERED
+            app.reviewed_at = timezone.now()
+            app.save(update_fields=["status", "reviewed_at"])
+            from assignments.models import Assignment, AssignmentStatus
+            assignment, created = Assignment.objects.get_or_create(
+                job=job,
+                worker=app.worker,
+                defaults={
+                    "application": app,
+                    "terms_snapshot": {},
+                    "status": AssignmentStatus.OFFERED,
+                },
+            )
+            if not created:
+                assignment.status = AssignmentStatus.OFFERED
+                assignment.save(update_fields=["status"])
+        _notify_worker(app.worker, "JOB_OFFER", job)
+        return None
+    if action_name == "reject":
+        if app.status not in (ApplicationStatus.PENDING, ApplicationStatus.OFFERED):
+            return "لا يمكن الرفض في هذه المرحلة."
+        with transaction.atomic():
+            app.status = ApplicationStatus.REJECTED
+            app.reviewed_at = timezone.now()
+            app.save(update_fields=["status", "reviewed_at"])
+            # «سحب العرض»: the offer must not stay acceptable.
+            _close_open_offer(app, "CANCELLED", "سحب صاحب العمل العرض.")
+        _notify_worker(app.worker, "APPLICATION_REJECTED", job)
+        return None
+    return "الإجراء غير صالح. الخيارات: offer أو reject."
+
+
+class AdminJobApplicationsView(generics.ListAPIView):
+    """GET admin/jobs/<id>/applications/: the applicants of a business's opportunity, as the business sees them
+    (the same order: fewest paid days this month first; workers the business blocked left out)."""
+    permission_classes = [IsAdminRole]
+    serializer_class = JobApplicationSerializer
+
+    def get_queryset(self):
+        job = JobListing.objects.filter(pk=self.kwargs["pk"]).select_related("business__user").first()
+        if job is None:
+            return JobApplication.objects.none()
+        return applicants_for(job, job.business.user)
+
+
+class AdminApplicationActionView(APIView):
+    """PATCH admin/jobs/<id>/applications/<app id>/ {"action": "offer"|"reject"}: the admin decides on the business's
+    behalf, under exactly its rules (decide_application). Audited (actor: the admin, on behalf of the business), and
+    the business is notified."""
+    permission_classes = [IsAdminRole]
+
+    def patch(self, request, pk, app_id):
+        from notifications.models import NotificationType
+        job = JobListing.objects.filter(pk=pk).select_related("business__user").first()
+        app = JobApplication.objects.filter(pk=app_id, job=job).select_related("worker__worker_profile").first() \
+            if job else None
+        if app is None:
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        action_name = request.data.get("action")
+        error = decide_application(job, app, action_name)
+        if error:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
+        _admin_audit(request, f"application_{action_name}_by_admin", job, on_behalf_of_business=job.business_id,
+                     application_id=str(app.pk), worker_id=str(app.worker_id))
+        name = getattr(getattr(app.worker, "worker_profile", None), "full_name", "") or "عامل"
+        done = "عرض مشرف وَثْب فرصة العمل على" if action_name == "offer" else "رفض مشرف وَثْب طلب"
+        _notify_business(job, NotificationType.APPLICANT_DECIDED_BY_ADMIN, f"{done} {name}: {job.title}",
+                         f"{done} {name} نيابة عنكم، لفرصة عمل يوم {ar_date(job.work_date)}. التفاصيل في «طلبات التقدّم».")
+        return Response(JobApplicationSerializer(app).data)
+
+
 def _close_open_offer(app, new_status, reason=""):
     """An offer still waiting for the worker ends with its application (rejected or withdrawn)."""
     from assignments.models import Assignment, AssignmentStatus
@@ -583,9 +674,9 @@ def _notify_worker(worker, notification_type, job):
             "JOB_CANCELLED": f"تم إلغاء فرصة العمل: {job.title}",
         }
         bodies = {
-            "JOB_OFFER": f"اختارتك {job.business.legal_name} للعمل في '{job.title}' بتاريخ {job.work_date}. راجع الشروط وأكّد حضورك من «طلباتي».",
+            "JOB_OFFER": f"اختارتك {job.business.legal_name} للعمل في '{job.title}' بتاريخ {ar_date(job.work_date)}. راجع الشروط وأكّد حضورك من «طلباتي».",
             "APPLICATION_REJECTED": f"تم رفض طلبك لفرصة العمل '{job.title}'.",
-            "JOB_CANCELLED": f"أُلغيت فرصة العمل '{job.title}' بتاريخ {job.work_date}.",
+            "JOB_CANCELLED": f"أُلغيت فرصة العمل '{job.title}' بتاريخ {ar_date(job.work_date)}.",
         }
         with transaction.atomic():
             Notification.objects.create(
@@ -598,6 +689,12 @@ def _notify_worker(worker, notification_type, job):
             )
     except Exception:
         logger.exception("Job notification %s not created for job %s", notification_type, job.pk)
+
+
+def _support_guard(request, business, data):
+    """Before a new opportunity: refused once if it will not be supported on a reserved day (jobs.support_check)."""
+    from jobs.support_check import guard
+    return guard(request, business, data.get("work_date"), data.get("wage_amount"), data.get("num_workers_needed"))
 
 
 def _refresh_programme(job, actor):

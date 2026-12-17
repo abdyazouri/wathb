@@ -384,7 +384,11 @@ def _notify_settlement(obligation, verified, notes):
 
     amount = format_money(obligation.amount)
     note = f" ملاحظة المشرف: {notes[:100]}"
-    if verified:
+    if getattr(obligation, "reserve_payout", None) is not None:
+        # A reserved day: Wathb pays from the reserved balance; the business is never asked to pay.
+        messages = _reserved_settlement(obligation, verified, amount, note)
+        notification_type = NotificationType.PAYMENT_VERIFIED if verified else NotificationType.PAYMENT_REJECTED
+    elif verified:
         notification_type = NotificationType.PAYMENT_VERIFIED
         messages = [
             (obligation.assignment.worker, "تم التحقق من دفع أجرك",
@@ -414,6 +418,23 @@ def _notify_settlement(obligation, verified, notes):
                 )
         except Exception:
             logger.exception("Settlement notification not created for wage %s", obligation.pk)
+
+
+def _reserved_settlement(obligation, verified, amount, note):
+    worker, business = obligation.assignment.worker, obligation.assignment.job.business.user
+    if verified:
+        return [
+            (worker, "تم التحقق من دفع أجرك", f"راجع المشرف النزاع وتحقّق من أن تحويل وَثْب {amount} وصلك.{note}"),
+            (business, "تم التحقق من تحويل الأجر",
+             f"راجع المشرف النزاع وتحقّق من أن تحويل وَثْب {amount} من رصيدكم المحجوز وصل العامل. لا شيء مطلوب منكم.{note}"),
+        ]
+    return [
+        (worker, "لم يصل تحويل أجرك",
+         f"راجع المشرف النزاع: لم يصل تحويل وَثْب {amount}. سيحوّل وَثْب أجرك من جديد، ويصلك إشعار حين يحوّله.{note}"),
+        (business, "يحوّل وَثْب الأجر من جديد",
+         f"لم يصل تحويل وَثْب {amount} إلى العامل، فسيحوّله وَثْب من جديد من رصيدكم المحجوز. "
+         f"لا تدفعوا هذا الأجر بأنفسكم.{note}"),
+    ]
 
 
 def _detect_mime_from_bytes(data):

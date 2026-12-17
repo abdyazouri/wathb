@@ -203,6 +203,22 @@ extension API {
         try await c.post("admin/jobs/\(jobId)/publish/", AdminPublishRequest(expectedVersion: version, reason: reason))
     }
 
+    /// The sectors with their Arabic labels; for an admin acting for a business, its id marks that business's default.
+    static func sectors(business: Int? = nil) async throws -> [Sector] {
+        try await c.get("jobs/categories/", query: business.map { ["business": String($0)] } ?? [:])
+    }
+
+    /// The applicants of a business's opportunity, as the business sees them (admin acting on its behalf).
+    static func adminApplicants(jobId: String) async throws -> [JobApplication] {
+        let page: Page<JobApplication> = try await c.get("admin/jobs/\(jobId)/applications/")
+        return page.results
+    }
+
+    /// action: offer / reject, on the business's behalf (same rules; audited; the business is told).
+    static func adminApplicationAction(jobId: String, applicationId: String, action: String) async throws -> JobApplication {
+        try await c.patch("admin/jobs/\(jobId)/applications/\(applicationId)/", ApplicationActionRequest(action: action))
+    }
+
     /// Ends the user's sessions and returns a temporary password, shown to the admin once.
     static func resetBusinessPassword(_ businessId: Int) async throws -> String {
         let r: TemporaryPasswordResponse = try await c.post("admin/businesses/\(businessId)/reset-password/")

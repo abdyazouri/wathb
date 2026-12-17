@@ -52,3 +52,49 @@ def reserved_days(programmes):
         for d in weeks.work_days(week.programme, week.week_start):
             out.add((week.programme_id, d))
     return out
+
+
+def why_not(business, day, wage, workers, exclude_pk=None):
+    """The same rules as decide(), said in Arabic for the business before it publishes and on the opportunity.
+    None: no reserved week concerns the day, or the opportunity is supported. ("later", clause): it fits, and becomes
+    supported once the business's seat is funded and the week runs (programmes.services.relink_open_jobs).
+    ("no", clause): it will not be supported, and why."""
+    from jobs.models import JobListing, JobListingStatus
+    from programmes.models import ProgrammeBusiness
+    from programmes.views import Fmt
+    from yawmiyati.money import format_money
+    ar = Fmt("ar")
+    member_of = [m.programme_id for m in ProgrammeBusiness.objects.filter(business=business) if m.covers(day)]
+    rows = list(ReserveWeek.objects.filter(first_day__lte=day, last_day__gte=day).filter(
+        Q(programme_id__in=member_of) | Q(seats__business=business)).distinct().select_related("programme"))
+    if not rows:
+        return None
+    first = None
+    for week in rows:
+        programme = week.programme
+        seat = week.seats.filter(business=business).first()
+        if day not in weeks.work_days(programme, week.week_start):
+            clause = f"يوم {ar.date(day)} ليس من أيام العمل المدعومة"
+        elif week.status == WeekStatus.RUNNING and (seat is None or seat.status != SeatStatus.FUNDED):
+            clause = f"لا مقعد مموَّلًا لكم في أسبوع {ar.date(week.first_day)} المدعوم"
+        elif week.status == WeekStatus.REQUESTED and (seat is None or seat.status not in (SeatStatus.INVITED,
+                                                                                          SeatStatus.FUNDED)):
+            clause = f"لا مقعد لكم في أسبوع {ar.date(week.first_day)} المدعوم"
+        elif week.status not in (WeekStatus.RUNNING, WeekStatus.REQUESTED):
+            clause = f"أسبوع {ar.date(week.first_day)} المدعوم لا يجري"
+        elif wage != programme.reference_daily_wage:
+            clause = f"أجرها {format_money(wage)} وأجر البرنامج المرجعي {format_money(programme.reference_daily_wage)}"
+        else:
+            others = JobListing.objects.filter(business=business, work_date=day, programme=programme) \
+                .exclude(status__in=[JobListingStatus.CANCELLED, JobListingStatus.DRAFT]).exclude(pk=exclude_pk) \
+                .aggregate(n=Sum("num_workers_needed"))["n"] or 0
+            if others + workers > seat.capacity:
+                clause = (f"عمالها مع فرصكم المدعومة الأخرى ذلك اليوم {ar.n(others + workers)} وسعة مقعدكم "
+                          f"{ar.n(seat.capacity)}" if others else
+                          f"عدد عمالها {ar.n(workers)} وسعة مقعدكم {ar.n(seat.capacity)}")
+            elif week.status == WeekStatus.RUNNING:
+                return None
+            else:
+                return ("later", f"تُدعم حين يُموَّل مقعدكم ويبدأ أسبوع {ar.date(week.first_day)}")
+        first = first or clause
+    return ("no", first)

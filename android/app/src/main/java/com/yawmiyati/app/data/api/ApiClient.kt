@@ -85,8 +85,15 @@ object ApiClient {
         )
     }
 
+    /** Which endpoint is being read on this thread: an unreadable answer is reported with it (ErrorReporter). */
+    private val endpointInterceptor = Interceptor { chain ->
+        ErrorReporter.endpoint.set(chain.request().url.encodedPath.substringAfter("/api/v1/"))
+        chain.proceed(chain.request())
+    }
+
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
+            .addInterceptor(endpointInterceptor)
             .addInterceptor(authInterceptor)
             .addInterceptor(passwordChangeInterceptor)
             .addInterceptor(loggingInterceptor)
@@ -101,12 +108,13 @@ object ApiClient {
         Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
             .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(GsonConverterFactory.create(TolerantJson.gson))
             .build()
     }
 
     fun init(tokenManager: TokenManager) {
         ApiClient.tokenManager = tokenManager
+        ErrorReporter.enabled = true  // the app has started: unreadable answers are reported
     }
 
     val authApi: AuthApi by lazy { retrofit.create(AuthApi::class.java) }

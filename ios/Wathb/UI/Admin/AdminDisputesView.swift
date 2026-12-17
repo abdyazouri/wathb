@@ -24,7 +24,7 @@ struct AdminDisputesView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 if !unpaid.isEmpty {
-                    header("أجور لم تُدفع منذ ٣ أيام", color: Brand.error)
+                    header(AppRules.text("unpaid_header_admin", "أجور لم تُدفع منذ ٣ أيام"), color: Brand.error)
                     ForEach(unpaid) { unpaidCard($0) }
                     Divider().padding(.vertical, 4)
                 }

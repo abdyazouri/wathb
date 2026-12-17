@@ -60,3 +60,9 @@ def track_record_label(total, on_time):
     if not on_time:
         return f"{paid}، {every} بعد الموعد"
     return f"{paid}، منها {days_count(on_time, 'nominative')} في الموعد"
+
+
+def ar_date(day):
+    """«٣ يناير ٢٠٢٧»: a date in an Arabic text (programmes.views.Fmt), never 2027-01-03."""
+    from programmes.views import Fmt
+    return Fmt("ar").date(day)

@@ -42,6 +42,8 @@ private sealed interface AdminRoute {
     data class AddJob(val business: AdminBusinessProfile) : AdminRoute
     data class Job(val job: JobListingResponse) : AdminRoute
     data class Publish(val job: JobListingResponse) : AdminRoute
+    /** The applicants, acted on for the business. */
+    data class Applicants(val job: JobListingResponse) : AdminRoute
 }
 
 /** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات»، «البلاغات». */
@@ -83,8 +85,10 @@ fun AdminMainScreen(
             is AdminRoute.Job -> AdminJobDetailScreen(
                 job = top.job,
                 onBack = ::pop,
-                onPublish = { push(AdminRoute.Publish(it)) }
+                onPublish = { push(AdminRoute.Publish(it)) },
+                onOpenApplicants = { push(AdminRoute.Applicants(it)) }
             )
+            is AdminRoute.Applicants -> AdminApplicantsScreen(job = top.job, onBack = ::pop)
             is AdminRoute.Publish -> AdminPublishConfirmScreen(
                 job = top.job,
                 onBack = ::pop,

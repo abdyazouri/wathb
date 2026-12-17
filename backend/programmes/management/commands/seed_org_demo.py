@@ -275,6 +275,10 @@ def build(org_name, login, password, programme_name, finance_login, finance_pass
         admin = User.objects.get(phone=app_logins["admin"][0])
     from fund.demo_seed import seed_fund
     seed_fund(admin, donor)  # «صندوق وَثْب»: campaign, donations, transfer, fund programmes, demo donor
+    from reserve import demo as reserve_demo
+    # «وَثْب يدفع عنكم» with «مخبز السنابل», under its own institution (no members): the /org/ demo is unchanged.
+    reserve_demo.seed(services.create_institution(name="مؤسسة تجريبية (وَثْب يدفع عنكم)", kind=InstitutionKind.ASSOCIATION,
+                                                  notes="بيانات عرض وهمية"), businesses[0], admin or manager.user)
     return programme
 
 

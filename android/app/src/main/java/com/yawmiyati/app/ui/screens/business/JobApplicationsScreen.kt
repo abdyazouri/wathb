@@ -44,6 +44,7 @@ import com.yawmiyati.app.ui.components.EmptyState
 import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.ReportDialog
+import com.yawmiyati.app.ui.components.SupportBadge
 import com.yawmiyati.app.ui.components.SupportedNote
 import com.yawmiyati.app.viewmodels.ApplicationActionState
 import com.yawmiyati.app.viewmodels.ApplicationsUiState
@@ -112,8 +113,9 @@ fun JobApplicationsScreen(
     ) { padding ->
         Column(modifier = Modifier.padding(padding)) {
             // «هذه الفرصة مدعومة من …» when the job belongs to an open programme.
-            job?.supportedNote?.let { note ->
-                SupportedNote(note, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            job?.let {
+                SupportBadge(it.support, it.supportedNote,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp))
             }
             Refreshable(
                 isRefreshing = false,

@@ -141,6 +141,13 @@ def _mode(obligation):
     return payment_mode() if provider == WalletProvider.JAWWAL_PAY else MANUAL
 
 
+def _collect(obligation, mode):
+    from wages.payments.collect import payment_card
+    if mode == "wathb" or obligation.status not in PAYABLE:
+        return None
+    return payment_card("wage", obligation.amount, f"WTHB-W-{str(obligation.pk)[:8]}")
+
+
 def _wathb_note():
     from reserve import texts
     return texts.business()["wathb_pays_wage"]
@@ -164,6 +171,8 @@ def _payment_info(obligation, attempt=None):
         "payable": obligation.status in PAYABLE and mode != "wathb",
         # mode wathb: the sentence to show instead of the transfer (reserve.texts), never written in the apps.
         "wathb_note": _wathb_note() if mode == "wathb" else "",
+        # Paying through a provider (wages/payments/collect.py): drawn by the apps, null until it is on.
+        "collect": _collect(obligation, mode),
         "amount": obligation.amount,
         "amount_display": format_money(obligation.amount),
         "job_title": obligation.assignment.job.title,

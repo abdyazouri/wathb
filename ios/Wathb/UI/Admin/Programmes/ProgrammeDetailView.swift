@@ -28,6 +28,9 @@ struct ProgrammeDetailView: View {
                     }
                     if programme.wathbPays {
                         WathbMoneySection(programme: programme, reloadToken: reloadToken)
+                        if session.demoMode {
+                            DemoReserveClockSection(programmeId: programme.id) { reloadToken += 1 }
+                        }
                     }
                     businessesSection(programme)
                     summarySection

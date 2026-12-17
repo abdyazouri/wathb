@@ -29,15 +29,24 @@ def refund_json(r):
             "overdue": r.status == "DUE" and r.due_by < timezone.now()}
 
 
+def _collect(account, seats):
+    from wages.payments.collect import payment_card
+    seat = next((s for s in seats if s.status == "INVITED" and s.requested > 0), None)
+    return payment_card("reserve_topup", seat.requested, f"WTHB-R-{seat.pk}") if seat else None
+
+
 def account_json(account, entries=20):
     seats = ReserveSeat.objects.filter(week__programme=account.programme, business=account.business).select_related(
         "week__programme").order_by("-week__first_day")[:4]
+    seats = list(seats)
     return {"id": account.pk, "programme": {"id": account.programme_id, "name": account.programme.name},
             "business": {"id": account.business_id, "name": account.business.legal_name},
             "free": money(account.free), "committed": money(account.committed), "held": money(account.held),
             "total": money(account.total), "seats": [seat_json(s) for s in seats],
             "refunds": [refund_json(r) for r in account.refunds.order_by("-pk")[:5]],
             "refund_confirm": texts.refund_confirm(account),
+            # Paying the share through a provider (wages/payments/collect.py): drawn by the apps, null until it is on.
+            "collect": _collect(account, seats),
             "entries": [{"id": e.pk, "kind": e.kind, "kind_display": e.get_kind_display(), "amount": money(e.amount),
                          "at": e.created_at.isoformat()}
                         for e in account.entries.order_by("-created_at", "-pk")[:entries]]}

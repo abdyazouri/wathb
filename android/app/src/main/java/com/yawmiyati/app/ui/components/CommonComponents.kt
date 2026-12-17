@@ -136,6 +136,22 @@ fun PrivacyPolicyLink(modifier: Modifier = Modifier) {
  * Draws nothing when [note] is null or blank (older servers do not send it).
  */
 @Composable
+fun SupportBadge(support: com.yawmiyati.app.data.api.JobSupport?, fallback: String?, modifier: Modifier = Modifier) {
+    val text = support?.text?.trim()?.takeIf { it.isNotEmpty() }
+    if (support == null || text == null) return SupportedNote(fallback, modifier)
+    if (support.supported) return SupportedNote(text, modifier)
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier
+    ) {
+        Text(text, style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+    }
+}
+
+@Composable
 fun SupportedNote(note: String?, modifier: Modifier = Modifier) {
     val text = note?.trim()?.takeIf { it.isNotEmpty() } ?: return
     Surface(

@@ -245,7 +245,7 @@ struct PhoneVerificationRow: View {
             PhoneCodeSheet(title: "تأكيد رقمي", phone: target.phone, send: { try await API.sendMyCode() },
                            verify: { code in
                                let user = try await API.verifyMyCode(code)
-                               verified = user.phoneVerified ?? true
+                               verified = user.phoneVerified
                                toast = "تأكّد رقمك"
                            })
         }
@@ -254,6 +254,6 @@ struct PhoneVerificationRow: View {
     private func load() async {
         guard let me = try? await API.me() else { return }
         phone = me.phone
-        verified = me.phoneVerified ?? false
+        verified = me.phoneVerified
     }
 }

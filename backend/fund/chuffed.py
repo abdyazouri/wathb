@@ -142,25 +142,11 @@ def to_datetime(value):
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.timezone.utc)
 
 
-CATEGORY_WORDS = {
-    "LOADING": ("loading", "تحميل"), "CLEANING": ("cleaning", "تنظيف"), "CONSTRUCTION": ("construction", "بناء"),
-    "AGRICULTURE": ("agriculture", "farming", "زراعة"), "DELIVERY": ("delivery", "توصيل"),
-    "FOOD": ("food", "kitchen", "restaurant", "مطاعم", "مطابخ"), "RETAIL": ("retail", "shop", "محلات"),
-}
-
-
 def to_category(value):
-    """A donor's answer («Construction», «بناء وترميم», "CONSTRUCTION") → a JobCategory value, or ""."""
-    if not isinstance(value, str):
-        return ""
-    text = value.strip()
-    if text.upper() in CATEGORY_WORDS or text.upper() == "OTHER":
-        return text.upper()
-    lowered = text.lower()
-    for code, words in CATEGORY_WORDS.items():
-        if any(w in lowered for w in words):
-            return code
-    return ""
+    """A donor's answer («Construction», «بناء وترميم», "CONSTRUCTION") → an active category's code, or "": each
+    category's names and keywords (jobs.Category, edited by the admin)."""
+    from jobs import categories
+    return categories.match(value)
 
 
 def parse(payload):

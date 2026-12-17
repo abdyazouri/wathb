@@ -70,7 +70,8 @@ struct BusinessProfileView: View {
     }
 
     private func ownerLabel(_ s: String) -> String {
-        ["PENDING": "في انتظار التحقق", "APPROVED": "موثّق ✓", "REJECTED": "مرفوض", "SUSPENDED": "موقوف"][s] ?? StatusLabels.unmapped
+        AppRules.label("business_verification", s,
+                       ["PENDING": "في انتظار التحقق", "APPROVED": "موثّق ✓", "REJECTED": "مرفوض", "SUSPENDED": "موقوف"])
     }
 
     private func ownerColor(_ s: String) -> Color {

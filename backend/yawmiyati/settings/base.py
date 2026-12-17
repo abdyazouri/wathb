@@ -292,3 +292,10 @@ SMS_OTP_DAILY_CAP = config("SMS_OTP_DAILY_CAP", default=100, cast=int)
 # our outermost proxy saw; never the first entry, which any client can set. 0 ignores the header (no proxy). Default 1
 # for Render: the entry Render's proxy appends. Check it with GET /api/v1/admin/request-ip/ (docs/DEPLOY_PROGRAMMES.md).
 TRUSTED_PROXY_HOPS = config("TRUSTED_PROXY_HOPS", default=1, cast=int)
+
+# Paying through a provider (Jawwal Pay through Phoenix, wages/payments/collect.py): the apps draw the payment card
+# and the payout buttons the server sends. Off until the provider's API is wired. PAYMENT_UI_PREVIEW shows samples
+# (nothing created or sent) and only on the demo service (settings/demo.py).
+PAYMENT_COLLECTION_ENABLED = config("PAYMENT_COLLECTION_ENABLED", default=False, cast=bool)
+PAYOUT_PROVIDER_ENABLED = config("PAYOUT_PROVIDER_ENABLED", default=False, cast=bool)
+PAYMENT_UI_PREVIEW = config("PAYMENT_UI_PREVIEW", default=False, cast=bool)

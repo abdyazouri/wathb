@@ -17,7 +17,7 @@ struct ApplicantsView: View {
                     Text(job.title).font(.wathb(18, .bold))
                     Text("\(job.locationCity) · \(ArabicFormat.date(job.workDate)) · \(ArabicFormat.time(job.startTime))")
                         .font(.wathb(14)).foregroundStyle(Brand.muted)
-                    if let note = job.programmeNote, !note.isBlank { SupportedLabel(text: note).padding(.top, 4) }
+                    SupportBadge(support: job.support, fallback: job.programmeNote).padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -96,12 +96,16 @@ struct ApplicantsView: View {
         .card()
     }
 
-    private func label(_ s: String) -> String {
-        ["PENDING": "بانتظار ردّك", "OFFERED": "عُرض عليه", "ACCEPTED": "قبل", "REJECTED": "مرفوض",
-         "WITHDRAWN": "انسحب", "EXPIRED": "انتهت المهلة", "CANCELLED": "ملغى"][s] ?? StatusLabels.unmapped
+    private func label(_ s: String) -> String { ApplicantsView.label(s) }
+
+    private func color(_ s: String) -> Color { ApplicantsView.color(s) }
+
+    static func label(_ s: String) -> String {
+        AppRules.label("application_business", s, ["PENDING": "بانتظار ردّك", "OFFERED": "عُرض عليه", "ACCEPTED": "قبل",
+            "REJECTED": "مرفوض", "WITHDRAWN": "انسحب", "EXPIRED": "انتهت المهلة", "CANCELLED": "ملغى"])
     }
 
-    private func color(_ s: String) -> Color {
+    static func color(_ s: String) -> Color {
         switch s {
         case "PENDING": return Brand.secondary
         case "OFFERED": return Brand.primary

@@ -64,6 +64,18 @@ interface AdminApi {
         @Body request: AdminPublishRequest
     ): Response<JobListingResponse>
 
+    /** A business's opportunity's applicants, as the business sees them (the admin acting on its behalf). */
+    @GET("admin/jobs/{id}/applications/")
+    suspend fun jobApplications(@Path("id") id: String): Response<PaginatedResponse<JobApplicationResponse>>
+
+    /** offer / reject on the business's behalf: its rules, audited, the business told. */
+    @PATCH("admin/jobs/{id}/applications/{appId}/")
+    suspend fun actOnApplication(
+        @Path("id") id: String,
+        @Path("appId") appId: String,
+        @Body request: ApplicationActionRequest
+    ): Response<JobApplicationResponse>
+
     @GET("disputes/")
     suspend fun listDisputes(
         @Query("category") category: String = "WAGE_DISPUTED"

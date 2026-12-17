@@ -36,6 +36,7 @@ struct ReservePayoutsView: View {
     @State private var sending: ReservePayout?
     @State private var failing: ReservePayout?
     @State private var deciding: ReservePayout?
+    @State private var confirming: (payout: ReservePayout?, action: ServerAction)?
 
     var body: some View {
         ScrollView {
@@ -45,6 +46,11 @@ struct ReservePayoutsView: View {
                     Text("حُوِّلت").tag(true)
                 }
                 .pickerStyle(.segmented)
+                if !sent {
+                    ForEach(ReserveAdminTexts.batchActions) { action in
+                        Button(action.label) { confirming = (nil, action) }.buttonStyle(PrimaryButtonStyle())
+                    }
+                }
                 if let rows {
                     if rows.isEmpty { MessageView(message: sent ? "لا أجور محوَّلة بعد." : "لا أجور بانتظار التحويل.") }
                     ForEach(rows) { card($0) }
@@ -62,6 +68,12 @@ struct ReservePayoutsView: View {
         .navigationTitle("الأجور المستحقة")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toast)
+        .alert(confirming?.action.label ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
+            Button("تأكيد") { if let c = confirming { runAction(c.payout, c.action) } }
+            Button("إلغاء", role: .cancel) {}
+        } message: {
+            Text(confirming?.action.confirm ?? "")
+        }
         .sheet(item: $sending) { p in
             ReferenceFeeSheet(title: "سجّل التحويل", subtitle: "\(p.wage.display) إلى \(p.payeeWallet.localPhone) (\(p.payeeProviderName))",
                               feeNote: ReserveAdminTexts.text("payout_fee_note")) { reference, fee, _ in
@@ -107,6 +119,9 @@ struct ReservePayoutsView: View {
                 Text("\(t.failed ? "✗" : "✓") \(t.reference) · \(ReserveFormat.moment(t.sentAt))\(t.failed ? " · \(t.failedReason)" : "")")
                     .font(.wathb(12)).foregroundStyle(Brand.muted)
             }
+            ForEach(p.actions ?? []) { action in
+                Button(action.label) { confirming = (p, action) }.buttonStyle(PrimaryButtonStyle())
+            }
             switch p.status {
             case "QUEUED": Button("حوّلت: سجّل الرقم") { sending = p }.buttonStyle(PrimaryButtonStyle())
             case "SENT":
@@ -131,6 +146,19 @@ struct ReservePayoutsView: View {
                 toast = "نُسخ: \(copy)"
             } label: { Image(systemName: "doc.on.doc") }
             .accessibilityLabel("نسخ \(label)")
+        }
+    }
+
+    /// A provider action the server offered (one payout, or all at once): the server's message, then the list again.
+    private func runAction(_ payout: ReservePayout?, _ action: ServerAction) {
+        Task {
+            do {
+                let result: ServerActionResult
+                if let payout { result = try await API.payoutAction(payout.id, key: action.key) }
+                else { result = try await API.payoutBatchAction(key: action.key) }
+                toast = result.message
+                await load()
+            } catch { toast = error.localizedDescription }
         }
     }
 

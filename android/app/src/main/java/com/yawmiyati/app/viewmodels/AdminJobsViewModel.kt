@@ -102,6 +102,7 @@ class AdminJobActionsViewModel(
     }
 
     fun createJob(businessId: Int, input: JobFormInput) {
+        input.dateError()?.let { _actionState.value = AdminJobActionState.Error(it); return }
         if (_actionState.value is AdminJobActionState.Loading) return
         viewModelScope.launch {
             _actionState.value = AdminJobActionState.Loading
