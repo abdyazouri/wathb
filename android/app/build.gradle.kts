@@ -113,6 +113,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.gson)
+    // TolerantJson: which model fields are non-null in Kotlin (a missing or null one gets a default).
+    implementation("org.jetbrains.kotlin:kotlin-reflect:2.0.20")
     implementation(libs.play.services.auth.api.phone)
 
     // Push notifications

@@ -235,6 +235,9 @@ class AdminRepository {
     private fun parseError(body: String?): String = ApiErrors.message(body)
 
     private fun networkMessage(e: Exception): String = when {
+        // An answer that could not be read: the exact path under the message (admin screens).
+        com.yawmiyati.app.data.api.DecodingErrors.adminMessage(e) != null ->
+            com.yawmiyati.app.data.api.DecodingErrors.adminMessage(e)!!
         e is java.net.SocketTimeoutException -> "انتهت مهلة الاتصال بالخادم"
         e.message?.contains("Unable to resolve host") == true ||
             e.message?.contains("Failed to connect") == true -> "تعذّر الاتصال بالخادم"

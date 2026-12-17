@@ -6,7 +6,14 @@ struct APIError: Error, LocalizedError {
     var status: Int? = nil
     /// The raw error body, for screens that read extra keys (e.g. «تحويل الأجر»).
     var body: Data? = nil
-    var errorDescription: String? { message }
+    /// Why an answer could not be read (the exact key path): shown under the message on admin screens.
+    var detail: String? = nil
+    var errorDescription: String? { Self.text(message, detail: detail, role: TokenStore.role) }
+
+    static func text(_ message: String, detail: String?, role: String?) -> String {
+        guard let detail, role == "ADMIN" else { return message }
+        return "\(message)\n\(detail)"
+    }
 
     /// A key of the JSON error body (`failure`, `retry_after`, `needs_wallet`, …).
     func field(_ key: String) -> Any? {
@@ -87,8 +94,17 @@ actor APIClient {
                                                  query: [String: String] = [:], body: B?) async throws -> T {
         let data = try await raw(method, path, query: query, body: try body.map { try encoder.encode($0) })
         let payload = data.isEmpty ? Data("{}".utf8) : data
-        do { return try decoder.decode(T.self, from: payload) }
-        catch { throw APIError(message: "ردّ غير متوقع من الخادم.") }
+        do {
+            let (value, repaired) = try TolerantDecoding.decode(T.self, from: payload, using: decoder)
+            if !repaired.isEmpty { TolerantDecoding.logRepaired(repaired, path) }
+            return value
+        } catch let failure as TolerantDecoding.Failure {
+            TolerantDecoding.logRaw(payload, path: "\(path) \(failure.path)")
+            throw APIError(message: "ردّ غير متوقع من الخادم.", detail: "\(path): \(failure.detail)")
+        } catch {
+            TolerantDecoding.logRaw(payload, path: path)
+            throw APIError(message: "ردّ غير متوقع من الخادم.", detail: "\(path): \(error)")
+        }
     }
 
     private func raw(_ method: String, _ path: String, query: [String: String], body: Data?,
