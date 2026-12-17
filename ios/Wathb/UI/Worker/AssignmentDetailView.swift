@@ -58,7 +58,7 @@ struct AssignmentDetailView: View {
             }
             Button("إلغاء", role: .cancel) {}
         } message: {
-            Text("سيصل طلب أجرك إلى صاحب العمل الآن. إن لم يرد خلال ٢٤ ساعة يتأكد إتمام العمل تلقائيًا ويصبح أجرك مستحقًا.")
+            Text(AppRules.text("completion_request_worker", "سيصل طلب أجرك إلى صاحب العمل الآن. إن لم يرد خلال ٢٤ ساعة يتأكد إتمام العمل تلقائيًا ويصبح أجرك مستحقًا."))
         }
         .alert("إلغاء المهمة", isPresented: $cancelling) {
             TextField("سبب الإلغاء (مطلوب)", text: $cancelReason)
@@ -154,7 +154,7 @@ struct AssignmentDetailView: View {
         } else if let completion {
             completionStatus(completion)
         } else {
-            Text("عند انتهاء الشغل اضغط «أتممت يوم عملي واطلب أجري». يؤكد صاحب العمل، وإن لم يرد خلال ٢٤ ساعة يتأكد تلقائيًا.")
+            Text(AppRules.text("completion_how_worker", "عند انتهاء الشغل اضغط «أتممت يوم عملي واطلب أجري». يؤكد صاحب العمل، وإن لم يرد خلال ٢٤ ساعة يتأكد تلقائيًا."))
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
             Button("أتممت يوم عملي واطلب أجري") { hours = ""; notes = ""; finishing = true }
                 .buttonStyle(PrimaryButtonStyle()).disabled(busy)
@@ -166,7 +166,7 @@ struct AssignmentDetailView: View {
         switch c.status {
         case "SUBMITTED":
             if mine {
-                Text("✓ أرسلت طلب أجرك. بانتظار صاحب العمل، ويتأكد تلقائيًا بعد ٢٤ ساعة إن لم يرد.").font(.wathb(15))
+                Text(AppRules.text("completion_sent_worker", "✓ أرسلت طلب أجرك. بانتظار صاحب العمل، ويتأكد تلقائيًا بعد ٢٤ ساعة إن لم يرد.")).font(.wathb(15))
             } else {
                 Text("سجّل صاحب العمل أن المهمة انتهت. هل هذا صحيح؟").font(.wathb(15))
                 confirmOrDispute(

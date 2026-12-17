@@ -27,7 +27,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import Role
-from jobs.models import JobCategory
+from jobs import categories
 from observers.audit import client_ip
 from programmes import ledger as L
 from programmes import views as web
@@ -188,7 +188,7 @@ class OrgBusinessesView(OrgView):
                 "job__business_id", "job__category"):
             job_categories[business_id][category] += 1
         memberships = {m.business_id: m for m in programme.memberships.select_related("business")}
-        labels = dict(JobCategory.choices)
+        labels = categories.labels()
         rows = []
         for business_id, name in sorted(ledger.business_names.items(), key=lambda kv: kv[1]):
             c = L.count(by_business.get(business_id, []))

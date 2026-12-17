@@ -54,9 +54,9 @@ struct BusinessWagesView: View {
 }
 
 func businessWageLabel(_ s: String) -> String {
-    ["PENDING": "معلق", "DUE": "مستحق", "DECLARED": "تم الإعلان", "AWAITING_ACK": "بانتظار التأكيد",
+    AppRules.label("wage_business", s, ["PENDING": "معلق", "DUE": "مستحق", "DECLARED": "تم الإعلان", "AWAITING_ACK": "بانتظار التأكيد",
      "UNDER_REVIEW": "قيد المراجعة", "DISPUTED": "متنازع عليه", "VERIFIED_PAID": "مدفوع ومؤكد",
-     "REJECTED": "مرفوض", "CANCELLED": "ملغى"][s] ?? StatusLabels.unmapped
+     "REJECTED": "مرفوض", "CANCELLED": "ملغى"])
 }
 
 func businessWageColor(_ s: String) -> Color {
@@ -98,6 +98,7 @@ struct WagePaymentView: View {
                     LoadingView().frame(height: 300)
                 } else if let info {
                     summary(info)
+                    if let card = info.collect, !paid { ServerCardView(card: card) { await load() } }
                     if info.mode == "wathb" {
                         if let note = info.wathbNote, !note.isEmpty { Note(text: note, background: Brand.note) }
                         Text("حالة الأجر: \(businessWageLabel(info.status))").font(.wathb(16))
@@ -222,7 +223,7 @@ struct WagePaymentView: View {
         let automatic = info.mode == "automatic"
         Text(automatic ? "✓ تم تحويل الأجر إلى محفظة العامل." : "✓ سجّلنا أنك حوّلت الأجر.")
             .font(.wathb(17, .bold)).foregroundStyle(Brand.tertiary)
-        Text(automatic ? "أبلغنا العامل. إن لم يصله الأجر يمكنه الاعتراض خلال ٢٤ ساعة." : "سيؤكد العامل الاستلام من جهته.")
+        Text(automatic ? AppRules.text("wage_sent_business", "أبلغنا العامل. إن لم يصله الأجر يمكنه الاعتراض خلال ٢٤ ساعة.") : "سيؤكد العامل الاستلام من جهته.")
             .font(.wathb(15))
         Button("رجوع") { nav.back() }.buttonStyle(PrimaryButtonStyle())
     }

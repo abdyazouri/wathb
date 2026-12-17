@@ -143,12 +143,13 @@ def auto_confirm(now=None):
 
 def _tell_admins(payout, short):
     from accounts.models import Role, User
+    from programmes.views import Fmt
     from notifications.models import Notification
     from yawmiyati.money import format_money
     side = "رصيد المنشأة المحجوز" if short == "business" else "دعم البرنامج لهذا الأسبوع"
     for admin in User.objects.filter(role=Role.ADMIN, is_active=True):
         Notification.objects.create(
             recipient=admin, notification_type="RESERVE_SHORT", title="أجر لا يكفيه الرصيد",
-            body=(f"أجر {format_money(payout.wage)} ليوم {payout.work_date} في «{payout.week.programme.name}» لا "
+            body=(f"أجر {format_money(payout.wage)} ليوم {Fmt('ar').date(payout.work_date)} في «{payout.week.programme.name}» لا "
                   f"يكفيه {side}. يُعاد المحاولة تلقائيًا عند وصول مال."),
             related_model="WagePayout", related_id=str(payout.pk))

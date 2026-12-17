@@ -58,6 +58,13 @@ def _first_message(value):
 
 
 def custom_exception_handler(exc, context):
+    from wages.not_created import WageNotCreated, tell_admins
+    if isinstance(exc, WageNotCreated):
+        # The view's transaction has rolled back (the confirmation with it): the alert written now is kept.
+        tell_admins(exc)
+        from rest_framework.response import Response
+        from wages.not_created import DETAIL
+        return Response({"error": exc.error_code, "detail": DETAIL}, status=503)
     response = exception_handler(exc, context)
 
     if response is not None:

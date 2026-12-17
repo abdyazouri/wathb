@@ -6,7 +6,33 @@ struct APIError: Error, LocalizedError {
     var status: Int? = nil
     /// The raw error body, for screens that read extra keys (e.g. «تحويل الأجر»).
     var body: Data? = nil
-    var errorDescription: String? { message }
+    /// Why an answer could not be read (the endpoint and exact key path): under the message on admin screens and in
+    /// Debug builds; a short code otherwise.
+    var detail: String? = nil
+    var errorDescription: String? { Self.text(message, detail: detail, role: TokenStore.role) }
+
+    /// An unreadable amount, ID or state shows the error, never a default. The key path is shown on admin screens and
+    /// in Debug builds; workers and businesses see a short code they can send us (the log has the path under it).
+    static func text(_ message: String, detail: String?, role: String?, debug: Bool = isDebugBuild) -> String {
+        guard let detail else { return message }
+        if role == "ADMIN" || debug { return "\(message)\n\(detail)" }
+        return "\(message)\nرمز الخطأ: \(code(detail))"
+    }
+
+    /// "I-3F9A2C": the same detail always gives the same code (FNV-1a), so a code a user sends matches the log.
+    static func code(_ detail: String) -> String {
+        var hash: UInt32 = 2_166_136_261
+        for byte in detail.utf8 { hash = (hash ^ UInt32(byte)) &* 16_777_619 }
+        return "I-" + String(format: "%06X", hash & 0xFFFFFF)
+    }
+
+    static var isDebugBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
 
     /// A key of the JSON error body (`failure`, `retry_after`, `needs_wallet`, …).
     func field(_ key: String) -> Any? {
@@ -87,8 +113,23 @@ actor APIClient {
                                                  query: [String: String] = [:], body: B?) async throws -> T {
         let data = try await raw(method, path, query: query, body: try body.map { try encoder.encode($0) })
         let payload = data.isEmpty ? Data("{}".utf8) : data
-        do { return try decoder.decode(T.self, from: payload) }
-        catch { throw APIError(message: "ردّ غير متوقع من الخادم.") }
+        do {
+            let (value, repaired) = try TolerantDecoding.decode(T.self, from: payload, using: decoder)
+            if !repaired.isEmpty { TolerantDecoding.logRepaired(repaired, path) }
+            return value
+        } catch let failure as TolerantDecoding.Failure {
+            let detail = "\(path): \(failure.detail)"
+            TolerantDecoding.logFailure(detail, code: APIError.code(detail))
+            ErrorReporter.report(code: APIError.code(detail), detail: detail, endpoint: path)
+            TolerantDecoding.logRaw(payload, path: "\(path) \(failure.path)")
+            throw APIError(message: "ردّ غير متوقع من الخادم.", detail: detail)
+        } catch {
+            let detail = "\(path): \(error)"
+            TolerantDecoding.logFailure(detail, code: APIError.code(detail))
+            ErrorReporter.report(code: APIError.code(detail), detail: detail, endpoint: path)
+            TolerantDecoding.logRaw(payload, path: path)
+            throw APIError(message: "ردّ غير متوقع من الخادم.", detail: detail)
+        }
     }
 
     private func raw(_ method: String, _ path: String, query: [String: String], body: Data?,

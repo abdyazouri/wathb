@@ -9,6 +9,10 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface JobsApi {
+    /** The sectors with their Arabic labels; [business] (admin acting for one) marks that business's default. */
+    @GET("jobs/categories/")
+    suspend fun sectors(@Query("business") business: Int? = null): Response<List<SectorResponse>>
+
     @GET("jobs/")
     suspend fun listJobs(
         @Query("page") page: Int = 1,

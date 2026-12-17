@@ -49,8 +49,8 @@ def fund_settings():
 
 
 def categories():
-    from jobs.models import JobCategory
-    return JobCategory
+    from jobs import categories as sectors
+    return sectors
 
 
 # ── donors and reference codes ─────────────────────────────────────────────────
@@ -261,7 +261,7 @@ def record_transfer(received_on, ils_received, bank_reference, donations, actor=
 
 @transaction.atomic
 def set_category(donation, category, source, actor=None):
-    if category not in categories().values:
+    if not categories().choosable(category):
         raise FundError("unknown_category")
     if donation.reversed_at:
         raise FundError("reversed")
@@ -490,21 +490,14 @@ def impact(donation, today=None):
 
 # ── outbox ──────────────────────────────────────────────────────────────────────
 
-CATEGORY_AR_DEFINITE = {
-    "LOADING": "التحميل والتنزيل", "CLEANING": "التنظيف", "CONSTRUCTION": "البناء والترميم",
-    "AGRICULTURE": "الزراعة", "DELIVERY": "النقل والتوصيل", "FOOD": "المطاعم والمطابخ", "RETAIL": "المحلات والبيع",
-    "OTHER": "الأعمال الأخرى",
-}
 CURRENCY_SIGNS = {"USD": "$", "EUR": "€", "GBP": "£", "ILS": "₪", "AUD": "A$", "CAD": "C$", "NZD": "NZ$",
                   "JPY": "¥"}
 
 
 def _labels(category):
-    """(English, Arabic with the article: «في التنظيف»)."""
-    from jobs.models import JobCategory
-    ar = CATEGORY_AR_DEFINITE.get(category) or dict(JobCategory.choices).get(category, category)
-    en = category.replace("_", " ").title()
-    return en, ar
+    """(English, Arabic) as the emails name a category: «Construction», «قطاع «بناء وترميم»» (the admin's names)."""
+    from jobs import categories as sectors
+    return sectors.label(category, "en"), f"قطاع «{sectors.label(category)}»"
 
 
 def money_en(amount, currency):

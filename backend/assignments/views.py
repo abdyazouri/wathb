@@ -21,7 +21,7 @@ from assignments.serializers import (
 )
 from jobs.models import JobApplication, ApplicationStatus, JobListing, JobListingStatus
 from yawmiyati.lazy import run_item
-from yawmiyati.money import format_money
+from yawmiyati.money import ar_date, format_money
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +180,7 @@ class AssignmentCancelView(APIView):
             _notify(
                 assignment.worker, "ASSIGNMENT_CANCELLED",
                 f"تم إلغاء مهمتك: {assignment.job.title}",
-                f"أُلغيت المهمة في {assignment.job.work_date}. السبب: {reason[:100]}",
+                f"أُلغيت المهمة في {ar_date(assignment.job.work_date)}. السبب: {reason[:100]}",
                 "Assignment", str(assignment.pk),
             )
         elif user.role == Role.WORKER:
@@ -188,7 +188,7 @@ class AssignmentCancelView(APIView):
             _notify(
                 business_user, "ASSIGNMENT_CANCELLED",
                 f"ألغى العامل مهمته: {assignment.job.title}",
-                f"ألغى العامل مشاركته في {assignment.job.work_date}. السبب: {reason[:100]}",
+                f"ألغى العامل مشاركته في {ar_date(assignment.job.work_date)}. السبب: {reason[:100]}",
                 "Assignment", str(assignment.pk),
             )
 
@@ -224,14 +224,14 @@ class AttendanceListCreateView(APIView):
             _notify(
                 biz_user, "ATTENDANCE_SUBMITTED",
                 f"تم تسجيل الحضور: {assignment.job.title}",
-                f"سجّل العامل حضوره ليوم {record.work_date}. بانتظار تأكيدك خلال 24 ساعة.",
+                f"سجّل العامل حضوره ليوم {ar_date(record.work_date)}. بانتظار تأكيدك خلال 24 ساعة.",
                 "Assignment", str(assignment.pk),
             )
         else:
             _notify(
                 worker, "ATTENDANCE_SUBMITTED",
                 f"تم تسجيل الحضور: {assignment.job.title}",
-                f"سجّل صاحب العمل حضورك ليوم {record.work_date}. بانتظار تأكيدك خلال 24 ساعة.",
+                f"سجّل صاحب العمل حضورك ليوم {ar_date(record.work_date)}. بانتظار تأكيدك خلال 24 ساعة.",
                 "Assignment", str(assignment.pk),
             )
 
@@ -324,14 +324,14 @@ class AttendanceDisputeView(APIView):
             _notify(
                 biz_user, "ATTENDANCE_DISPUTED",
                 f"اعتُرض على سجل الحضور: {assignment.job.title}",
-                f"اعترض العامل على سجل حضور يوم {record.work_date}.",
+                f"اعترض العامل على سجل حضور يوم {ar_date(record.work_date)}.",
                 "Assignment", str(assignment.pk),
             )
         else:
             _notify(
                 worker, "ATTENDANCE_DISPUTED",
                 f"اعتُرض على حضورك: {assignment.job.title}",
-                f"اعترض صاحب العمل على سجل حضورك ليوم {record.work_date}.",
+                f"اعترض صاحب العمل على سجل حضورك ليوم {ar_date(record.work_date)}.",
                 "Assignment", str(assignment.pk),
             )
 
@@ -638,6 +638,7 @@ def _create_wage_obligation(assignment):
     due_date = timezone.localdate()
 
     from wages.models import WageObligationStatus
+    from wages.not_created import WageNotCreated
     try:
         # The amount comes only from the agreed terms, in integer agorot.
         with transaction.atomic():  # savepoint: callers are often inside a transaction
@@ -651,8 +652,15 @@ def _create_wage_obligation(assignment):
             # A supported day under the reserved balance: Wathb pays the full wage (reserve.payouts), created with it.
             from reserve import payouts
             payouts.create_for(obligation)
-    except IntegrityError:
-        return
+    except IntegrityError as exc:
+        if WageObligation.objects.filter(assignment=assignment).exists():
+            return  # the same wage, created at the same moment by another request
+        logger.exception("The wage of assignment %s was not created", assignment.pk)
+        raise WageNotCreated(assignment, exc) from exc
+    except Exception as exc:
+        # The wage and its payout fail together: the confirmation that called this rolls back and is retried.
+        logger.exception("The wage of assignment %s was not created", assignment.pk)
+        raise WageNotCreated(assignment, exc) from exc
     _audit(None, "wage_created", "WageObligation", obligation.pk,
            {"amount": obligation.amount, "assignment_id": str(assignment.pk)})
 
@@ -699,7 +707,7 @@ def _auto_confirm_attendance(assignment, record_pk, now):
     r.save(update_fields=["status", "confirmed_at"])
     worker = assignment.worker
     biz_user = assignment.job.business.user
-    title = f"تم التأكيد التلقائي: حضور {assignment.job.title} ليوم {r.work_date}"
+    title = f"تم التأكيد التلقائي: حضور {assignment.job.title} ليوم {ar_date(r.work_date)}"
     body = "لم يُستجب خلال 24 ساعة، تم التأكيد تلقائياً."
     _notify(worker, "ATTENDANCE_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))
     _notify(biz_user, "ATTENDANCE_AUTO_CONFIRMED", title, body, "Assignment", str(assignment.pk))

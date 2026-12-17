@@ -87,15 +87,16 @@ def decide(payout, decision, note, actor):
 
 def _tell_released(payout, note):
     from notifications.models import Notification
+    from programmes.views import Fmt
     from yawmiyati.money import format_money
     assignment = payout.obligation.assignment
     business = payout.seat.business
     Notification.objects.create(
         recipient=business.user, notification_type="RESERVE_TOPUP", title="عاد مبلغ إلى رصيدكم المحجوز",
-        body=(f"بعد حسم الاعتراض على يوم {payout.work_date} لم يُصرف الأجر، وعاد {format_money(payout.business_share)} "
+        body=(f"بعد حسم الاعتراض على يوم {Fmt('ar').date(payout.work_date)} لم يُصرف الأجر، وعاد {format_money(payout.business_share)} "
               f"إلى رصيدكم المحجوز. {note}"),
         related_model="WagePayout", related_id=str(payout.pk))
     Notification.objects.create(
         recipient=assignment.worker, notification_type="DISPUTE_STATUS_CHANGED", title="حُسم الاعتراض",
-        body=f"حُسم الاعتراض على يوم {payout.work_date} ولن يُصرف أجره. {note}",
+        body=f"حُسم الاعتراض على يوم {Fmt('ar').date(payout.work_date)} ولن يُصرف أجره. {note}",
         related_model="Assignment", related_id=str(assignment.pk))

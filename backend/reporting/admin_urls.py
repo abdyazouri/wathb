@@ -9,7 +9,9 @@ from audit.views import AuditLogView, RequestIpView
 from disputes.urls import admin_urlpatterns as dispute_admin_urls
 from funding.urls import admin_urlpatterns as funding_admin_urls
 from wages.views import AdminStaleWageListView, AdminUnpaidWageListView
-from jobs.views import AdminBusinessJobsView, AdminJobPublishView
+from audit.client_errors import AdminListView as ClientErrorListView
+from jobs.admin_categories import CategoriesView, CategoryDetailView
+from jobs.views import AdminApplicationActionView, AdminBusinessJobsView, AdminJobApplicationsView, AdminJobPublishView
 from moderation.views import AdminReportListView, AdminReportResolveView
 from notifications.announcements import AdminAnnouncementView
 from programmes.api import AdminSupportPaymentIssuesView, AdminSupportPaymentResolveView
@@ -37,7 +39,13 @@ urlpatterns = [
     path("disputes/unpaid-wages/", AdminUnpaidWageListView.as_view(), name="admin-unpaid-wages"),
     path("observers/", include("observers.api_urls")),
     path("reserve/", include("reserve.admin_urls")),
+    path("categories/", CategoriesView.as_view(), name="admin-categories"),
+    path("app-errors/", ClientErrorListView.as_view(), name="admin-app-errors"),
+    path("categories/<int:pk>/", CategoryDetailView.as_view(), name="admin-category"),
     path("jobs/<uuid:pk>/publish/", AdminJobPublishView.as_view(), name="admin-job-publish"),
+    path("jobs/<uuid:pk>/applications/", AdminJobApplicationsView.as_view(), name="admin-job-applications"),
+    path("jobs/<uuid:pk>/applications/<uuid:app_id>/", AdminApplicationActionView.as_view(),
+         name="admin-application-action"),
     path("businesses/<int:pk>/jobs/", AdminBusinessJobsView.as_view(), name="admin-business-jobs"),
     path("reports/", AdminReportListView.as_view(), name="admin-report-list"),
     path("reports/<uuid:pk>/resolve/", AdminReportResolveView.as_view(), name="admin-report-resolve"),
@@ -87,3 +95,10 @@ urlpatterns = [
     path("fund/", include("fund.admin_urls")),
     path("sms/", include("sms.admin_urls")),
 ] + dispute_admin_urls + funding_admin_urls
+
+# The demo service only: walking a «وَثْب يدفع عنكم» programme's reserve cycle. Not routed at all elsewhere.
+from django.conf import settings as _settings  # noqa: E402
+
+if getattr(_settings, "DEMO_MODE", False):
+    from reserve.admin_api import DemoClockView  # noqa: E402
+    urlpatterns += [path("demo/reserve-clock/", DemoClockView.as_view(), name="admin-demo-reserve-clock")]

@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 
 from accounts.models import BusinessProfile
 from accounts.permissions import IsAdminRole
-from jobs.models import JobCategory
+from jobs import categories
 from observers.audit import client_ip
 from observers.models import ObserverLanguage
 from programmes import services
@@ -88,7 +88,7 @@ def programme_json(p, with_businesses=False):
         # Who pays the businesses (optional for the apps): INSTITUTION, or WATHB («وَثْب يدفع عنكم»).
         "payer": p.payer, "payer_display": p.get_payer_display(),
         "cancelled_on": p.cancelled_on.isoformat() if p.cancelled_on else None,
-        "category": p.category, "category_display": dict(JobCategory.choices).get(p.category, ""),
+        "category": p.category, "category_display": categories.label(p.category) if p.category else "",
         "start_date": p.start_date.isoformat(), "end_date": p.end_date.isoformat(),
         "stage": p.stage, "stage_display": Stage(p.stage).label,
         "reference_daily_wage": money(p.reference_daily_wage), "support_per_day": money(p.support_per_day),
@@ -199,8 +199,8 @@ class BusinessProgrammeProfileView(APIView):
         changes = {}
         if "category" in request.data:
             category = request.data.get("category") or ""
-            if category and category not in JobCategory.values:
-                return Response({"detail": "فئة غير معروفة."}, status=status.HTTP_400_BAD_REQUEST)
+            if category and category != business.category and not categories.choosable(category):
+                return Response({"detail": "فئة غير معروفة أو موقوفة."}, status=status.HTTP_400_BAD_REQUEST)
             changes["category"] = category
         if "capacity" in request.data:
             capacity = request.data.get("capacity")
@@ -428,7 +428,7 @@ class SuggestedBusinessesForNewView(APIView):
             end = datetime.date.fromisoformat(request.query_params.get("end_date", ""))
         except ValueError:
             return Response({"detail": "start_date و end_date بصيغة YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
-        if category not in JobCategory.values or start > end:
+        if not categories.choosable(category) or start > end:
             return Response({"detail": "فئة معروفة، وتاريخ بداية قبل النهاية."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(suggested_businesses(category, start, end))
 

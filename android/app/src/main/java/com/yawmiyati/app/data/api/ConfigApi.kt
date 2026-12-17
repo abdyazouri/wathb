@@ -9,13 +9,13 @@ import retrofit2.http.GET
 
 /** GET app/config/ — the server sends snake_case keys. Its apk_download_url is ignored: updates come from Google Play. */
 data class AppConfigResponse(
-    @SerializedName("min_supported_version_code") val minSupportedVersionCode: Int = 0,
+    @field:Required @SerializedName("min_supported_version_code") val minSupportedVersionCode: Int = 0,
     @SerializedName("latest_version_code") val latestVersionCode: Int = 0,
     @SerializedName("support_whatsapp") val supportWhatsapp: String = "",
     /** SMS codes: registration code, «نسيت كلمة السر؟», «تأكيد رقمي». False hides all three. */
     @SerializedName("sms_otp_enabled") val smsOtpEnabled: Boolean = false,
     /** Registration needs a phone_token (only meaningful with sms_otp_enabled). */
-    @SerializedName("phone_verification_required") val phoneVerificationRequired: Boolean = false,
+    @field:Required @SerializedName("phone_verification_required") val phoneVerificationRequired: Boolean = false,
     /** «محفظة استلام الأجر» in the worker's profile. False (or absent) hides it. */
     @SerializedName("wage_wallet_choice_enabled") val wageWalletChoiceEnabled: Boolean = false,
 )
@@ -30,7 +30,7 @@ object ConfigApi {
         Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
             .client(OkHttpClient())
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(GsonConverterFactory.create(TolerantJson.gson))
             .build()
     }
     val service: ConfigApiService by lazy { retrofit.create(ConfigApiService::class.java) }

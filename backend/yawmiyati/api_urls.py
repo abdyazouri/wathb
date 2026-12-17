@@ -1,8 +1,11 @@
 from django.urls import path, include
-from yawmiyati.app_config_view import AppConfigView
+from audit.client_errors import ReportView as ClientErrorReportView
+from yawmiyati.app_config_view import AppConfigView, AppRulesView
 
 urlpatterns = [
     path("app/config/", AppConfigView.as_view(), name="app-config"),
+    path("app/rules/", AppRulesView.as_view(), name="app-rules"),
+    path("app/errors/", ClientErrorReportView.as_view(), name="app-errors"),
     path("health/", include("yawmiyati.health_urls")),
     path("auth/", include("accounts.auth_urls")),
     path("workers/", include("accounts.worker_urls")),

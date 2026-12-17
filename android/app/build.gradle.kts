@@ -51,7 +51,7 @@ android {
         // RELEASE RULE: raise versionCode whenever backend accounts/consent.py
         // bumps CONSENT_VERSION — old clients must update before they can register.
         // Every distributed build needs a higher versionCode (testers update over the old one).
-        versionCode = 8
+        versionCode = 9
         versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -113,6 +113,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.gson)
+    // TolerantJson: which model fields are non-null in Kotlin (a missing or null one gets a default).
+    implementation("org.jetbrains.kotlin:kotlin-reflect:2.0.20")
     implementation(libs.play.services.auth.api.phone)
 
     // Push notifications

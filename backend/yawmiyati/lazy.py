@@ -17,6 +17,8 @@ def run_item(label, item_id, action):
         with transaction.atomic():
             action()
         return True
-    except Exception:
+    except Exception as exc:
         logger.exception("Automatic %s failed for %s; it will be retried on the next request", label, item_id)
+        from wages.not_created import tell_admins
+        tell_admins(exc)  # after the rollback: kept
         return False

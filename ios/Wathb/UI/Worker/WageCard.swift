@@ -30,7 +30,7 @@ struct WageCard: View {
             if wage.status == "AWAITING_ACK" {
                 if latest?.providerConfirmed == true {
                     // Jawwal Pay itself confirmed the transfer: received unless disputed within 24 h.
-                    Note(text: "وصلك أجرك عبر Jawwal Pay. إن لم يصلك اضغط «لم أستلم أجري» خلال ٢٤ ساعة، وبعدها يُعتبر مستلمًا.")
+                    Note(text: AppRules.text("wage_received_worker", "وصلك أجرك عبر Jawwal Pay. إن لم يصلك اضغط «لم أستلم أجري» خلال ٢٤ ساعة، وبعدها يُعتبر مستلمًا."))
                 } else if daysSinceDeclaration >= 3 {
                     Note(text: "تنبيه: مضى \(daysSinceDeclaration.arabic) أيام على إعلان الدفع. يرجى الإقرار أو الاعتراض فوراً.",
                          background: Brand.errorContainer)

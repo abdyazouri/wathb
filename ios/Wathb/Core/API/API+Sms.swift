@@ -63,6 +63,13 @@ struct SmsSummary: Decodable {
         let last24h: Int
         let hourlyCap: Int
         let dailyCap: Int
+
+        /// The server sends "last_24h", which .convertFromSnakeCase turns into "last24H" (it capitalizes "24h"):
+        /// read under that name, or the whole «الرسائل النصية» screen fails ("ردّ غير متوقع من الخادم.").
+        enum CodingKeys: String, CodingKey {
+            case lastHour, hourlyCap, dailyCap
+            case last24h = "last24H"
+        }
     }
 }
 

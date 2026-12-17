@@ -104,9 +104,18 @@ class RefundTests(PastWeekFixture, TestCase):
         return self.business_api.post("/api/v1/programmes/reserve/refund/", {"programme": self.p.pk}, format="json")
 
     def test_the_business_asks_and_the_admin_sends_with_the_fee_taken_from_it(self):
-        r = self.ask()
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.ask()
         self.assertEqual((r.status_code, r.data["amount"]["amount"]), (201, 10_000), r.data)
         self.assertEqual(self.ask().data["id"], r.data["id"])  # asking again: the same refund
+        from django.utils import timezone
+        from notifications.models import Notification
+        from programmes.views import Fmt
+        from reserve.models import ReserveRefund
+        due_by = timezone.localtime(ReserveRefund.objects.get(pk=r.data["id"]).due_by).date()
+        body = Notification.objects.get(title="إعادة رصيدكم قيد التنفيذ").body
+        self.assertIn(f"في موعد أقصاه {Fmt('ar').date(due_by)}.", body)  # «٣ يناير ٢٠٢٧», never 2027-01-03
+        self.assertNotIn(due_by.isoformat(), body)
         row = self.api.get(URL).data[0]
         self.assertEqual((row["destination_wallet"], row["business"]["id"]), ("0599111222", self.members[0].pk))
         sent = self.api.post(f"{URL}{row['id']}/sent/", {"reference": "JP-R-1", "fee": 100}, format="json")

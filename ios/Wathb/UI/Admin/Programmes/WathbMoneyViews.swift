@@ -85,7 +85,7 @@ struct WathbMoneySection: View {
         }
         .sheet(isPresented: $cancelling) {
             NotesSheet(title: "إلغاء البرنامج قبل بدايته",
-                       message: "لا تُدعم أي فرصة عمل فيه، ويُعاد كل ما وصل خلال ١٤ يومًا من اليوم.") { _, note in
+                       message: AppRules.text("wathb_cancel_admin", "لا تُدعم أي فرصة عمل فيه، ويُعاد كل ما وصل خلال ١٤ يومًا من اليوم.")) { _, note in
                 data = try await API.cancelProgramme(programme.id, note: note)
                 toast = "أُلغي البرنامج"
             }

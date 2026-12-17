@@ -51,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.data.api.AdminBusinessProfile
 import com.yawmiyati.app.data.api.JobListingResponse
 import com.yawmiyati.app.ui.components.EmptyState
+import com.yawmiyati.app.ui.components.SupportBadge
 import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.PullableState
@@ -166,6 +167,7 @@ internal fun AdminJobCard(job: JobListingResponse, showBusiness: Boolean, onClic
                     "${job.numWorkersNeeded.toArabic()} عمال · ${job.locationCity}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            SupportBadge(job.support, null)
         }
     }
 }
@@ -196,7 +198,8 @@ internal fun JobStatusBadge(status: String) {
 fun AdminJobDetailScreen(
     job: JobListingResponse,
     onBack: () -> Unit,
-    onPublish: (JobListingResponse) -> Unit
+    onPublish: (JobListingResponse) -> Unit,
+    onOpenApplicants: (JobListingResponse) -> Unit = {}
 ) {
     Scaffold(topBar = { AdminTopBar("تفاصيل فرصة العمل", onBack) }) { padding ->
         Column(
@@ -213,6 +216,10 @@ fun AdminJobDetailScreen(
                 Button(onClick = { onPublish(job) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text("نشر نيابة عن المنشأة")
                 }
+            } else {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { onOpenApplicants(job) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) { Text("المتقدّمون (نيابة عن المنشأة)") }
             }
         }
     }
@@ -308,7 +315,8 @@ fun AdminAddJobScreen(
             footnote = "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.",
             isLoading = actionState is AdminJobActionState.Loading,
             onSubmit = { viewModel.createJob(business.id, it) },
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding)
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            businessId = business.id
         )
     }
 }

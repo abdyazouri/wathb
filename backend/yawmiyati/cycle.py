@@ -6,7 +6,8 @@ most once a minute, as a backup. Steps, each one isolated (a failure is logged a
    reserved wage balance (reserve.cycle.tick: requests, deadlines, replacements, reserved-day auto-confirm, SHORT
    retries, dispute holds, week close and refunds);
 2. assignments.supported_days.open_completions: a supported day's completion opens when the day ends;
-3. assignments.supported_days.auto_confirm_all: the 24-hour auto-confirm of attendance and completion.
+3. assignments.supported_days.auto_confirm_all: the 24-hour auto-confirm of attendance and completion;
+4. audit.client_errors.purge: the apps' unreadable-answer reports older than 30 days are deleted.
 """
 import logging
 
@@ -17,12 +18,14 @@ logger = logging.getLogger(__name__)
 LOCK = "yawmiyati-cycle"
 
 
-def run(now=None):
+def run(now=None, scheduled=False):
+    """scheduled: from manage.py run_cycle (the check recorded as SCHEDULE; the SMS sent here, not on a thread)."""
     from assignments import supported_days
     from fund import weekly
     now = now or timezone.now()
-    weekly.lazy(now)
-    for step in (supported_days.open_completions, supported_days.auto_confirm_all):
+    weekly.lazy(now, scheduled=scheduled)
+    from audit import client_errors
+    for step in (supported_days.open_completions, supported_days.auto_confirm_all, client_errors.purge):
         try:
             step(now)
         except Exception:

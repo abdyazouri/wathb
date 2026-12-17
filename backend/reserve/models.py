@@ -242,6 +242,18 @@ class ReserveRefund(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class DemoClock(models.Model):
+    """The demo service only (DEMO_MODE): the moment a «وَثْب يدفع عنكم» programme's reserve cycle has been moved to
+    (reserve/demo.py), so its deadlines can be walked through in one sitting. Never used in production."""
+
+    programme = models.OneToOneField("programmes.Programme", on_delete=models.CASCADE, related_name="demo_clock")
+    now = models.DateTimeField()
+    last_day = models.DateField(null=True, blank=True, help_text="The last work day whose end was reached.")
+    pending_confirm = models.BooleanField(default=False, help_text="That day's 24 hours have not been reached yet.")
+    offset_seconds = models.BigIntegerField(default=0, help_text="How far the demo service's clock is ahead of real "
+                                                                  "time (reserve/demo_time.py).")
+
+
 class AccountKind(models.TextChoices):
     MERCHANT_WALLET = "MERCHANT_WALLET", "المحفظة التجارية"
     BANK = "BANK", "حساب بنكي"

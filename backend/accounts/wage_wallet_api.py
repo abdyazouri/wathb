@@ -169,21 +169,31 @@ class AdminPayeeWalletView(APIView):
             if wage is not None and (wage.status not in payable or PaymentAttempt.objects.filter(
                     wage_obligation=wage, status__in=OPEN_ATTEMPT_STATUSES).exists()):
                 return _bad("assignment", "أُعلن دفع هذا الأجر، فلا تتغيّر محفظته.", status.HTTP_409_CONFLICT)
+            payout = getattr(wage, "reserve_payout", None) if wage is not None else None
+            if payout is not None:  # a reserved day: Wathb transfers, to the wallet on the payout
+                from reserve.models import PayoutStatus, WagePayout
+                payout = WagePayout.objects.select_for_update().get(pk=payout.pk)
+                if payout.status == PayoutStatus.SENT:
+                    return _bad("assignment", "حوّل وَثْب هذا الأجر، فلا تتغيّر محفظته.", status.HTTP_409_CONFLICT)
             before_wallet, before_provider = wage_wallet.frozen(assignment)
             assignment.payee_wallet, assignment.payee_wallet_provider = wallet, provider
             assignment.save(update_fields=["payee_wallet", "payee_wallet_provider"])
+            if payout is not None:
+                payout.payee_wallet, payout.payee_provider = wallet, provider
+                payout.save(update_fields=["payee_wallet", "payee_provider"])
             from audit.models import AuditEvent
             AuditEvent.objects.create(
                 actor=request.user, action="payee_wallet_changed_by_admin", model_name="Assignment",
                 object_id=str(assignment.pk), ip_address=client_ip(request),
                 details={"provider_before": before_provider, "wallet_last4_before": wage_wallet.last4(before_wallet),
                          "provider": provider, "wallet_last4": wage_wallet.last4(wallet), "note": note[:300]})
-            transaction.on_commit(lambda: _notify_business(assignment, wallet, provider), robust=True)
+            transaction.on_commit(lambda: _notify_business(assignment, wallet, provider, wathb_pays=payout is not None),
+                                  robust=True)
         return Response({"assignment": str(assignment.pk), "worker_wallet": wallet, "worker_wallet_provider": provider,
                          "worker_wallet_provider_name": wage_wallet.provider_name(provider)})
 
 
-def _notify_business(assignment, wallet, provider):
+def _notify_business(assignment, wallet, provider, wathb_pays=False):
     from yawmiyati.money import to_arabic_indic
     from notifications.models import Notification, NotificationType
     Notification.objects.create(
@@ -191,7 +201,7 @@ def _notify_business(assignment, wallet, provider):
         title="تغيّرت محفظة العامل لفرصة عمل",
         body=(f"غيّر مشرف وَثْب محفظة استلام الأجر للعامل في «{assignment.job.title}»: "
               f"{wage_wallet.provider_name(provider)} على الرقم المنتهي بـ{to_arabic_indic(wage_wallet.last4(wallet))}. "
-              "حوّل الأجر إليها."),
+              + ("سيحوّل وَثْب الأجر إليها من رصيدكم المحجوز، ولا شيء مطلوب منكم." if wathb_pays else "حوّل الأجر إليها.")),
         related_model="Assignment", related_id=str(assignment.pk))
 
 

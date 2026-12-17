@@ -24,9 +24,10 @@ final class WageWalletTests: XCTestCase {
     }
 
     func testTheChoiceIsOffUnlessTheServerSaysSo() throws {
-        let old = try decoder.decode(AppConfig.self, from: Data(#"{"support_whatsapp": ""}"#.utf8))
+        let required = #""ios_min_supported_build": 0, "phone_verification_required": false"#
+        let old = try decoder.decode(AppConfig.self, from: Data(#"{"support_whatsapp": "", \#(required)}"#.utf8))
         XCTAssertNil(old.wageWalletChoiceEnabled)
-        let on = try decoder.decode(AppConfig.self, from: Data(#"{"wage_wallet_choice_enabled": true}"#.utf8))
+        let on = try decoder.decode(AppConfig.self, from: Data(#"{"wage_wallet_choice_enabled": true, \#(required)}"#.utf8))
         XCTAssertEqual(on.wageWalletChoiceEnabled, true)
     }
 

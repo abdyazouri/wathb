@@ -77,7 +77,9 @@ class SendingTests(SendingBase, TestCase):
         self.assertEqual((r.status_code, r.data["status"]), (200, "QUEUED"), r.data)
         self.assertEqual(self.account().held, SHARE_PER_DAY)
         self.assertEqual(WageObligation.objects.get().status, WageObligationStatus.DUE)
-        self.assertEqual(self.send("JP-OUT-1").data["error"], "duplicate_reference")  # the failed one stays
+        r = self.send("JP-OUT-1")  # the failed one stays, and is named as such
+        self.assertEqual(r.data["error"], "failed_reference")
+        self.assertEqual(r.data["detail"], "هذا رقم التحويل الذي لم يصل. اكتب رقم التحويل الجديد.")
         self.assertEqual(self.send("JP-OUT-2").data["status"], "SENT")
         self.assertEqual(self.account().held, 0)
         transfers = list(PayoutTransfer.objects.order_by("pk").values_list("reference", "failed_at"))

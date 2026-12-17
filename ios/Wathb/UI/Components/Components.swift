@@ -281,6 +281,28 @@ enum Contact {
 }
 
 /// «هذه الفرصة مدعومة من …»: an opportunity in an open programme.
+/// «مدعومة» / «غير مدعومة» as the server says it; the older line (programmeNote) when the server sent no support.
+struct SupportBadge: View {
+    let support: JobSupport?
+    var fallback: String? = nil
+
+    var body: some View {
+        if let support, !support.text.isBlank {
+            if support.supported {
+                SupportedLabel(text: support.text)
+            } else {
+                Label(support.text, systemImage: "exclamationmark.circle")
+                    .font(.wathb(13, .medium))
+                    .foregroundStyle(Brand.error)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Brand.errorContainer, in: RoundedRectangle(cornerRadius: 8))
+            }
+        } else if let fallback, !fallback.isBlank {
+            SupportedLabel(text: fallback)
+        }
+    }
+}
+
 struct SupportedLabel: View {
     let text: String
 

@@ -232,11 +232,12 @@ def supported_days_text(programme):
 def _notify_workers(category, check):
     """Verified workers who applied to or worked in the category in the last 60 days: once per category per check."""
     from accounts.models import Role, User
-    from jobs.models import JobCategory, JobApplication
+    from jobs import categories
+    from jobs.models import JobApplication
     from notifications.models import Notification, NotificationType
     since = timezone.now() - datetime.timedelta(days=60)
     ids = JobApplication.objects.filter(job__category=category, applied_at__gte=since).values("worker_id")
-    label = dict(JobCategory.choices).get(category, category)
+    label = categories.label(category)
     for worker in User.objects.filter(pk__in=ids, role=Role.WORKER, is_verified=True, is_active=True,
                                       deleted_at__isnull=True):
         Notification.objects.create(
@@ -322,10 +323,13 @@ def reconcile_settled(actor=None):
             _cover(pw, need, actor, "late_day")
 
 
-def lazy(now=None):
-    """On admin fund API and app-config calls, so also from the 15-minute cron (it pings app/config): give a category
-    to donations past the deadline, settle what is due, run a check whose time has passed, send the evening
-    reminders (wages, and support payments not answered a day later), retry the outbox and start the SMS run. Never breaks the request it runs in."""
+def lazy(now=None, scheduled=False):
+    """From the scheduler (yawmiyati.cycle.run, manage.py run_cycle: scheduled=True) and, as a backup, admin fund API
+    and app-config calls: give a category to donations past the deadline, settle what is due, run a check whose time
+    has passed, send the evening reminders (wages, and support payments not answered a day later), the reserved wage
+    balance, retry the outbox and send the SMS. Scheduled, the check is recorded as SCHEDULE and the SMS are sent here,
+    synchronously, with the HotSMS account check (the command ends when it returns, so no background thread); from a
+    request they go on a background thread. Never breaks the request it runs in."""
     try:
         services.apply_fallbacks(now)
     except Exception:
@@ -333,7 +337,7 @@ def lazy(now=None):
     try:
         target = due_check(now)
         if target is not None:
-            run_check(target, CheckTrigger.LAZY)
+            run_check(target, CheckTrigger.SCHEDULE if scheduled else CheckTrigger.LAZY)
         else:
             settle_due()
     except Exception:
@@ -358,7 +362,15 @@ def lazy(now=None):
     from fund import mailer
     mailer.send_due()  # never raises
     from sms import outbox
-    outbox.send_due()  # on a background thread; never waits for HotSMS, never raises
+    if not scheduled:
+        outbox.send_due()  # on a background thread; never waits for HotSMS, never raises
+        return
+    try:
+        outbox.run_due()
+        from sms import monitor
+        monitor.check_due()
+    except Exception:
+        logger.exception("Scheduled SMS run failed; it will be retried on the next run")
 
 
 # ── preview ─────────────────────────────────────────────────────────────────────

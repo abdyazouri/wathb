@@ -48,7 +48,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         from audit.models import AuditEvent
-        from jobs.models import JobCategory, JobListing, JobListingStatus
+        from jobs.models import JobListing, JobListingStatus
 
         try:
             business_phone = normalize_phone(options["business_phone"])
@@ -77,7 +77,7 @@ class Command(BaseCommand):
                 consent_version=CONSENT_VERSION, accepted_at=now)
             WorkerProfile.objects.create(user=worker_user, is_test=True, full_name=WORKER_NAME, location_city="غزة")
             job = JobListing.objects.create(
-                business=business, category=JobCategory.CLEANING,
+                business=business, category="CLEANING",
                 title="تنظيف وترتيب مستودع (فرصة عمل للمراجعة)",
                 description="فرصة عمل تجريبية لمراجعة Google Play: تنظيف مستودع صغير وترتيب الرفوف.",
                 location_address="مدينة غزة", location_city="غزة",

@@ -78,13 +78,13 @@ class ImpactLineTests(ImpactBase):
         body = self.thanks(d)
         self.assertIn("With today's numbers, your $10.00 covers the fund's share of about 1.6 work days in Cleaning.",
                       body)
-        self.assertIn("بأرقام اليوم، يغطي تبرعك بمبلغ ١٠٫٠٠ $ حصة الصندوق من نحو ١٫٦ يوم عمل في التنظيف.", body)
+        self.assertIn("بأرقام اليوم، يغطي تبرعك بمبلغ ١٠٫٠٠ $ حصة الصندوق من نحو ١٫٦ يوم عمل في قطاع «تنظيف».", body)
         self.assertLess(body.index("Thank you for your donation"), body.index("With today's numbers"))
         self.assertLess(body.index("With today's numbers"), body.index("You can choose the type of work"))
         self.assertLess(body.index("You can choose the type of work"), body.index("Your reference code"))
         self.assertIn("Your donation goes to Cleaning. You can change this from the link until your donation is first "
                       "used.", body)
-        self.assertIn("يذهب تبرعك إلى التنظيف، ويمكنك تغيير ذلك من الرابط إلى أن يُستعمل تبرعك أول مرة.", body)
+        self.assertIn("يذهب تبرعك إلى قطاع «تنظيف»، ويمكنك تغيير ذلك من الرابط إلى أن يُستعمل تبرعك أول مرة.", body)
         self.assertNotIn("If you don't choose", body)
         self.assertLess(body.index("To sign in"), body.index("Your donation goes to"))
         self.assertLess(body.index("Your donation goes to"), body.index("────────"))  # English first, then Arabic
@@ -105,7 +105,7 @@ class ImpactLineTests(ImpactBase):
         self.assertEqual(services.impact(d), (Decimal("2.3"), "CLEANING"))
         body = self.thanks(d)
         self.assertIn("your ₪50.00 covers the fund's share of about 2.3 work days in Cleaning.", body)
-        self.assertIn("يغطي تبرعك بمبلغ ٥٠٫٠٠ ₪ حصة الصندوق من نحو ٢٫٣ يوم عمل في التنظيف.", body)
+        self.assertIn("يغطي تبرعك بمبلغ ٥٠٫٠٠ ₪ حصة الصندوق من نحو ٢٫٣ يوم عمل في قطاع «تنظيف».", body)
 
     def test_weighted_by_weekly_capacity_days(self):
         self.programme([3], support=2000, category="CLEANING")  # 2000 × 3 × 6 = 36,000 for 18 capacity-days
@@ -167,7 +167,7 @@ class SuggestedCategoryTests(ImpactBase):
         self.assertIn("about 1.6 work days in Cleaning.", body)
         self.assertIn("If you don't choose within 12 hours, we'll place it in Cleaning, where fund programmes need it "
                       "most right now.", body)
-        self.assertIn("إن لم تختر خلال ١٢ ساعة، نضعه في التنظيف، حيث تحتاجه برامج الصندوق أكثر الآن.", body)
+        self.assertIn("إن لم تختر خلال ١٢ ساعة، نضعه في قطاع «تنظيف»، حيث تحتاجه برامج الصندوق أكثر الآن.", body)
         # needs change: construction now lacks far more; the saved suggestion does not move
         p = self.programme([1], support=2000, category="CONSTRUCTION")
         p.support_budget = 900_000_000
@@ -227,7 +227,7 @@ class FallbackHoursTests(ImpactBase):
         body = OutboxEmail.objects.get(donation=d, kind="category_fallback").body
         self.assertIn("after 12 hours we placed it in Cleaning", body)
         self.assertIn("You can still change it from the link until your donation is first used: /donor/", body)
-        self.assertIn("فوضعناه بعد ١٢ ساعة في التنظيف", body)
+        self.assertIn("فوضعناه بعد ١٢ ساعة في قطاع «تنظيف»", body)
         self.assertIn("يمكنك تغيير الفئة من الرابط إلى أن يُستعمل تبرعك أول مرة", body)
 
     def test_the_neediest_category_when_the_suggested_one_has_no_programme_left(self):
@@ -439,9 +439,9 @@ class WorkDaysWordingTests(ImpactBase):
         one = self.give(amount=500, converted=500, category="CLEANING")  # 2000 ÷ 2000 = 1
         body = self.thanks(one)
         self.assertIn("covers the fund's share of about 1 work day in Cleaning.", body)
-        self.assertIn("حصة الصندوق من نحو يوم عمل واحد في التنظيف.", body)
+        self.assertIn("حصة الصندوق من نحو يوم عمل واحد في قطاع «تنظيف».", body)
         two = self.give(amount=1000, converted=1000, category="CLEANING")  # 4000 ÷ 2000 = 2
         body = self.thanks(two)
         self.assertIn("about 2 work days in Cleaning.", body)
-        self.assertIn("من نحو يومي عمل في التنظيف.", body)
+        self.assertIn("من نحو يومي عمل في قطاع «تنظيف».", body)
         self.assertNotIn("2.0", body)

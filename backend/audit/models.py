@@ -34,3 +34,22 @@ class AuditEvent(models.Model):
 
     def __str__(self):
         return f"{self.action} on {self.model_name}/{self.object_id}"
+
+
+class ClientError(models.Model):
+    """An answer an app could not read, reported by the app itself (POST /api/v1/app/errors/): the short code the user
+    sees, the endpoint and key path, the platform and app version. No personal data (no user, no IP, IDs in the
+    endpoint replaced). The same code from the same version within an hour counts on one row. Deleted after 30 days
+    (yawmiyati.cycle)."""
+
+    code = models.CharField(max_length=12, db_index=True)
+    path = models.CharField(max_length=500)
+    endpoint = models.CharField(max_length=200)
+    platform = models.CharField(max_length=10)
+    app_version = models.CharField(max_length=30)
+    count = models.PositiveIntegerField(default=1)
+    first_seen = models.DateTimeField(auto_now_add=True)
+    last_seen = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-last_seen"]

@@ -169,9 +169,10 @@ class Programme(models.Model):
         if self.support_budget is not None and self.support_budget <= 0:
             errors["support_budget"] = "الميزانية يجب أن تكون أكبر من صفر."
         if self.category:
-            from jobs.models import JobCategory
-            if self.category not in JobCategory.values:
-                errors["category"] = "فئة غير معروفة."
+            from jobs import categories
+            before = type(self).objects.filter(pk=self.pk).values_list("category", flat=True).first() if self.pk else None
+            if self.category != before and not categories.choosable(self.category):  # new programmes: active only
+                errors["category"] = "فئة غير معروفة أو موقوفة."
         if self.institution_id:
             is_fund = self.institution.kind == InstitutionKind.WATHB_FUND
             if is_fund != (self.funding_path == FundingPath.FUND):

@@ -22,6 +22,7 @@ ERRORS = {
     "already_sent": "حُوّلت هذه الدفعة برقم آخر.",
     "reference": "اكتب رقم التحويل.",
     "duplicate_reference": "رقم التحويل هذا مسجّل لدفعة أخرى.",
+    "failed_reference": "هذا رقم التحويل الذي لم يصل. اكتب رقم التحويل الجديد.",
     "fee": "الرسوم بالأغورة، من صفر فأكثر.",
     "held": "على هذا اليوم اعتراض مفتوح، فالمبلغ معلّق حتى يُحسم.",
     "not_sent": "لم تُحوَّل هذه الدفعة بعد.",
@@ -74,6 +75,8 @@ def sent(payout, reference, fee, actor):
             raise SendError("already_sent")
         if payout.status != PayoutStatus.QUEUED or _open_dispute(payout.obligation.assignment):
             raise SendError("not_queued")
+        if payout.transfers.filter(reference__iexact=reference, failed_at__isnull=False).exists():
+            raise SendError("failed_reference")  # this payout's own transfer that did not arrive
         if PayoutTransfer.objects.filter(reference__iexact=reference).exists():
             raise SendError("duplicate_reference")
         transfer = PayoutTransfer.objects.create(payout=payout, reference=reference, fee=fee, sent_by=actor)
