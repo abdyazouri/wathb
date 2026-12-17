@@ -203,6 +203,11 @@ extension API {
         try await c.post("admin/jobs/\(jobId)/publish/", AdminPublishRequest(expectedVersion: version, reason: reason))
     }
 
+    /// The sectors with their Arabic labels; for an admin acting for a business, its id marks that business's default.
+    static func sectors(business: Int? = nil) async throws -> [Sector] {
+        try await c.get("jobs/categories/", query: business.map { ["business": String($0)] } ?? [:])
+    }
+
     /// The applicants of a business's opportunity, as the business sees them (admin acting on its behalf).
     static func adminApplicants(jobId: String) async throws -> [JobApplication] {
         let page: Page<JobApplication> = try await c.get("admin/jobs/\(jobId)/applications/")

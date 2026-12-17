@@ -313,7 +313,8 @@ fun AdminAddJobScreen(
             footnote = "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.",
             isLoading = actionState is AdminJobActionState.Loading,
             onSubmit = { viewModel.createJob(business.id, it) },
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding)
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            businessId = business.id
         )
     }
 }

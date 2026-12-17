@@ -5,6 +5,8 @@ import SwiftUI
 struct JobForm: View {
     let buttonTitle: String
     var footnote = "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه."
+    /// An admin acting for a business: the sector list marks that business's own as the default.
+    var businessId: Int? = nil
     /// Sends the request; returns an error message to show, or nil when it worked.
     let onSubmit: (JobCreateRequest) async -> String?
 
@@ -18,6 +20,8 @@ struct JobForm: View {
     @State private var workers = "١"
     @State private var wage = ""
     @State private var basis = "PER_DAY"
+    @State private var sectors: [Sector] = []
+    @State private var sector = ""
     @State private var busy = false
     @State private var toast: String?
 
@@ -30,6 +34,9 @@ struct JobForm: View {
                     TextField("", text: $description, axis: .vertical)
                         .font(.wathb(17)).lineLimit(2...5)
                         .padding(.vertical, 12).fieldBox()
+                }
+                if !sectors.isEmpty {
+                    MenuField(label: "القطاع", selection: $sector, options: sectors.map { ($0.value, $0.label) })
                 }
                 FormField(label: "المدينة", text: $city, contentType: .addressCity)
                 FormField(label: "العنوان التفصيلي", text: $address, contentType: .streetAddressLine1)
@@ -68,6 +75,14 @@ struct JobForm: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Brand.background)
         .toast($toast)
+        .task { await loadSectors() }
+    }
+
+    /// The sectors come from the server; the form starts on the business's own. Without them the server picks it.
+    private func loadSectors() async {
+        guard sectors.isEmpty, let list = try? await API.sectors(business: businessId) else { return }
+        sectors = list
+        if sector.isEmpty { sector = list.first { $0.default == true }?.value ?? "" }
     }
 
     private static func time(hour: Int) -> Date {
@@ -94,7 +109,8 @@ struct JobForm: View {
             title: title.trimmed, description: description.trimmed,
             locationAddress: address.trimmed, locationCity: city.trimmed,
             workDate: format(workDate, "yyyy-MM-dd"), startTime: format(start, "HH:mm"), endTime: format(end, "HH:mm"),
-            numWorkersNeeded: count, wageAmount: shekels * 100, wageBasis: basis)
+            numWorkersNeeded: count, wageAmount: shekels * 100, wageBasis: basis,
+            category: sector.isEmpty ? nil : sector)
         busy = true
         Task {
             defer { busy = false }

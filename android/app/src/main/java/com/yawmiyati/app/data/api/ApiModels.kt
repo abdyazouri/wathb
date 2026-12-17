@@ -216,8 +216,13 @@ data class JobCreateRequest(
     @SerializedName("attendance_requirements") val attendanceRequirements: String = "",
     @SerializedName("cancellation_policy") val cancellationPolicy: String = "",
     @SerializedName("additional_conditions") val additionalConditions: String = "",
-    @SerializedName("is_funded") val isFunded: Boolean = false
+    @SerializedName("is_funded") val isFunded: Boolean = false,
+    /** The sector, from the server's list; null (left out) and the server takes the business's own. */
+    val category: String? = null,
 )
+
+/** A sector as the server lists it (jobs/categories/): the apps never write the list. */
+data class SectorResponse(val value: String, val label: String, val default: Boolean = false)
 
 // Sent when a worker applies to a job; cover_note is optional
 data class ApplyRequest(

@@ -79,7 +79,7 @@ class JobListView(generics.ListCreateAPIView):
     def create(self, request, *args, **kwargs):
         # Validate with the write serializer, respond with the full read serializer
         # so the client receives id, status, and all computed fields.
-        write_ser = JobListingCreateSerializer(data=request.data)
+        write_ser = JobListingCreateSerializer(data=request.data, context={"business": request.user.business_profile})
         write_ser.is_valid(raise_exception=True)
         instance = write_ser.save(business=request.user.business_profile)
         return Response(JobListingSerializer(instance).data, status=status.HTTP_201_CREATED)
@@ -228,7 +228,7 @@ class AdminBusinessJobsView(APIView):
         if business.verification_status != VerificationStatus.APPROVED or not business.user.is_active:
             return Response({"detail": "المنشأة غير موثّقة أو حسابها غير مفعّل، فلا يمكن إضافة فرص عمل لها."},
                             status=status.HTTP_403_FORBIDDEN)
-        write_ser = JobListingCreateSerializer(data=request.data)
+        write_ser = JobListingCreateSerializer(data=request.data, context={"business": business})
         write_ser.is_valid(raise_exception=True)
         job = write_ser.save(business=business)  # status DRAFT (model default)
         _admin_audit(request, "job_created_by_admin", job, on_behalf_of_business=business.pk,
@@ -395,12 +395,19 @@ class JobCloneView(APIView):
 
 
 class JobCategoryListView(APIView):
-    """Public-ish list of job categories (no auth required — workers see chips before login)."""
+    """The sectors with their Arabic labels: the apps never write the list themselves. "default" marks the sector the
+    opportunity form starts on: the business's own (an admin passes ?business=<profile id> when acting for one)."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        from accounts.models import BusinessProfile
+        business = getattr(request.user, "business_profile", None) if request.user.role == Role.BUSINESS else None
+        if request.user.role == Role.ADMIN and str(request.query_params.get("business", "")).isdigit():
+            business = BusinessProfile.objects.filter(pk=request.query_params["business"]).first()
+        own = business.category if business is not None and business.category in JobCategory.values \
+            else JobCategory.OTHER
         return Response([
-            {"value": value, "label": label}
+            {"value": value, "label": label, "default": value == own}
             for value, label in JobCategory.choices
         ])
 

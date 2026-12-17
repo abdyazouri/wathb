@@ -113,15 +113,26 @@ fun JobCreateScreen(
  * The job form a business fills in. Payment is always Jawwal Pay, set by the server — nothing to choose.
  * Shared by «نشر فرصة عمل جديدة» (the business) and «إضافة فرصة عمل نيابة عن المنشأة» (an admin).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun JobForm(
     submitLabel: String,
     isLoading: Boolean,
     onSubmit: (JobFormInput) -> Unit,
     modifier: Modifier = Modifier,
-    footnote: String = "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه."
+    footnote: String = "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه.",
+    /** An admin acting for a business: the sector list marks that business's own as the default. */
+    businessId: Int? = null,
 ) {
+    // The sectors come from the server; the form starts on the business's own (without them the server picks it).
+    var sectors by remember { mutableStateOf<List<com.yawmiyati.app.data.api.SectorResponse>>(emptyList()) }
+    var sector by remember { mutableStateOf("") }
+    LaunchedEffect(businessId) {
+        runCatching { com.yawmiyati.app.data.api.ApiClient.jobsApi.sectors(businessId).body() }.getOrNull()?.let { list ->
+            sectors = list
+            if (sector.isBlank()) sector = list.firstOrNull { it.default }?.value.orEmpty()
+        }
+    }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var locationAddress by remember { mutableStateOf("") }
@@ -234,6 +245,16 @@ fun JobForm(
             modifier = Modifier.fillMaxWidth()
         )
 
+        if (sectors.isNotEmpty()) {
+            Text("القطاع", style = MaterialTheme.typography.labelMedium)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                sectors.forEach { option ->
+                    FilterChip(selected = sector == option.value, onClick = { sector = option.value },
+                        label = { Text(option.label) })
+                }
+            }
+        }
+
         // Wage basis selector
         Text("أساس الأجر", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,7 +289,8 @@ fun JobForm(
                         endTime = endTime,
                         numWorkers = numWorkers.toIntOrNull() ?: 1,
                         wageAmountIls = wageAmount.toLongOrNull() ?: 0L,
-                        wageBasis = wageBasis
+                        wageBasis = wageBasis,
+                        category = sector,
                     )
                 )
             },

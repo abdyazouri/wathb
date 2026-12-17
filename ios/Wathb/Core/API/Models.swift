@@ -240,6 +240,15 @@ struct JobCreateRequest: Encodable {
     let wageAmount: Int       // agorot
     let wageCurrency = "ILS"
     let wageBasis: String
+    /// The sector (from the server's list); omitted, the server takes the business's own.
+    var category: String? = nil
+}
+
+/// A sector, as the server lists it (jobs/categories/); default: the one the form starts on.
+struct Sector: Decodable, Hashable {
+    let value: String
+    let label: String
+    var `default`: Bool? = nil
 }
 
 struct BusinessProfile: Decodable {

@@ -93,7 +93,30 @@ class JobListingCreateSerializer(serializers.ModelSerializer):
         end = attrs.get("end_time")
         if start and end and end <= start:
             raise serializers.ValidationError({"end_time": "يجب أن يكون وقت الانتهاء بعد وقت البدء."})
+        business = self.context.get("business") or getattr(self.instance, "business", None)
+        if self.instance is None and "category" not in self.initial_data and business is not None:
+            # The sector defaults to the business's own (OTHER when it has none).
+            attrs["category"] = business.category if business.category in JobCategory.values else JobCategory.OTHER
+        error = sector_error(business, attrs.get("category", getattr(self.instance, "category", JobCategory.OTHER)),
+                             attrs.get("work_date", getattr(self.instance, "work_date", None)))
+        if error:
+            raise serializers.ValidationError({"category": error})
         return attrs
+
+
+def sector_error(business, category, work_date):
+    """A supported opportunity must be of its programme's sector: a business in a programme on that day posts in the
+    programme's sector. An Arabic error, or None."""
+    if business is None or work_date is None:
+        return None
+    from programmes.models import ProgrammeBusiness
+    for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme"):
+        sector = m.programme.category
+        if m.covers(work_date) and sector and sector != category:
+            label = dict(JobCategory.choices).get(sector, sector)
+            return (f"أيام برنامج «{m.programme.name}» مدعومة لفرص العمل من قطاع «{label}» فقط. "
+                    f"اختر قطاع «{label}» لهذه الفرصة.")
+    return None
 
 
 class JobApplicationSerializer(serializers.ModelSerializer):

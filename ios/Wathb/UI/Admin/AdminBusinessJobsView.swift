@@ -277,7 +277,8 @@ struct AdminJobFormView: View {
 
     var body: some View {
         JobForm(buttonTitle: "حفظ كمسودة",
-                footnote: "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.") { request in
+                footnote: "تُحفظ فرصة العمل مسودة باسم المنشأة ويصل إشعار لصاحبها. لا تُنشر إلا بعد مراجعة الشروط وتأكيدها من قائمة المسودات.",
+                businessId: business.id) { request in
             do {
                 _ = try await API.adminCreateJob(business.id, request)
                 onSaved()

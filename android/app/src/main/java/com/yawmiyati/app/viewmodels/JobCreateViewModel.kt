@@ -29,6 +29,7 @@ data class JobFormInput(
     val numWorkers: Int,
     val wageAmountIls: Long,    // in full ILS — converted to agorot (×100) here
     val wageBasis: String,
+    val category: String? = null,
 ) {
     /** No past dates (Gaza time): the server refuses them too. */
     fun dateError(today: java.time.LocalDate = JobDates.today()): String? =
@@ -46,6 +47,7 @@ data class JobFormInput(
         numWorkersNeeded = numWorkers,
         wageAmount = wageAmountIls * 100,   // store in minor units
         wageBasis = wageBasis,
+        category = category?.takeIf { it.isNotBlank() },
     )
 }
 
