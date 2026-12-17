@@ -119,6 +119,7 @@ struct AdminJobRow: View {
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
             Text("\(ArabicFormat.wage(job.wageAmount, currency: job.wageCurrency, basis: job.wageBasis)) · \(job.numWorkersNeeded.arabic) عمال · \(job.locationCity)")
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
+            SupportBadge(support: job.support)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -176,7 +177,9 @@ struct JobTermsView: View {
             DetailRow(label: "عدد العمال", value: job.numWorkersNeeded.arabic)
             DetailRow(label: "المدينة", value: job.locationCity)
             DetailRow(label: "العنوان", value: job.locationAddress)
-            DetailRow(label: "الدفع", value: "عبر Jawwal Pay يوم العمل نفسه")
+            DetailRow(label: "الدفع", value: job.support?.supported == true ? "يدفعه وَثْب كاملًا من الرصيد المحجوز"
+                                                                         : "عبر Jawwal Pay يوم العمل نفسه")
+            SupportBadge(support: job.support)
             if job.isFunded { DetailRow(label: "التمويل", value: "ممولة من صندوق دعم العمال") }
 
             section("وصف فرصة العمل", job.description)

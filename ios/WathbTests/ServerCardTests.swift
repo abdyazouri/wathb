@@ -17,6 +17,12 @@ final class ServerCardTests: XCTestCase {
         XCTAssertEqual(actions.first?.key, "send_provider")
     }
 
+    func testTheOpportunitysSupportDecodes() throws {
+        let support = try decoder.decode(JobSupport.self, from: Data(#"{"supported": false, "text": "غير مدعومة: أجرها ٤٨ ₪"}"#.utf8))
+        XCTAssertFalse(support.supported)
+        XCTAssertTrue(support.text.hasPrefix("غير مدعومة"))
+    }
+
     func testAbsentByDefault() throws {
         let info = #"{"wage_id": "w", "mode": "manual", "status": "DUE", "payable": true, "amount": 5000, "amount_display": "50 ₪", "job_title": "ف", "worker_name": "ع", "worker_wallet": "0599", "business_wallet": null, "needs_wallet": false, "attempt": null, "collect": null}"#
         XCTAssertNil(try decoder.decode(PaymentInfo.self, from: Data(info.utf8)).collect)

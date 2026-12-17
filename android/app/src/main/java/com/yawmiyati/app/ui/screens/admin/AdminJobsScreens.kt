@@ -51,6 +51,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.data.api.AdminBusinessProfile
 import com.yawmiyati.app.data.api.JobListingResponse
 import com.yawmiyati.app.ui.components.EmptyState
+import com.yawmiyati.app.ui.components.SupportBadge
 import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.PullableState
@@ -166,6 +167,7 @@ internal fun AdminJobCard(job: JobListingResponse, showBusiness: Boolean, onClic
                     "${job.numWorkersNeeded.toArabic()} عمال · ${job.locationCity}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            SupportBadge(job.support, null)
         }
     }
 }

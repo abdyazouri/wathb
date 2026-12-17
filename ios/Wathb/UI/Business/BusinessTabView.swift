@@ -145,6 +145,7 @@ struct BusinessJobsView: View {
                     Text("\(job.locationCity) · \(ArabicFormat.date(job.workDate))").font(.wathb(14)).foregroundStyle(Brand.muted)
                     Text(ArabicFormat.wage(job.wageAmount, currency: job.wageCurrency, basis: job.wageBasis))
                         .font(.wathb(15, .medium)).foregroundStyle(Brand.primary)
+                    SupportBadge(support: job.support)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

@@ -82,8 +82,11 @@ class JobListView(generics.ListCreateAPIView):
         # so the client receives id, status, and all computed fields.
         write_ser = JobListingCreateSerializer(data=request.data, context={"business": request.user.business_profile})
         write_ser.is_valid(raise_exception=True)
+        refused = _support_guard(request, request.user.business_profile, write_ser.validated_data)
+        if refused is not None:
+            return refused
         instance = write_ser.save(business=request.user.business_profile)
-        return Response(JobListingSerializer(instance).data, status=status.HTTP_201_CREATED)
+        return Response(JobListingSerializer(instance, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -110,10 +113,17 @@ class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance = self.get_object()
         write_ser = JobListingCreateSerializer(instance, data=request.data, partial=partial)
         write_ser.is_valid(raise_exception=True)
+        if instance.status == JobListingStatus.PUBLISHED and request.user.role == Role.BUSINESS:
+            from jobs.support_check import guard_job
+            v = write_ser.validated_data
+            refused = guard_job(request, instance, day=v.get("work_date"), wage=v.get("wage_amount"),
+                                workers=v.get("num_workers_needed"))
+            if refused is not None:
+                return refused
         instance = write_ser.save(version=instance.version + 1)
         if instance.status == JobListingStatus.PUBLISHED:
             _refresh_programme(instance, request.user)
-        return Response(JobListingSerializer(instance).data)
+        return Response(JobListingSerializer(instance, context={"request": request}).data)
 
     def perform_destroy(self, instance):
         if instance.status != JobListingStatus.DRAFT:
@@ -138,9 +148,13 @@ class JobSubmitView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        from jobs.support_check import guard_job
+        refused = guard_job(request, job)
+        if refused is not None:
+            return refused
         job.status = JobListingStatus.PENDING_REVIEW
         job.save(update_fields=["status"])
-        return Response(JobListingSerializer(job).data)
+        return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
 class JobPublishView(APIView):
@@ -169,11 +183,15 @@ class JobPublishView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        from jobs.support_check import guard_job
+        refused = guard_job(request, job)
+        if refused is not None:
+            return refused
         job.status = JobListingStatus.PUBLISHED
         job.published_at = timezone.now()
         job.save(update_fields=["status", "published_at"])
         _refresh_programme(job, request.user)
-        return Response(JobListingSerializer(job).data)
+        return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
 def _admin_audit(request, action, job, **details):
@@ -215,7 +233,7 @@ class AdminBusinessJobsView(APIView):
         if business is None:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         jobs = JobListing.objects.filter(business=business).select_related("business").order_by("-created_at")
-        return Response(JobListingSerializer(jobs, many=True).data)
+        return Response(JobListingSerializer(jobs, many=True, context={"request": request}).data)
 
     @transaction.atomic
     def post(self, request, pk):
@@ -231,12 +249,15 @@ class AdminBusinessJobsView(APIView):
                             status=status.HTTP_403_FORBIDDEN)
         write_ser = JobListingCreateSerializer(data=request.data, context={"business": business})
         write_ser.is_valid(raise_exception=True)
+        refused = _support_guard(request, business, write_ser.validated_data)
+        if refused is not None:
+            return refused
         job = write_ser.save(business=business)  # status DRAFT (model default)
         _admin_audit(request, "job_created_by_admin", job, on_behalf_of_business=business.pk,
                      note=f"created by admin on behalf of business {business.pk}")
         _notify_business(job, NotificationType.JOB_CREATED_BY_ADMIN, f"أضاف مشرف وَثْب فرصة عمل باسمك: {job.title}",
                          f"فرصة عمل يوم {job.work_date} محفوظة كمسودة في «فرص العمل». راجعها، وتُنشر بموافقتك.")
-        return Response(JobListingSerializer(job).data, status=status.HTTP_201_CREATED)
+        return Response(JobListingSerializer(job, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class AdminJobPublishView(APIView):
@@ -278,6 +299,10 @@ class AdminJobPublishView(APIView):
                 return Response({"detail": "فرصة العمل الممولة تحتاج تخصيص تمويل معتمد قبل النشر."},
                                 status=status.HTTP_400_BAD_REQUEST)
 
+        from jobs.support_check import guard_job
+        refused = guard_job(request, job)
+        if refused is not None:
+            return refused
         previous = job.status
         # The same path as the business's own button: DRAFT → PENDING_REVIEW → PUBLISHED.
         if job.status == JobListingStatus.DRAFT:
@@ -291,7 +316,7 @@ class AdminJobPublishView(APIView):
         from notifications.models import NotificationType
         _notify_business(job, NotificationType.JOB_PUBLISHED_BY_ADMIN, f"نشر مشرف وَثْب فرصة عملك: {job.title}",
                          f"فرصة عمل يوم {job.work_date} منشورة الآن ويراها العمال. تابع المتقدمين من «فرص العمل».")
-        return Response(JobListingSerializer(job).data)
+        return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
 def cancel_job(job, reason):
@@ -357,7 +382,7 @@ class JobCancelView(APIView):
 
         cancel_job(job, reason)
 
-        return Response(JobListingSerializer(job).data)
+        return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
 class JobCloneView(APIView):
@@ -392,7 +417,7 @@ class JobCloneView(APIView):
             status=JobListingStatus.DRAFT,
         )
         clone.save()
-        return Response(JobListingSerializer(clone).data, status=status.HTTP_201_CREATED)
+        return Response(JobListingSerializer(clone, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class JobCategoryListView(APIView):
@@ -658,6 +683,12 @@ def _notify_worker(worker, notification_type, job):
             )
     except Exception:
         logger.exception("Job notification %s not created for job %s", notification_type, job.pk)
+
+
+def _support_guard(request, business, data):
+    """Before a new opportunity: refused once if it will not be supported on a reserved day (jobs.support_check)."""
+    from jobs.support_check import guard
+    return guard(request, business, data.get("work_date"), data.get("wage_amount"), data.get("num_workers_needed"))
 
 
 def _refresh_programme(job, actor):

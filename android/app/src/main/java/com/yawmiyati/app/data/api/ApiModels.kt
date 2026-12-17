@@ -146,10 +146,17 @@ data class JobListingResponse(
     @SerializedName("created_at") val createdAt: String,
     /** «هذه الفرصة مدعومة من …» on an opportunity of an open programme; null otherwise or from older servers. */
     @SerializedName("programme_note") val programmeNote: String? = null,
+    /** For its business and the admins: «مدعومة …» or «غير مدعومة: …» with the reason; null for others. */
+    val support: JobSupport? = null,
 ) {
     /** The «مدعومة» label to show, or null when the server sent none (or only blanks). */
     val supportedNote: String? get() = programmeNote?.trim()?.takeIf { it.isNotEmpty() }
 }
+
+data class JobSupport(
+    val supported: Boolean = false,
+    val text: String = "",
+)
 
 // ── Worker profile ────────────────────────────────────────────────────────────
 

@@ -13,6 +13,7 @@ class JobListingSerializer(serializers.ModelSerializer):
     wage_display = serializers.SerializerMethodField()
     is_new = serializers.SerializerMethodField()
     programme_note = serializers.SerializerMethodField()
+    support = serializers.SerializerMethodField()
 
     class Meta:
         model = JobListing
@@ -25,16 +26,40 @@ class JobListingSerializer(serializers.ModelSerializer):
             "wage_display", "payment_method",
             "attendance_requirements", "cancellation_policy", "additional_conditions",
             "thumbnail_url",
-            "status", "is_funded", "is_new", "published_at", "version", "created_at", "programme_note",
+            "status", "is_funded", "is_new", "published_at", "version", "created_at", "programme_note", "support",
         ]
         read_only_fields = ["id", "business_name", "business_verification_status",
                             "business_track_record", "status", "is_new", "published_at", "version", "created_at",
-                            "programme_note"]
+                            "programme_note", "support"]
 
     def get_programme_note(self, obj):
-        """«هذه الفرصة مدعومة من …» on an opportunity of an OPEN institution programme; otherwise null."""
+        """Workers: «هذه الفرصة مدعومة من …» on an opportunity of an OPEN institution programme; otherwise null.
+        Its business and the admins: «مدعومة …» or «غير مدعومة: …» (jobs.support_check.label), drawn by today's apps
+        where they draw this line."""
+        if self._sees_support(obj):
+            found = self._support(obj)
+            return found["text"] if found else None
         from programmes.services import supported_note
         return supported_note(obj)
+
+    def get_support(self, obj):
+        """{"supported", "text"} for its business and the admins (null for others, and where no programme concerns
+        the opportunity)."""
+        return self._support(obj) if self._sees_support(obj) else None
+
+    def _sees_support(self, obj):
+        from accounts.models import Role
+        user = getattr(self.context.get("request"), "user", None)
+        if user is None or not user.is_authenticated:
+            return False
+        return user.role == Role.ADMIN or (user.role == Role.BUSINESS and obj.business.user_id == user.pk)
+
+    def _support(self, obj):
+        cache = self.__dict__.setdefault("_support_cache", {})
+        if obj.pk not in cache:
+            from jobs.support_check import label
+            cache[obj.pk] = label(obj)
+        return cache[obj.pk]
 
     def get_is_new(self, obj):
         if not obj.published_at:

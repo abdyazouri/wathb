@@ -54,6 +54,14 @@ LABELS = {
 }
 
 
+def _job_payment_footnote():
+    from reserve import weeks
+    if weeks.enabled():  # one sentence true for both: before publishing the server says which one this is
+        return ("يدفع صاحب العمل الأجر عبر Jawwal Pay يوم العمل نفسه، إلا في فرصة مدعومة بالرصيد المحجوز فيدفعه وَثْب "
+                "كاملًا. نخبرك قبل النشر إن لم تكن الفرصة مدعومة.")
+    return "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه."
+
+
 def rules():
     labels = dict(LABELS)
     labels["category"] = categories.labels()  # every category, stopped ones too: old records still show theirs
@@ -91,5 +99,5 @@ def texts():
         "unpaid_header_admin": f"أجور لم تُدفع منذ {d} أيام",
         "wathb_cancel_admin": (f"لا تُدعم أي فرصة عمل فيه، ويُعاد كل ما وصل خلال {_ar(WATHB_RETURN_DAYS)} يومًا من "
                                "اليوم."),
-        "job_payment_footnote": "يُدفع الأجر عبر Jawwal Pay يوم العمل نفسه.",
+        "job_payment_footnote": _job_payment_footnote(),
     }

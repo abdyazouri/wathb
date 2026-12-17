@@ -85,6 +85,13 @@ struct Job: Decodable, Identifiable, Hashable {
     let version: Int?
     /// «هذه الفرصة مدعومة من …» for an opportunity in an open programme (absent otherwise).
     let programmeNote: String?
+    /// For its business and the admins: «مدعومة …» or «غير مدعومة: …» with the reason (absent for others).
+    var support: JobSupport? = nil
+}
+
+struct JobSupport: Decodable, Hashable {
+    let supported: Bool
+    let text: String
 }
 
 struct Page<T: Decodable>: Decodable {
