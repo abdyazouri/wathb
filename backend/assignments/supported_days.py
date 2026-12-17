@@ -3,7 +3,7 @@
 At the end of each supported work day (the opportunity's end time, Gaza time), the server opens the completion
 itself, as if the worker had pressed, and tells the business. The usual rule then confirms it 24 hours later unless
 the business answers «لم يتم العمل» (on a day under the reserved balance: RESERVE_CONFIRM_HOURS after the day ends).
-Regular (unsupported) opportunities keep today's behaviour.
+Regular (unsupported) opportunities keep today's behaviour. Run from the scheduled cycle (yawmiyati.cycle).
 """
 import datetime
 import logging
@@ -69,3 +69,17 @@ def _open(pk):
                 "Assignment", str(assignment.pk))
     return True
 
+
+def auto_confirm_all(now=None):
+    """The 24-hour auto-confirm for every attendance and completion waiting for it (all opportunities), from the
+    scheduled cycle, not only when a screen loads. Reserved days use their own window inside _auto_confirm_pending."""
+    from assignments.models import AttendanceRecord, AttendanceStatus, CompletionStatus
+    from assignments.views import _auto_confirm_pending
+    now = now or timezone.now()
+    cutoff = now - datetime.timedelta(hours=24)
+    pks = set(AttendanceRecord.objects.filter(status=AttendanceStatus.SUBMITTED, submitted_at__lte=cutoff)
+              .values_list("assignment_id", flat=True))
+    pks |= set(CompletionRecord.objects.filter(status=CompletionStatus.SUBMITTED, submitted_at__lte=cutoff)
+               .values_list("assignment_id", flat=True))
+    for assignment in Assignment.objects.filter(pk__in=pks).select_related("job__business", "worker"):
+        _auto_confirm_pending(assignment, now=now)
