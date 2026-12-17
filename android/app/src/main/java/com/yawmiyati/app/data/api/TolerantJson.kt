@@ -22,9 +22,10 @@ import kotlin.reflect.jvm.javaField
  * (same rule as iOS TolerantDecoding), for the app's own models:
  * - a display-only text (DisplayOnly: a label, title, name, note, description, message, reason, address…) that is
  *   missing, null or of another JSON type reads "";
- * - a field the Kotlin model declares with a default keeps it only when the server leaves it out entirely (the
- *   model's meaning for "not sent", e.g. an older server or another role), never when it is null or mistyped, and
- *   never for money;
+ * - a field the Kotlin model declares with a default keeps it only when the server leaves it out entirely, never
+ *   when it is null or mistyped, never for money, and never when marked @Required: a default is kept only on the
+ *   safe side (it hides a button or a screen, like show = false or canRespond = false), never one that skips a step
+ *   (consent, password change, phone verification, the forced update, the wallet a wage goes to, a block);
  * - anything else that is non-null in Kotlin (money amounts, IDs, states, flags, dates, counts, lists, objects) and
  *   missing, null or of another type is never defaulted (Gson alone would leave 0 or null): the screen shows
  *   «ردّ غير متوقع من الخادم.» with the key path. A worker never sees a wage of 0 ₪ because a field changed.
@@ -101,8 +102,9 @@ object TolerantJson : TypeAdapterFactory {
     /** A model's fields: JSON name, Kotlin nullability, and whether a default may stand in for it. */
     object Fields {
         class Info(val property: KProperty1<*, *>, val json: String, val nullable: Boolean, val displayOnly: Boolean,
-                   val declaredDefault: Boolean) {
-            val mayDefault: Boolean get() = displayOnly || (declaredDefault && !DisplayOnly.isMoney(property.name))
+                   val declaredDefault: Boolean, val required: Boolean) {
+            val mayDefault: Boolean
+                get() = !required && (displayOnly || (declaredDefault && !DisplayOnly.isMoney(property.name)))
         }
 
         private val cache = java.util.concurrent.ConcurrentHashMap<Class<*>, List<Info>>()
@@ -114,12 +116,19 @@ object TolerantJson : TypeAdapterFactory {
                 val field = p.javaField ?: return@mapNotNull null
                 if (java.lang.reflect.Modifier.isStatic(field.modifiers) || java.lang.reflect.Modifier.isTransient(field.modifiers)) return@mapNotNull null
                 val json = field.getAnnotation(SerializedName::class.java)?.value ?: field.name
+                val required = field.getAnnotation(Required::class.java) != null
                 Info(p, json, p.returnType.isMarkedNullable,
-                     field.type == String::class.java && DisplayOnly.allows(p.name), p.name in optional)
+                     !required && field.type == String::class.java && DisplayOnly.allows(p.name), p.name in optional,
+                     required)
             }
         }
     }
 }
+
+/** A field the server must always send (a contract test checks it): never a default, even a declared one. */
+@Target(AnnotationTarget.FIELD)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class Required
 
 /** The fields that may read "" (same lists as iOS DisplayOnly): texts only shown, never money. */
 object DisplayOnly {

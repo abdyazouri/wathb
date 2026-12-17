@@ -114,7 +114,7 @@ final class Session {
             supportWhatsapp = config.supportWhatsapp ?? ""
             demoMode = config.demoMode ?? false
             smsOtpEnabled = config.smsOtpEnabled ?? false
-            phoneVerificationRequired = config.phoneVerificationRequired ?? false
+            phoneVerificationRequired = config.phoneVerificationRequired
             wageWalletChoiceEnabled = config.wageWalletChoiceEnabled ?? false
             wathbPaysEnabled = config.wathbPaysEnabled ?? false
             updateRequired = UpdateGate.required(build: UpdateGate.currentBuild, minimum: config.iosMinSupportedBuild)

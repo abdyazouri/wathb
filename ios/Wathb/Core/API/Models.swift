@@ -43,12 +43,14 @@ struct User: Decodable {
     let phone: String
     let role: String
     let isVerified: Bool
+    // Required (the server always sends them; backend test_required_flags_contract): a default here would skip a
+    // step, so a missing one is an error, never false.
     /// An admin reset the password: the user must choose a new one before anything else.
-    let mustChangePassword: Bool?
+    let mustChangePassword: Bool
     /// The account must accept the current consent (18+ and the privacy policy) before anything else.
-    let consentRequired: Bool?
+    let consentRequired: Bool
     /// The number was confirmed with a code sent by SMS.
-    let phoneVerified: Bool?
+    let phoneVerified: Bool
 }
 
 // MARK: - Jobs
@@ -390,7 +392,7 @@ struct ReportRequest: Encodable {
 
 struct ReportResponse: Decodable {
     let id: String
-    let blocked: Bool?
+    let blocked: Bool  // required (contract test): never a silent "not blocked"
     /// «وصل بلاغك، وسيراجعه فريق وَثْب.»
     let detail: String?
 }
@@ -428,7 +430,7 @@ struct AdminReport: Decodable, Identifiable, Hashable {
     let note: String?
     /// JOB or WORKER
     let targetType: String
-    let blocked: Bool?
+    let blocked: Bool  // required (contract test)
     let isTest: Bool?
     let createdAt: String
     let reporter: ReportPerson?
@@ -515,11 +517,13 @@ struct AppConfig: Decodable {
     let demoMode: Bool?
     /// Phone codes by SMS: code at registration, «نسيت كلمة السر؟», «تأكيد رقمي» (absent from an older server).
     let smsOtpEnabled: Bool?
-    let phoneVerificationRequired: Bool?
+    /// Required (contract test): a missing one must not skip the phone verification.
+    let phoneVerificationRequired: Bool
     /// «محفظة استلام الأجر» in the worker's account (absent from an older server: hidden).
     var wageWalletChoiceEnabled: Bool? = nil
-    /// The iPhone app's forced update: a lower build (CFBundleVersion) shows only «يجب تحديث التطبيق». 0 or absent: off.
-    var iosMinSupportedBuild: Int? = nil
+    /// The iPhone app's forced update: a lower build (CFBundleVersion) shows only «يجب تحديث التطبيق». 0: off.
+    /// Required (contract test): a missing one must not skip the forced update.
+    let iosMinSupportedBuild: Int
     /// The update button's link; empty or absent: the screen shows only the text.
     var iosAppStoreUrl: String? = nil
     /// «وَثْب يدفع عنكم» offered in the admin's programme form.

@@ -64,6 +64,29 @@ class TolerantJsonTest {
         }
     }
 
+    @Test fun `the flags that would skip a step are required even with a declared default`() {
+        val user = """{"id": 1, "phone": "+970599", "role": "WORKER", "is_verified": true, "date_joined": "2026-01-01",
+            "must_change_password": false, "consent_required": false, "phone_verified": true}"""
+        gson.fromJson(user, com.yawmiyati.app.data.api.UserResponse::class.java)
+        for (key in listOf("must_change_password", "consent_required", "phone_verified")) {
+            try {
+                gson.fromJson(user.replace("\"$key\"", "\"x_$key\""), com.yawmiyati.app.data.api.UserResponse::class.java)
+                fail(key)
+            } catch (e: JsonParseException) {
+                assertTrue(e.message!!.contains(key))
+            }
+        }
+        try {
+            gson.fromJson("""{"min_supported_version_code": 0}""", com.yawmiyati.app.data.api.AppConfigResponse::class.java)
+            fail("phone_verification_required")
+        } catch (e: JsonParseException) {
+            assertTrue(e.message!!.contains("phone_verification_required"))
+        }
+        // The safe side keeps its declared default: absent show hides the screen.
+        val s = gson.fromJson("""{"enabled": true, "merchant": {"wallet": "0599", "provider": "J"}}""", ReserveSummaryResponse::class.java)
+        assertFalse(s.show)
+    }
+
     @Test fun `the display-only list`() {
         assertTrue(DisplayOnly.allows("jobTitle"))
         assertFalse(DisplayOnly.allows("deadline"))

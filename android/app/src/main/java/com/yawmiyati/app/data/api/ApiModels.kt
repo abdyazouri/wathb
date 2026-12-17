@@ -58,11 +58,11 @@ data class UserResponse(
     @SerializedName("is_verified") val isVerified: Boolean,
     @SerializedName("date_joined") val dateJoined: String,
     /** An admin gave a temporary password; the user must choose a new one first. */
-    @SerializedName("must_change_password") val mustChangePassword: Boolean = false,
+    @field:Required @SerializedName("must_change_password") val mustChangePassword: Boolean = false,
     /** The account must accept the current consent before anything else (ConsentGate). */
-    @SerializedName("consent_required") val consentRequired: Boolean = false,
+    @field:Required @SerializedName("consent_required") val consentRequired: Boolean = false,
     /** The account confirmed its phone with an SMS code («رقم مؤكَّد»). */
-    @SerializedName("phone_verified") val phoneVerified: Boolean = false
+    @field:Required @SerializedName("phone_verified") val phoneVerified: Boolean = false
 )
 
 data class ChangePasswordRequest(
@@ -459,7 +459,7 @@ data class PaymentInfoResponse(
     @SerializedName("worker_name") val workerName: String,
     @SerializedName("worker_wallet") val workerWallet: String,
     @SerializedName("business_wallet") val businessWallet: String? = null,
-    @SerializedName("needs_wallet") val needsWallet: Boolean,
+    @field:Required @SerializedName("needs_wallet") val needsWallet: Boolean,
     val attempt: PaymentAttemptInfo? = null,
     /** Where the worker receives this wage, frozen at acceptance: "Jawwal Pay", "PalPay", «بنك فلسطين».
      *  Absent from older servers. */
@@ -552,7 +552,7 @@ data class ReportRequest(
 
 data class ReportResponse(
     val id: String,
-    val blocked: Boolean = false,
+    @field:Required val blocked: Boolean = false,
     val detail: String? = null,
 )
 
@@ -594,7 +594,7 @@ data class AdminReportResponse(
     @SerializedName("reason_display") val reasonDisplay: String? = null,
     val note: String? = null,
     @SerializedName("target_type") val targetType: String,
-    val blocked: Boolean = false,
+    @field:Required val blocked: Boolean = false,
     @SerializedName("is_test") val isTest: Boolean = false,
     @SerializedName("created_at") val createdAt: String,
     val reporter: ReportPerson? = null,
@@ -676,10 +676,10 @@ data class WalletProviderOption(val value: String, val name: String)
 /** GET/POST workers/wage-wallet/. verification: "sms" (a code to the registered number) or "password". */
 data class WageWalletResponse(
     val enabled: Boolean = false,
-    val provider: String = "JAWWAL_PAY",
+    @field:Required val provider: String = "JAWWAL_PAY",
     @SerializedName("provider_name") val providerName: String = "Jawwal Pay",
-    val wallet: String = "",
-    @SerializedName("uses_registered_phone") val usesRegisteredPhone: Boolean = true,
+    @field:Required val wallet: String = "",
+    @field:Required @SerializedName("uses_registered_phone") val usesRegisteredPhone: Boolean = true,
     val providers: List<WalletProviderOption> = emptyList(),
     val verification: String = "sms",
 )
