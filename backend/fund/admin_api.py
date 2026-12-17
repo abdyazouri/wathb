@@ -23,7 +23,7 @@ from django.utils import timezone
 from jobs import categories
 from programmes import ledger as L
 from programmes import payout
-from yawmiyati.money import format_money
+from yawmiyati.money import ar_date, format_money
 
 NOT_FOUND = {"detail": "غير موجود."}
 ERRORS = {
@@ -640,7 +640,7 @@ class FundProgrammeView(FundAdminView):
         weeks = list(ProgrammeWeek.objects.filter(programme=programme))
         current = next((w for w in weeks if w.status == WeekStatus.ACTIVE), None)
         if current and today <= current.week_start + datetime.timedelta(days=6):
-            state, label = "ACTIVE", f"مفعّل للأسبوع الذي يبدأ {current.week_start.isoformat()}"
+            state, label = "ACTIVE", f"مفعّل للأسبوع الذي يبدأ {ar_date(current.week_start)}"
         elif current:
             state, label = "SETTLING", "تسوية"
         else:

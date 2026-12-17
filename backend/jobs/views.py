@@ -18,6 +18,7 @@ from jobs.serializers import (
     JobListingCreateSerializer,
     JobApplicationSerializer,
 )
+from yawmiyati.money import ar_date
 from yawmiyati.request_ip import client_ip
 
 logger = logging.getLogger(__name__)
@@ -261,7 +262,7 @@ class AdminBusinessJobsView(APIView):
         _admin_audit(request, "job_created_by_admin", job, on_behalf_of_business=business.pk,
                      note=f"created by admin on behalf of business {business.pk}")
         _notify_business(job, NotificationType.JOB_CREATED_BY_ADMIN, f"أضاف مشرف وَثْب فرصة عمل باسمك: {job.title}",
-                         f"فرصة عمل يوم {job.work_date} محفوظة كمسودة في «فرص العمل». راجعها، وتُنشر بموافقتك.")
+                         f"فرصة عمل يوم {ar_date(job.work_date)} محفوظة كمسودة في «فرص العمل». راجعها، وتُنشر بموافقتك.")
         return Response(JobListingSerializer(job, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
@@ -320,7 +321,7 @@ class AdminJobPublishView(APIView):
                      previous_status=previous, version=job.version, reason=str(request.data.get("reason", ""))[:300])
         from notifications.models import NotificationType
         _notify_business(job, NotificationType.JOB_PUBLISHED_BY_ADMIN, f"نشر مشرف وَثْب فرصة عملك: {job.title}",
-                         f"فرصة عمل يوم {job.work_date} منشورة الآن ويراها العمال. تابع المتقدمين من «فرص العمل».")
+                         f"فرصة عمل يوم {ar_date(job.work_date)} منشورة الآن ويراها العمال. تابع المتقدمين من «فرص العمل».")
         return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
@@ -650,7 +651,7 @@ class AdminApplicationActionView(APIView):
         name = getattr(getattr(app.worker, "worker_profile", None), "full_name", "") or "عامل"
         done = "عرض مشرف وَثْب فرصة العمل على" if action_name == "offer" else "رفض مشرف وَثْب طلب"
         _notify_business(job, NotificationType.APPLICANT_DECIDED_BY_ADMIN, f"{done} {name}: {job.title}",
-                         f"{done} {name} نيابة عنكم، لفرصة عمل يوم {job.work_date}. التفاصيل في «طلبات التقدّم».")
+                         f"{done} {name} نيابة عنكم، لفرصة عمل يوم {ar_date(job.work_date)}. التفاصيل في «طلبات التقدّم».")
         return Response(JobApplicationSerializer(app).data)
 
 
@@ -673,9 +674,9 @@ def _notify_worker(worker, notification_type, job):
             "JOB_CANCELLED": f"تم إلغاء فرصة العمل: {job.title}",
         }
         bodies = {
-            "JOB_OFFER": f"اختارتك {job.business.legal_name} للعمل في '{job.title}' بتاريخ {job.work_date}. راجع الشروط وأكّد حضورك من «طلباتي».",
+            "JOB_OFFER": f"اختارتك {job.business.legal_name} للعمل في '{job.title}' بتاريخ {ar_date(job.work_date)}. راجع الشروط وأكّد حضورك من «طلباتي».",
             "APPLICATION_REJECTED": f"تم رفض طلبك لفرصة العمل '{job.title}'.",
-            "JOB_CANCELLED": f"أُلغيت فرصة العمل '{job.title}' بتاريخ {job.work_date}.",
+            "JOB_CANCELLED": f"أُلغيت فرصة العمل '{job.title}' بتاريخ {ar_date(job.work_date)}.",
         }
         with transaction.atomic():
             Notification.objects.create(

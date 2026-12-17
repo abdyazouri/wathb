@@ -307,14 +307,14 @@ def _notify(user, kind, title, body, seat):
 
 
 def _notify_request(seat, account):
-    from yawmiyati.money import format_money
+    from yawmiyati.money import format_money, to_arabic_indic
     from programmes.views import Fmt
     week, p = seat.week, seat.week.programme
     days = seat.share // share_per_day(p) // seat.capacity if share_per_day(p) and seat.capacity else 0
     cost = seat.capacity * days * p.reference_daily_wage
     wallet = settings.WATHB_MERCHANT_WALLET or "—"
     local = timezone.localtime(seat.deadline, GAZA)
-    when = f"{Fmt('ar').date(local.date())} الساعة {local:%H:%M}"
+    when = f"{Fmt('ar').date(local.date())} الساعة {to_arabic_indic(local.strftime('%H:%M'))}"
     body = (f"كلفة أسبوعكم في «{p.name}» الذي يبدأ {_date(week.first_day)}: {format_money(cost)} "
             f"({seat.capacity} × {days} أيام × الأجر المرجعي). الدعم {format_money(cost - seat.share)}، وحصتكم "
             f"{format_money(seat.share)}.")
