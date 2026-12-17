@@ -83,6 +83,18 @@ def _day_end(day):
     return datetime.datetime.combine(day, datetime.time(23, 59), tzinfo=weeks.GAZA)
 
 
+def _confirm_at(programme, day):
+    """When that day's completions confirm by the reserved-day rule (reserve.payouts.confirm_cutoff): 24 hours after
+    the day's end, or after a completion opened later than that (one opened by a move that came after the day's end)."""
+    from assignments.models import CompletionRecord, CompletionStatus
+    from reserve import payouts
+    at = _day_end(day) + datetime.timedelta(hours=24)
+    for record in CompletionRecord.objects.filter(status=CompletionStatus.SUBMITTED, assignment__job__work_date=day,
+                                                  assignment__job__programme=programme).select_related("assignment__job"):
+        at = max(at, payouts.confirm_cutoff(record.assignment.job, record.submitted_at))
+    return at
+
+
 def next_point(programme):
     """{"step", "label", "at", "day"} the next move goes to, or None when the programme is over."""
     clock = _clock(programme)
@@ -99,7 +111,7 @@ def next_point(programme):
         return {"step": "deadline", "label": f"{LABELS['deadline']} لأسبوع {_ar(week.first_day)}",
                 "at": week.deadline + STEP, "day": None}
     if clock.pending_confirm and clock.last_day:
-        at = _day_end(clock.last_day) + datetime.timedelta(hours=24) + STEP
+        at = _confirm_at(programme, clock.last_day) + STEP
         closes = " وإغلاق الأسبوع" if at >= week.closes_at else ""  # the close is 24 hours after the last work day
         return {"step": "next_day", "label": f"{LABELS['next_day']} من نهاية يوم {_ar(clock.last_day)}{closes}",
                 "at": at, "day": clock.last_day}
@@ -120,10 +132,15 @@ def advance(programme, actor):
     point = next_point(programme)
     if point is None:
         raise DemoError("انتهت أسابيع البرنامج.")
+    from reserve import demo_time
     with transaction.atomic():
         clock = DemoClock.objects.select_for_update().get(pk=_clock(programme).pk)
-        moment = max(point["at"], clock.now + STEP)  # the clock never goes back
+        moment = max(point["at"], clock.now + STEP, timezone.now() + STEP)  # the clock never goes back
         clock.now = moment
+        # The whole server follows (demo_time): every button, wage, payout, dispute and refund sees this moment.
+        clock.offset_seconds = int((moment - demo_time.real_now()).total_seconds())
+        if demo_time.installed():
+            demo_time.set_offset(datetime.timedelta(seconds=clock.offset_seconds))
         if point["step"] == "day_end":
             clock.last_day, clock.pending_confirm = point["day"], True
         elif point["step"] == "next_day":
@@ -157,10 +174,35 @@ def state(programme):
             "first_day": week.first_day.isoformat(), "last_day": week.last_day.isoformat(), "status": week.status,
             "status_display": week.get_status_display(),
             "seats": [f"{s.business.legal_name}: {s.get_status_display()}" for s in week.seats.select_related("business")],
-            "payouts": [f"{label}: {n}" for label, n in counts.items()],
+            # The apps draw these lines as they are: the counts, then where each opportunity of the week is.
+            "payouts": [f"{label}: {n}" for label, n in counts.items()] + _jobs(week),
             "refunds_due": ReserveRefund.objects.filter(account__programme=programme, status=RefundStatus.DUE).count(),
+            "jobs": _jobs(week),
         }
     return out
+
+
+def _jobs(week):
+    """Each opportunity of the week's members on its days, and where its day is: supported or not, the completion,
+    the wage and the payout (what the demo shows, so a stuck step names its cause)."""
+    from assignments.models import Assignment
+    rows = []
+    tasks = Assignment.objects.filter(job__business__reserve_seats__week=week, job__work_date__gte=week.first_day,
+                                      job__work_date__lte=week.last_day).select_related(
+        "job", "completion_record", "wage_obligation", "wage_obligation__reserve_payout").distinct().order_by("job__work_date")
+    for a in tasks:
+        record = getattr(a, "completion_record", None)
+        wage = getattr(a, "wage_obligation", None)
+        payout = getattr(wage, "reserve_payout", None) if wage else None
+        rows.append(" · ".join([
+            f"{_ar(a.job.work_date)} «{a.job.title}»",
+            "مدعومة" if a.job.programme_id == week.programme_id else "غير مدعومة",
+            f"المهمة: {a.get_status_display()}",
+            f"الإتمام: {record.get_status_display() if record else 'لم يُفتح'}",
+            f"الأجر: {wage.get_status_display() if wage else 'لا أجر'}",
+            f"الدفعة: {payout.get_status_display() if payout else 'لا دفعة'}",
+        ]))
+    return rows
 
 
 def _moment(value):

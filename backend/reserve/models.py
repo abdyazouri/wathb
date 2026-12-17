@@ -250,6 +250,8 @@ class DemoClock(models.Model):
     now = models.DateTimeField()
     last_day = models.DateField(null=True, blank=True, help_text="The last work day whose end was reached.")
     pending_confirm = models.BooleanField(default=False, help_text="That day's 24 hours have not been reached yet.")
+    offset_seconds = models.BigIntegerField(default=0, help_text="How far the demo service's clock is ahead of real "
+                                                                  "time (reserve/demo_time.py).")
 
 
 class AccountKind(models.TextChoices):
