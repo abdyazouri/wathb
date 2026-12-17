@@ -63,7 +63,7 @@ object TolerantJson : TypeAdapterFactory {
                     try {
                         return delegate.fromJsonTree(current)?.also { fill(gson, it as Any, fields) }
                     } catch (e: JsonParseException) {
-                        if (e.message.orEmpty().startsWith(DecodingErrors.MESSAGE)) throw e  // a nested model's own
+                        if (e is DecodingException) throw e  // a nested model's own
                         // The field named in Gson's path; without one (a number that is not one), the first field
                         // whose removal lets the object read.
                         val name = PATH.find(e.message.orEmpty())?.groupValues?.get(1)?.takeIf { current.has(it) }
@@ -142,20 +142,46 @@ object DisplayOnly {
     fun allows(name: String): Boolean = name.lowercase().let { k -> endings.any { k.endsWith(it) } } && !isMoney(name)
 }
 
-/** «ردّ غير متوقع من الخادم.» with the key path, for every screen. */
+/**
+ * An answer that cannot be read. Workers and businesses see «ردّ غير متوقع من الخادم.» with a short code they can send
+ * us ("A-3F9A2C", the same for the same path, FNV-1a); the admin screens (AdminRepository) and Debug builds show the key
+ * path; the log has the path under the code.
+ */
+class DecodingException(val path: String, cause: Throwable? = null) :
+    JsonParseException(DecodingErrors.text(path, DecodingErrors.showPath), cause) {
+    val code: String get() = DecodingErrors.code(path)
+}
+
 object DecodingErrors {
     const val MESSAGE = "ردّ غير متوقع من الخادم."
 
-    fun missing(model: Class<*>, field: String) = JsonParseException("$MESSAGE\nحقل ناقص: \$.$field (${model.simpleName})")
+    /** Debug builds show the path on every screen. */
+    var showPath: Boolean = runCatching { com.yawmiyati.app.BuildConfig.DEBUG }.getOrDefault(false)
+
+    fun missing(model: Class<*>, field: String) = log(DecodingException("حقل ناقص: \$.$field (${model.simpleName})"))
 
     fun unreadable(model: Class<*>, field: String, cause: Throwable?) =
-        JsonParseException("$MESSAGE\nقيمة غير صالحة: \$.$field (${model.simpleName})", cause)
+        log(DecodingException("قيمة غير صالحة: \$.$field (${model.simpleName})", cause))
 
+    fun text(path: String, withPath: Boolean) =
+        if (withPath) "$MESSAGE\n$path" else "$MESSAGE\nرمز الخطأ: ${code(path)}"
+
+    fun code(path: String): String {
+        var hash = 2166136261L
+        for (b in path.toByteArray(Charsets.UTF_8)) hash = ((hash xor (b.toLong() and 0xFF)) * 16777619L) and 0xFFFFFFFFL
+        return "A-" + "%06X".format(java.util.Locale.ROOT, hash and 0xFFFFFF)
+    }
+
+    private fun log(e: DecodingException): DecodingException {
+        runCatching { android.util.Log.w("WathbDecoding", "Unreadable answer ${e.code}: ${e.path}") }
+        return e
+    }
+
+    /** The admin screens: always the path. */
     fun adminMessage(e: Throwable): String? {
+        if (e is DecodingException) return text(e.path, true)
         if (e !is JsonParseException && e !is IllegalStateException) return null
-        val text = e.message.orEmpty()
-        if (text.startsWith(MESSAGE)) return text
-        val detail = text.substringAfter("Exception: ").take(200)
+        val detail = e.message.orEmpty().substringAfter("Exception: ").take(200)
         return if (detail.isBlank()) MESSAGE else "$MESSAGE\n$detail"
     }
 }

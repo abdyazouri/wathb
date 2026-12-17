@@ -59,6 +59,11 @@ enum TolerantDecoding {
         #endif
     }
 
+    /// Every build: the code a user may send us, with the endpoint and key path it stands for (no personal data).
+    static func logFailure(_ detail: String, code: String) {
+        log.error("Unreadable answer \(code, privacy: .public): \(detail, privacy: .public)")
+    }
+
     static func logRepaired(_ paths: [String], _ endpoint: String) {
         #if DEBUG
         log.notice("Defaults put in \(endpoint, privacy: .public): \(paths.joined(separator: ", "), privacy: .public)")

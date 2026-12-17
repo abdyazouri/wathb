@@ -61,11 +61,18 @@ final class TolerantDecodingTests: XCTestCase {
         XCTAssertFalse(DisplayOnly.allows("amountDisplay"))
     }
 
-    func testTheKeyPathIsShownToEveryone() {
+    func testThePathForAdminsAndDebugACodeForEveryoneElse() {
         let detail = "wages/: حقل ناقص: $.results[0].amount"
-        XCTAssertEqual(APIError.text("ردّ غير متوقع من الخادم.", detail: detail, role: "WORKER"),
-                       "ردّ غير متوقع من الخادم.\n\(detail)")
-        XCTAssertEqual(APIError.text("ردّ غير متوقع من الخادم.", detail: nil, role: "ADMIN"), "ردّ غير متوقع من الخادم.")
+        let message = "ردّ غير متوقع من الخادم."
+        XCTAssertEqual(APIError.text(message, detail: detail, role: "ADMIN", debug: false), "\(message)\n\(detail)")
+        XCTAssertEqual(APIError.text(message, detail: detail, role: "WORKER", debug: true), "\(message)\n\(detail)")
+        let worker = APIError.text(message, detail: detail, role: "WORKER", debug: false)
+        XCTAssertEqual(worker, "\(message)\nرمز الخطأ: \(APIError.code(detail))")
+        XCTAssertFalse(worker.contains("$.results"))
+        XCTAssertEqual(APIError.code(detail), APIError.code(detail))  // stable: a code a user sends matches the log
+        XCTAssertNotEqual(APIError.code(detail), APIError.code("wages/: حقل ناقص: $.results[0].id"))
+        XCTAssertTrue(APIError.code(detail).hasPrefix("I-"))
+        XCTAssertEqual(APIError.text(message, detail: nil, role: "BUSINESS", debug: false), message)
     }
 
     func testTheOldSmsBugWouldNowNameItsField() {

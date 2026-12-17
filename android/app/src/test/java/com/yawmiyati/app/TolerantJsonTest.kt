@@ -25,9 +25,8 @@ class TolerantJsonTest {
         try {
             gson.fromJson(json, WageObligationResponse::class.java)
             fail("read: $json")
-        } catch (e: JsonParseException) {
-            val m = e.message.orEmpty()
-            assertTrue(m, m.startsWith(DecodingErrors.MESSAGE) && m.contains(path))
+        } catch (e: com.yawmiyati.app.data.api.DecodingException) {
+            assertTrue(e.path, e.path.contains(path))
         }
     }
 
@@ -58,10 +57,22 @@ class TolerantJsonTest {
                 "committed": $m, "held": $m, "total": $m, "seats": [], "refunds": [], "entries": []}]}""",
                 ReserveSummaryResponse::class.java)
             fail("read")
-        } catch (e: JsonParseException) {
-            assertTrue(e.message!!.contains("\$.amount"))
-            assertEquals(e.message, DecodingErrors.adminMessage(e))
+        } catch (e: com.yawmiyati.app.data.api.DecodingException) {
+            assertTrue(e.path.contains("\$.amount"))
+            assertEquals("${DecodingErrors.MESSAGE}\n${e.path}", DecodingErrors.adminMessage(e))
         }
+    }
+
+    @Test fun `workers and businesses see a code, admins and Debug builds the path`() {
+        val path = "حقل ناقص: \$.amount (MoneyAmount)"
+        val code = DecodingErrors.code(path)
+        assertTrue(code.matches(Regex("A-[0-9A-F]{6}")))
+        assertEquals(code, DecodingErrors.code(path))  // stable: a code a user sends matches the log
+        assertEquals("${DecodingErrors.MESSAGE}\nرمز الخطأ: $code", DecodingErrors.text(path, false))
+        assertFalse(DecodingErrors.text(path, false).contains("\$.amount"))
+        assertEquals("${DecodingErrors.MESSAGE}\n$path", DecodingErrors.text(path, true))
+        assertEquals("${DecodingErrors.MESSAGE}\n$path",
+            DecodingErrors.adminMessage(com.yawmiyati.app.data.api.DecodingException(path)))
     }
 
     @Test fun `the flags that would skip a step are required even with a declared default`() {
@@ -72,15 +83,15 @@ class TolerantJsonTest {
             try {
                 gson.fromJson(user.replace("\"$key\"", "\"x_$key\""), com.yawmiyati.app.data.api.UserResponse::class.java)
                 fail(key)
-            } catch (e: JsonParseException) {
-                assertTrue(e.message!!.contains(key))
+            } catch (e: com.yawmiyati.app.data.api.DecodingException) {
+                assertTrue(e.path.contains(key))
             }
         }
         try {
             gson.fromJson("""{"min_supported_version_code": 0}""", com.yawmiyati.app.data.api.AppConfigResponse::class.java)
             fail("phone_verification_required")
-        } catch (e: JsonParseException) {
-            assertTrue(e.message!!.contains("phone_verification_required"))
+        } catch (e: com.yawmiyati.app.data.api.DecodingException) {
+            assertTrue(e.path.contains("phone_verification_required"))
         }
         // The safe side keeps its declared default: absent show hides the screen.
         val s = gson.fromJson("""{"enabled": true, "merchant": {"wallet": "0599", "provider": "J"}}""", ReserveSummaryResponse::class.java)
