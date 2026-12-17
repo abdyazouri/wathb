@@ -29,3 +29,7 @@ urlpatterns += [
 urlpatterns += [
     path("weeks/", v.WeeksView.as_view(), name="reserve-weeks"),
 ]
+urlpatterns += [
+    path("payouts/batch/<slug:key>/", v.PayoutProviderActionView.as_view(), name="reserve-payout-batch-action"),
+    path("payouts/<int:pk>/actions/<slug:key>/", v.PayoutProviderActionView.as_view(), name="reserve-payout-action"),
+]

@@ -105,6 +105,7 @@ class ClaimRejectView(APIView):
 
 def payout_json(p):
     from accounts import wage_wallet
+    from wages.payments.collect import payout_actions
     from reserve.payouts import _open_dispute
     worker = p.obligation.assignment.worker
     profile = getattr(worker, "worker_profile", None)
@@ -118,6 +119,7 @@ def payout_json(p):
             "payee_provider_name": wage_wallet.provider_name(p.payee_provider),
             "due_at": p.due_at.isoformat(), "overdue": p.status == "QUEUED" and p.due_at < timezone.now(),
             "dispute_open": p.status == "HELD" and _open_dispute(p.obligation.assignment),
+            "actions": payout_actions(p),  # provider buttons (wages/payments/collect.py): none until it is on
             "decision_note": p.decision_note,
             "wage_status": p.obligation.status,
             "transfers": [{"reference": t.reference, "fee": money(t.fee), "sent_at": t.sent_at.isoformat(),
@@ -344,7 +346,8 @@ class RulesView(APIView):
 
     def get(self, request):
         from reserve import texts
-        return Response({"rules": texts.rules(), "texts": texts.admin()})
+        from wages.payments.collect import batch_actions
+        return Response({"rules": texts.rules(), "texts": texts.admin(), "payout_batch_actions": batch_actions()})
 
 
 # ── demo only (DEMO_MODE): walk a programme's reserve cycle ───────────────────────
@@ -378,3 +381,24 @@ class DemoClockView(APIView):
             return Response(demo.advance(self._programme(request.data.get("programme")), request.user))
         except demo.DemoError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class PayoutProviderActionView(APIView):
+    """POST payouts/<id>/actions/<key>/ or payouts/batch/<key>/: a provider action the server offered (single or batch
+    payout through Jawwal Pay). {"message"} to show. Audited."""
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, key, pk=None):
+        from reserve.models import WagePayout
+        from wages.payments import collect
+        try:
+            if pk is None:
+                message = collect.run_batch_action(key, request.user)
+            else:
+                payout = WagePayout.objects.filter(pk=pk).first()
+                if payout is None:
+                    return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+                message = collect.run_payout_action(payout, key, request.user)
+        except collect.ActionError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"message": message})

@@ -98,6 +98,7 @@ struct WagePaymentView: View {
                     LoadingView().frame(height: 300)
                 } else if let info {
                     summary(info)
+                    if let card = info.collect, !paid { ServerCardView(card: card) { await load() } }
                     if info.mode == "wathb" {
                         if let note = info.wathbNote, !note.isEmpty { Note(text: note, background: Brand.note) }
                         Text("حالة الأجر: \(businessWageLabel(info.status))").font(.wathb(16))

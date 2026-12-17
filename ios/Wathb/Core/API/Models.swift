@@ -286,6 +286,8 @@ struct PaymentInfo: Decodable {
     let mode: String              // automatic | manual | wathb (paid by Wathb from the reserved balance)
     /// mode wathb: the sentence to show instead of the transfer, from the server.
     var wathbNote: String? = nil
+    /// Paying through a provider (a code, a reference, a link): the card the server sends (null until it is on).
+    var collect: ServerCard? = nil
     let status: String
     let payable: Bool
     let amount: Int               // agorot
