@@ -1,0 +1,64 @@
+"""run_cycle does everything run_fund_check does, so the existing Cron Job (wathb-fund-check) can run it instead: the
+category fallbacks, the Wednesday check (recorded as SCHEDULE), the settlement when no check is due, the evening
+reminders, the fund emails, the SMS sent synchronously (the command ends when it returns) and the HotSMS account
+check; plus the reserved wage balance, supported days' completions and the 24-hour auto-confirm."""
+import datetime
+from unittest import mock
+
+from django.core.management import call_command
+from django.test import TestCase
+
+from fund.models import CheckTrigger
+
+STEPS = {
+    "fallbacks": "fund.services.apply_fallbacks",
+    "reminders": "fund.daily.send_reminders",
+    "emails": "fund.mailer.send_due",
+    "sms_now": "sms.outbox.run_due",
+    "sms_thread": "sms.outbox.send_due",
+    "hotsms_check": "sms.monitor.check_due",
+    "settle": "fund.weekly.settle_due",
+    "check": "fund.weekly.run_check",
+    "due": "fund.weekly.due_check",
+    "reserve": "reserve.cycle.tick",
+    "completions": "assignments.supported_days.open_completions",
+    "auto_confirm": "assignments.supported_days.auto_confirm_all",
+}
+
+
+class RunCycleTests(TestCase):
+    def run_command(self, due=None):
+        mocks = {}
+        patches = [mock.patch(target, return_value=0) for target in STEPS.values()]
+        for name, p in zip(STEPS, patches):
+            mocks[name] = p.start()
+        mocks["due"].return_value = due
+        try:
+            call_command("run_cycle", stdout=open("/dev/null", "w"))
+        finally:
+            for p in patches:
+                p.stop()
+        return mocks
+
+    def test_everything_run_fund_check_does_and_more(self):
+        m = self.run_command(due=None)
+        for name in ("fallbacks", "reminders", "emails", "sms_now", "hotsms_check", "settle", "reserve",
+                     "completions", "auto_confirm"):
+            self.assertEqual(m[name].call_count, 1, name)
+        self.assertEqual(m["sms_thread"].call_count, 0)  # never a background thread from the command
+        self.assertEqual(m["check"].call_count, 0)
+
+    def test_the_wednesday_check_is_recorded_as_scheduled(self):
+        saturday = datetime.date(2026, 12, 19)
+        m = self.run_command(due=saturday)
+        m["check"].assert_called_once_with(saturday, CheckTrigger.SCHEDULE)
+        self.assertEqual(m["settle"].call_count, 0)
+
+    def test_from_app_config_the_sms_go_on_a_thread_and_the_check_is_lazy(self):
+        from fund import weekly
+        with mock.patch("sms.outbox.send_due") as thread, mock.patch("sms.outbox.run_due") as now, \
+                mock.patch("fund.weekly.due_check", return_value=datetime.date(2026, 12, 19)), \
+                mock.patch("fund.weekly.run_check") as check:
+            weekly.lazy()
+        self.assertEqual((thread.call_count, now.call_count), (1, 0))
+        check.assert_called_once_with(datetime.date(2026, 12, 19), CheckTrigger.LAZY)

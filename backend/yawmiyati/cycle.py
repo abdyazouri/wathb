@@ -17,11 +17,12 @@ logger = logging.getLogger(__name__)
 LOCK = "yawmiyati-cycle"
 
 
-def run(now=None):
+def run(now=None, scheduled=False):
+    """scheduled: from manage.py run_cycle (the check recorded as SCHEDULE; the SMS sent here, not on a thread)."""
     from assignments import supported_days
     from fund import weekly
     now = now or timezone.now()
-    weekly.lazy(now)
+    weekly.lazy(now, scheduled=scheduled)
     for step in (supported_days.open_completions, supported_days.auto_confirm_all):
         try:
             step(now)
