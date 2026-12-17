@@ -101,6 +101,9 @@ class SmsAccount(models.Model):
     low_credit_alerted_on = models.DateField(null=True, blank=True)
     webhook_alerted_on = models.DateField(null=True, blank=True)
     otp_cap_alerted_on = models.DateField(null=True, blank=True)
+    # «IP not allowed» (HotSMS 1402): the outbound IP last reported to the admins, and when.
+    ip_alerted_at = models.DateTimeField(null=True, blank=True)
+    ip_alerted = models.CharField(max_length=45, blank=True, default="")
 
     @classmethod
     def get(cls):

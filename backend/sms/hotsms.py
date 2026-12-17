@@ -78,7 +78,17 @@ def call(method, path, json=None, params=None):
         payload = None
     answer = Answer(r.status_code, payload)
     logger.info("HotSMS %s %s: HTTP %s, code %s", method, path, r.status_code, answer.code)
+    if ip_refused(answer):
+        from sms import ip_alert
+        ip_alert.report(answer)  # the admins at once, with the server's outbound IP; never breaks the call
     return answer
+
+
+IP_NOT_ALLOWED = 1402
+
+
+def ip_refused(answer):
+    return answer.http_status == 403 and answer.code == IP_NOT_ALLOWED
 
 
 def send(mobile, message):
@@ -115,6 +125,7 @@ def deliveries(limit=20):
 ERRORS = {
     1004: "رفضت HotSMS الرمز: راجع HOTSMS_API_TOKEN (انسخه من البوابة: Settings > Security).",
     1401: "خدمة الـAPI غير مفعّلة على حساب HotSMS.",
+    1402: "رفضت HotSMS عنوان IP الخادم (1402): أضفه في بوابة HotSMS (Settings > Security). أُرسل العنوان للمشرفين.",
     1703: "لا رقم جوال مسجّل في حساب HotSMS لتصله الرسالة التجريبية.",
 }
 
