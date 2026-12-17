@@ -63,3 +63,28 @@ class SectorTests(APITestCase):
         r = self.client.post(reverse("admin-business-jobs", args=[self.bp.pk]),
                              job_body(category="CLEANING", work_date=day), format="json")
         self.assertEqual(r.status_code, 400)
+
+
+class OldAppTests(APITestCase):
+    """An app before the sector picker sends no category: a programme business still posts on its programme days."""
+
+    def setUp(self):
+        self.user, self.bp = make_business("+970599720031")  # no sector of its own, as a business that registered
+        self.client.force_authenticate(self.user)
+        start = timezone.localdate() + DAY
+        self.programme = make_programme(start=start, weeks=4, category="FOOD", name="دعم المطاعم")
+        programme_services.add_business(self.programme, self.bp, start)
+        self.day = str(start + 2 * DAY)
+
+    def test_no_category_takes_the_programmes_sector(self):
+        r = self.client.post(reverse("job-list"), job_body(work_date=self.day), format="json")
+        self.assertEqual((r.status_code, r.data["category"]), (201, "FOOD"), r.data)
+
+    def test_outside_the_programme_its_own_or_other(self):
+        r = self.client.post(reverse("job-list"), job_body(work_date=str(timezone.localdate())), format="json")
+        self.assertEqual((r.status_code, r.data["category"]), (201, "OTHER"), r.data)
+
+    def test_an_edit_moving_into_the_programme_follows_its_sector(self):
+        r = self.client.post(reverse("job-list"), job_body(work_date=str(timezone.localdate())), format="json")
+        edit = self.client.patch(reverse("job-detail", args=[r.data["id"]]), {"work_date": self.day}, format="json")
+        self.assertEqual((edit.status_code, edit.data["category"]), (200, "FOOD"), edit.data)

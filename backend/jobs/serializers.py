@@ -95,9 +95,17 @@ class JobListingCreateSerializer(serializers.ModelSerializer):
         if start and end and end <= start:
             raise serializers.ValidationError({"end_time": "يجب أن يكون وقت الانتهاء بعد وقت البدء."})
         business = self.context.get("business") or getattr(self.instance, "business", None)
-        if self.instance is None and "category" not in self.initial_data and business is not None:
-            # The sector defaults to the business's own (OTHER when it has none).
-            attrs["category"] = business.category if categories.choosable(business.category) else categories.OTHER
+        if "category" not in self.initial_data and business is not None:
+            # No sector sent (an app before the sector picker, or a client that leaves it to the server): the sector
+            # of the programme the business is in on that day, else the business's own, else OTHER. On an edit, only
+            # when the date moves into a programme of another sector.
+            day = attrs.get("work_date", getattr(self.instance, "work_date", None))
+            programme = programme_sector(business, day)
+            if self.instance is None:
+                own = business.category if categories.choosable(business.category) else categories.OTHER
+                attrs["category"] = programme or own
+            elif programme and programme != self.instance.category:
+                attrs["category"] = programme
         # A new or changed category: an active one (a stopped one stays on the opportunities that have it).
         if "category" in attrs and attrs["category"] != getattr(self.instance, "category", None) \
                 and not categories.choosable(attrs["category"]):
@@ -107,6 +115,18 @@ class JobListingCreateSerializer(serializers.ModelSerializer):
         if error:
             raise serializers.ValidationError({"category": error})
         return attrs
+
+
+def programme_sector(business, work_date):
+    """The active sector of the programme the business is in on that day, or None."""
+    if business is None or work_date is None:
+        return None
+    from programmes.models import ProgrammeBusiness
+    for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme"):
+        sector = m.programme.category
+        if m.covers(work_date) and sector and categories.choosable(sector):
+            return sector
+    return None
 
 
 def sector_error(business, category, work_date):
