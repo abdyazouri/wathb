@@ -96,12 +96,16 @@ struct ApplicantsView: View {
         .card()
     }
 
-    private func label(_ s: String) -> String {
+    private func label(_ s: String) -> String { ApplicantsView.label(s) }
+
+    private func color(_ s: String) -> Color { ApplicantsView.color(s) }
+
+    static func label(_ s: String) -> String {
         ["PENDING": "بانتظار ردّك", "OFFERED": "عُرض عليه", "ACCEPTED": "قبل", "REJECTED": "مرفوض",
          "WITHDRAWN": "انسحب", "EXPIRED": "انتهت المهلة", "CANCELLED": "ملغى"][s] ?? StatusLabels.unmapped
     }
 
-    private func color(_ s: String) -> Color {
+    static func color(_ s: String) -> Color {
         switch s {
         case "PENDING": return Brand.secondary
         case "OFFERED": return Brand.primary

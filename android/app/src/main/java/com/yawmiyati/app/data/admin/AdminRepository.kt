@@ -8,6 +8,8 @@ import com.yawmiyati.app.data.api.AdminWorkerActionRequest
 import com.yawmiyati.app.data.api.AdminWorkerProfile
 import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.api.ApiErrors
+import com.yawmiyati.app.data.api.ApplicationActionRequest
+import com.yawmiyati.app.data.api.JobApplicationResponse
 import com.yawmiyati.app.data.api.AdminPublishRequest
 import com.yawmiyati.app.data.api.JobCreateRequest
 import com.yawmiyati.app.data.api.JobListingResponse
@@ -107,6 +109,22 @@ class AdminRepository {
         } catch (e: Exception) {
             AdminResult.Error(networkMessage(e))
         }
+    }
+
+    suspend fun jobApplications(jobId: String): AdminResult<List<JobApplicationResponse>> = try {
+        val response = api.jobApplications(jobId)
+        if (response.isSuccessful) AdminResult.Success(response.body()!!.results)
+        else AdminResult.Error(parseError(response.errorBody()?.string()), response.code() == 401)
+    } catch (e: Exception) {
+        AdminResult.Error(networkMessage(e))
+    }
+
+    suspend fun actOnApplication(jobId: String, appId: String, action: String): AdminResult<JobApplicationResponse> = try {
+        val response = api.actOnApplication(jobId, appId, ApplicationActionRequest(action))
+        if (response.isSuccessful) AdminResult.Success(response.body()!!)
+        else AdminResult.Error(parseError(response.errorBody()?.string()), response.code() == 401)
+    } catch (e: Exception) {
+        AdminResult.Error(networkMessage(e))
     }
 
     suspend fun publishJobForBusiness(jobId: String, version: Int, reason: String): AdminResult<JobListingResponse> {

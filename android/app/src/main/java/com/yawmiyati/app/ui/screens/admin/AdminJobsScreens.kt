@@ -196,7 +196,8 @@ internal fun JobStatusBadge(status: String) {
 fun AdminJobDetailScreen(
     job: JobListingResponse,
     onBack: () -> Unit,
-    onPublish: (JobListingResponse) -> Unit
+    onPublish: (JobListingResponse) -> Unit,
+    onOpenApplicants: (JobListingResponse) -> Unit = {}
 ) {
     Scaffold(topBar = { AdminTopBar("تفاصيل فرصة العمل", onBack) }) { padding ->
         Column(
@@ -213,6 +214,10 @@ fun AdminJobDetailScreen(
                 Button(onClick = { onPublish(job) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text("نشر نيابة عن المنشأة")
                 }
+            } else {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { onOpenApplicants(job) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) { Text("المتقدّمون (نيابة عن المنشأة)") }
             }
         }
     }

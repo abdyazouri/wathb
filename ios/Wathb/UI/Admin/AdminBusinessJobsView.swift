@@ -147,6 +147,11 @@ struct AdminJobDetailView: View {
                     .padding(.top, 8)
                 }
                 if published { Text("نُشرت فرصة العمل وأُبلغت المنشأة").font(.wathb(14)).foregroundStyle(Brand.primary) }
+                if !job.isDraft || published {
+                    NavigationLink { AdminApplicantsView(job: job) } label: { Label("المتقدّمون (نيابة عن المنشأة)", systemImage: "person.2") }
+                        .buttonStyle(OutlineButtonStyle())
+                        .padding(.top, 8)
+                }
             }
             .padding(20)
         }

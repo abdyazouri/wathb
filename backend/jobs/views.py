@@ -410,30 +410,35 @@ class JobApplicationListView(generics.ListAPIView):
     serializer_class = JobApplicationSerializer
 
     def get_queryset(self):
-        from django.db.models import Count, Q
-        from django.utils import timezone
         try:
             job = JobListing.objects.get(pk=self.kwargs["pk"], business__user=self.request.user)
         except JobListing.DoesNotExist:
             return JobApplication.objects.none()
-        # «الأقل أيامًا هذا الشهر» first: paid days the worker confirmed (VERIFIED_PAID), by work date in
-        # this Gaza month. Not the optional attendance button, which many never press.
-        month_start = timezone.localdate().replace(day=1)
-        return (
-            exclude_blocked_applicants(JobApplication.objects.filter(job=job), self.request.user)
-            .select_related("worker", "worker__worker_profile")
-            .annotate(
-                paid_days_this_month=Count(
-                    "worker__assignments",
-                    filter=Q(
-                        worker__assignments__wage_obligation__status="VERIFIED_PAID",
-                        worker__assignments__job__work_date__gte=month_start,
-                    ),
-                    distinct=True,
-                )
+        return applicants_for(job, self.request.user)
+
+
+def applicants_for(job, business_user):
+    """A job's applications in the business's order (and an admin's acting for it)."""
+    from django.db.models import Count, Q
+    from django.utils import timezone
+    # «الأقل أيامًا هذا الشهر» first: paid days the worker confirmed (VERIFIED_PAID), by work date in
+    # this Gaza month. Not the optional attendance button, which many never press.
+    month_start = timezone.localdate().replace(day=1)
+    return (
+        exclude_blocked_applicants(JobApplication.objects.filter(job=job), business_user)
+        .select_related("worker", "worker__worker_profile")
+        .annotate(
+            paid_days_this_month=Count(
+                "worker__assignments",
+                filter=Q(
+                    worker__assignments__wage_obligation__status="VERIFIED_PAID",
+                    worker__assignments__job__work_date__gte=month_start,
+                ),
+                distinct=True,
             )
-            .order_by("paid_days_this_month", "applied_at")
         )
+        .order_by("paid_days_this_month", "applied_at")
+    )
 
 
 class WorkerApplicationListView(generics.ListAPIView):
@@ -494,42 +499,9 @@ class ApplicationActionView(APIView):
                 app = JobApplication.objects.get(pk=app_id, job=job)
             except (JobListing.DoesNotExist, JobApplication.DoesNotExist):
                 return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-
-            action_name = request.data.get("action")
-            if action_name == "offer":
-                if app.status != ApplicationStatus.PENDING:
-                    return Response({"detail": "الطلب ليس قيد الانتظار."}, status=status.HTTP_400_BAD_REQUEST)
-                with transaction.atomic():
-                    app.status = ApplicationStatus.OFFERED
-                    app.reviewed_at = timezone.now()
-                    app.save(update_fields=["status", "reviewed_at"])
-                    from assignments.models import Assignment, AssignmentStatus
-                    assignment, created = Assignment.objects.get_or_create(
-                        job=job,
-                        worker=app.worker,
-                        defaults={
-                            "application": app,
-                            "terms_snapshot": {},
-                            "status": AssignmentStatus.OFFERED,
-                        },
-                    )
-                    if not created:
-                        assignment.status = AssignmentStatus.OFFERED
-                        assignment.save(update_fields=["status"])
-                _notify_worker(app.worker, "JOB_OFFER", job)
-            elif action_name == "reject":
-                if app.status not in (ApplicationStatus.PENDING, ApplicationStatus.OFFERED):
-                    return Response({"detail": "لا يمكن الرفض في هذه المرحلة."}, status=status.HTTP_400_BAD_REQUEST)
-                with transaction.atomic():
-                    app.status = ApplicationStatus.REJECTED
-                    app.reviewed_at = timezone.now()
-                    app.save(update_fields=["status", "reviewed_at"])
-                    # «سحب العرض»: the offer must not stay acceptable.
-                    _close_open_offer(app, "CANCELLED", "سحب صاحب العمل العرض.")
-                _notify_worker(app.worker, "APPLICATION_REJECTED", job)
-            else:
-                return Response({"detail": "الإجراء غير صالح. الخيارات: offer أو reject."}, status=status.HTTP_400_BAD_REQUEST)
-
+            error = decide_application(job, app, request.data.get("action"))
+            if error:
+                return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
             return Response(JobApplicationSerializer(app).data)
 
         elif user.role == Role.WORKER:
@@ -562,6 +534,88 @@ class ApplicationActionView(APIView):
             return Response({"detail": "لا يمكن الحذف في هذه المرحلة."}, status=status.HTTP_400_BAD_REQUEST)
         app.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def decide_application(job, app, action_name):
+    """The business's «عرض فرصة العمل» (offer) or «رفض» on an application, the same for the business and for an admin
+    acting on its behalf. Returns an Arabic error, or None. No offer once the opportunity has all its workers (the
+    worker's acceptance checks the same, with the job locked)."""
+    if action_name == "offer":
+        if app.status != ApplicationStatus.PENDING:
+            return "الطلب ليس قيد الانتظار."
+        with transaction.atomic():
+            locked = JobListing.objects.select_for_update().get(pk=job.pk)
+            if locked.places_taken() >= locked.num_workers_needed:
+                return "اكتمل عدد العمال المطلوب لفرصة العمل هذه."
+            app.status = ApplicationStatus.OFFERED
+            app.reviewed_at = timezone.now()
+            app.save(update_fields=["status", "reviewed_at"])
+            from assignments.models import Assignment, AssignmentStatus
+            assignment, created = Assignment.objects.get_or_create(
+                job=job,
+                worker=app.worker,
+                defaults={
+                    "application": app,
+                    "terms_snapshot": {},
+                    "status": AssignmentStatus.OFFERED,
+                },
+            )
+            if not created:
+                assignment.status = AssignmentStatus.OFFERED
+                assignment.save(update_fields=["status"])
+        _notify_worker(app.worker, "JOB_OFFER", job)
+        return None
+    if action_name == "reject":
+        if app.status not in (ApplicationStatus.PENDING, ApplicationStatus.OFFERED):
+            return "لا يمكن الرفض في هذه المرحلة."
+        with transaction.atomic():
+            app.status = ApplicationStatus.REJECTED
+            app.reviewed_at = timezone.now()
+            app.save(update_fields=["status", "reviewed_at"])
+            # «سحب العرض»: the offer must not stay acceptable.
+            _close_open_offer(app, "CANCELLED", "سحب صاحب العمل العرض.")
+        _notify_worker(app.worker, "APPLICATION_REJECTED", job)
+        return None
+    return "الإجراء غير صالح. الخيارات: offer أو reject."
+
+
+class AdminJobApplicationsView(generics.ListAPIView):
+    """GET admin/jobs/<id>/applications/: the applicants of a business's opportunity, as the business sees them
+    (the same order: fewest paid days this month first; workers the business blocked left out)."""
+    permission_classes = [IsAdminRole]
+    serializer_class = JobApplicationSerializer
+
+    def get_queryset(self):
+        job = JobListing.objects.filter(pk=self.kwargs["pk"]).select_related("business__user").first()
+        if job is None:
+            return JobApplication.objects.none()
+        return applicants_for(job, job.business.user)
+
+
+class AdminApplicationActionView(APIView):
+    """PATCH admin/jobs/<id>/applications/<app id>/ {"action": "offer"|"reject"}: the admin decides on the business's
+    behalf, under exactly its rules (decide_application). Audited (actor: the admin, on behalf of the business), and
+    the business is notified."""
+    permission_classes = [IsAdminRole]
+
+    def patch(self, request, pk, app_id):
+        from notifications.models import NotificationType
+        job = JobListing.objects.filter(pk=pk).select_related("business__user").first()
+        app = JobApplication.objects.filter(pk=app_id, job=job).select_related("worker__worker_profile").first() \
+            if job else None
+        if app is None:
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        action_name = request.data.get("action")
+        error = decide_application(job, app, action_name)
+        if error:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
+        _admin_audit(request, f"application_{action_name}_by_admin", job, on_behalf_of_business=job.business_id,
+                     application_id=str(app.pk), worker_id=str(app.worker_id))
+        name = getattr(getattr(app.worker, "worker_profile", None), "full_name", "") or "عامل"
+        done = "عرض مشرف وَثْب فرصة العمل على" if action_name == "offer" else "رفض مشرف وَثْب طلب"
+        _notify_business(job, NotificationType.APPLICANT_DECIDED_BY_ADMIN, f"{done} {name}: {job.title}",
+                         f"{done} {name} نيابة عنكم، لفرصة عمل يوم {job.work_date}. التفاصيل في «طلبات التقدّم».")
+        return Response(JobApplicationSerializer(app).data)
 
 
 def _close_open_offer(app, new_status, reason=""):

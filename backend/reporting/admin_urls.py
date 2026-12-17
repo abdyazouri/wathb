@@ -9,7 +9,7 @@ from audit.views import AuditLogView, RequestIpView
 from disputes.urls import admin_urlpatterns as dispute_admin_urls
 from funding.urls import admin_urlpatterns as funding_admin_urls
 from wages.views import AdminStaleWageListView, AdminUnpaidWageListView
-from jobs.views import AdminBusinessJobsView, AdminJobPublishView
+from jobs.views import AdminApplicationActionView, AdminBusinessJobsView, AdminJobApplicationsView, AdminJobPublishView
 from moderation.views import AdminReportListView, AdminReportResolveView
 from notifications.announcements import AdminAnnouncementView
 from programmes.api import AdminSupportPaymentIssuesView, AdminSupportPaymentResolveView
@@ -38,6 +38,9 @@ urlpatterns = [
     path("observers/", include("observers.api_urls")),
     path("reserve/", include("reserve.admin_urls")),
     path("jobs/<uuid:pk>/publish/", AdminJobPublishView.as_view(), name="admin-job-publish"),
+    path("jobs/<uuid:pk>/applications/", AdminJobApplicationsView.as_view(), name="admin-job-applications"),
+    path("jobs/<uuid:pk>/applications/<uuid:app_id>/", AdminApplicationActionView.as_view(),
+         name="admin-application-action"),
     path("businesses/<int:pk>/jobs/", AdminBusinessJobsView.as_view(), name="admin-business-jobs"),
     path("reports/", AdminReportListView.as_view(), name="admin-report-list"),
     path("reports/<uuid:pk>/resolve/", AdminReportResolveView.as_view(), name="admin-report-resolve"),

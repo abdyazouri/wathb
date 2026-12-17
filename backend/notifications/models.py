@@ -51,6 +51,7 @@ class NotificationType(models.TextChoices):
     RESERVE_TOPUP = "RESERVE_TOPUP", "وصل تحويلكم إلى الرصيد المحجوز"
     RESERVE_REFUND = "RESERVE_REFUND", "إعادة من الرصيد المحجوز"
     RESERVE_SHORT = "RESERVE_SHORT", "رصيد لا يكفي لدفع أجر"
+    APPLICANT_DECIDED_BY_ADMIN = "APPLICANT_DECIDED_BY_ADMIN", "قرار مشرف وَثْب على متقدّم نيابة عنكم"
 
 
 class Notification(models.Model):
