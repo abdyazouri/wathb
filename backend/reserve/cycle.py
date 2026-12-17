@@ -11,9 +11,10 @@ logger = logging.getLogger(__name__)
 
 
 def tick(now=None):
-    from reserve.models import ReserveWeek, WeekStatus
+    from reserve.models import ReserveSeat, ReserveWeek, SeatStatus, WeekStatus
     on = weeks.enabled()
-    if not on and not ReserveWeek.objects.exclude(status__in=[WeekStatus.CLOSED, WeekStatus.NOT_RUNNING]).exists():
+    if not on and not ReserveWeek.objects.exclude(status__in=[WeekStatus.CLOSED, WeekStatus.NOT_RUNNING]).exists() \
+            and not ReserveSeat.objects.filter(status=SeatStatus.CLOSED, committed__gt=0).exists():
         return
     now = now or timezone.now()
     for step in _steps() if on else _steps()[1:]:
@@ -27,4 +28,4 @@ def _steps():
     from reserve import payouts
     from reserve import closing, disputes
     return [weeks.open_weeks, weeks.process_deadlines, payouts.auto_confirm, payouts.retry_short,
-            disputes.sync_holds, closing.close_weeks]
+            disputes.sync_holds, closing.close_weeks, closing.release_settled]
