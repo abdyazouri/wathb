@@ -13,8 +13,7 @@ enum class AdminTool(val title: String, val subtitle: String, val ported: Boolea
     CATEGORIES("القطاعات", "قطاعات فرص العمل: إضافة وتعديل وإيقاف", false),
     // TODO(admin-parity): port AppErrorsView.
     APP_ERRORS("أخطاء قراءة الردود", "ما لم تستطع التطبيقات قراءته من الخادم، بالرمز الذي يراه المستخدم", false),
-    // TODO(admin-parity): «الرصيد المحجوز» (ReserveHubView).
-    RESERVE("الرصيد المحجوز", "الأجور المستحقة، وتحويلات المنشآت، والإعادات، ومطابقة الحسابات", false),
+    RESERVE("الرصيد المحجوز", "الأجور المستحقة، وتحويلات المنشآت، والإعادات، ومطابقة الحسابات", true),
     DISPUTES("الاعتراضات", "نزاعات الأجور، والأجور المتأخرة", true),
     // TODO(admin-parity): port ReconciliationView.
     RECONCILIATION("المطابقة الأسبوعية", "ما لم يتطابق من الأجور ودفعات الدعم", false),

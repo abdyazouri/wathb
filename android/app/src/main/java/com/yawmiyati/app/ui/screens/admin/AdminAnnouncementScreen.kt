@@ -79,6 +79,7 @@ fun AdminAnnouncementScreen(onBack: () -> Unit, viewModel: AdminAnnouncementView
     val focus = LocalFocusManager.current
     var confirming by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) { viewModel.loadHistory() }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); viewModel.messageShown() } }
 
     Scaffold(

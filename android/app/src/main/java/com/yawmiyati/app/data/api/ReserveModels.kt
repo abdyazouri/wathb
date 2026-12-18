@@ -52,6 +52,8 @@ data class ReserveSeatResponse(
     val deadline: String,
     @SerializedName("week_status") val weekStatus: String,
     val replacement: Boolean,
+    /** Present in the admin's week list. */
+    val business: NamedRef? = null,
 )
 
 data class ReserveRefundResponse(
@@ -67,6 +69,9 @@ data class ReserveRefundResponse(
     val reference: String,
     @SerializedName("sent_at") val sentAt: String?,
     val overdue: Boolean,
+    /** Present in the admin's list. */
+    val business: NamedRef? = null,
+    val programme: NamedRef? = null,
 )
 
 data class ReserveEntryResponse(

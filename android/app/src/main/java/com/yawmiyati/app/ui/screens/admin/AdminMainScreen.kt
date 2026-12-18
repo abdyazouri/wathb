@@ -34,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yawmiyati.app.data.api.AdminBusinessProfile
 import com.yawmiyati.app.data.api.JobListingResponse
+import com.yawmiyati.app.data.admin.ReserveSection
+import com.yawmiyati.app.ui.screens.admin.reserve.ReserveHubScreen
+import com.yawmiyati.app.ui.screens.admin.reserve.ReserveSectionScreen
 import com.yawmiyati.app.viewmodels.AdminTool
 
 /** The admin screens opened above the tabs (iOS pushes them on the tab's navigation stack). */
@@ -46,6 +49,8 @@ private sealed interface AdminRoute {
     data class Applicants(val job: JobListingResponse) : AdminRoute
     /** A row of «أدوات الإدارة». */
     data class Tool(val tool: AdminTool) : AdminRoute
+    /** A screen of «الرصيد المحجوز». */
+    data class Reserve(val section: ReserveSection) : AdminRoute
 }
 
 /** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «أدوات الإدارة» (الاعتراضات، إرسال إشعار، البلاغات، حسابي…). */
@@ -106,9 +111,11 @@ fun AdminMainScreen(
                 AdminTool.REPORTS -> AdminReportsScreen(onBack = ::pop)
                 AdminTool.ANNOUNCEMENT -> AdminAnnouncementScreen(onBack = ::pop)
                 AdminTool.ACCOUNT -> AdminAccountScreen(onBack = ::pop, onLogout = onLogout)
+                AdminTool.RESERVE -> ReserveHubScreen(onBack = ::pop, onOpen = { push(AdminRoute.Reserve(it)) })
                 // TODO(admin-parity): route each tool here once its screen is ported (AdminTool.ported hides it).
                 else -> LaunchedEffect(top) { pop() }
             }
+            is AdminRoute.Reserve -> ReserveSectionScreen(top.section, onBack = ::pop)
             null -> Column(Modifier.fillMaxSize()) {
                 // The NavigationBar below pads itself for the system navigation bar: the tab's own Scaffold
                 // must not add that inset again (a blank band above the bar, and twice it with the keyboard open).

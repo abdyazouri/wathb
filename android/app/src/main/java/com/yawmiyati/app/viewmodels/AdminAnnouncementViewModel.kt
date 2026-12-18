@@ -95,10 +95,7 @@ class AdminAnnouncementViewModel(
     private var previewJob: Job? = null
     private var previewKey: String? = null
 
-    init {
-        loadHistory()
-        refreshPreview()
-    }
+    init { refreshPreview() }
 
     fun setTitle(value: String) { _title.value = value.take(AnnouncementRules.TITLE_LIMIT) }
     fun setBody(value: String) { _body.value = value.take(AnnouncementRules.BODY_LIMIT) }
@@ -134,7 +131,8 @@ class AdminAnnouncementViewModel(
         }
     }
 
-    private fun loadHistory() {
+    /** «آخر الإشعارات», each time the screen opens and after sending. */
+    fun loadHistory() {
         viewModelScope.launch {
             _history.value = when (val r = repository.announcements()) {
                 is AdminResult.Success -> r.data

@@ -121,6 +121,7 @@ object ApiClient {
     val jobsApi: JobsApi by lazy { retrofit.create(JobsApi::class.java) }
     val workersApi: WorkersApi by lazy { retrofit.create(WorkersApi::class.java) }
     val adminApi: AdminApi by lazy { retrofit.create(AdminApi::class.java) }
+    val adminReserveApi: AdminReserveApi by lazy { retrofit.create(AdminReserveApi::class.java) }
     val assignmentsApi: AssignmentsApi by lazy { retrofit.create(AssignmentsApi::class.java) }
     val wagesApi: WagesApi by lazy { retrofit.create(WagesApi::class.java) }
     val notificationsApi: NotificationsApi by lazy { retrofit.create(NotificationsApi::class.java) }
