@@ -38,7 +38,7 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-        <!-- «ملف الدفع» (admin «الدفع اليومي»): a CSV in the cache, shared once through the share sheet. -->
+        <!-- The admin's CSV files («ملف الدفع»، «المطابقة الأسبوعية»): in the cache, shared once through the share sheet. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

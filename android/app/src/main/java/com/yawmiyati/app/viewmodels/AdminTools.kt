@@ -11,8 +11,7 @@ enum class AdminTool(val title: String, val subtitle: String, val ported: Boolea
     APP_ERRORS("أخطاء قراءة الردود", "ما لم تستطع التطبيقات قراءته من الخادم، بالرمز الذي يراه المستخدم", true),
     RESERVE("الرصيد المحجوز", "الأجور المستحقة، وتحويلات المنشآت، والإعادات، ومطابقة الحسابات", true),
     DISPUTES("الاعتراضات", "نزاعات الأجور، والأجور المتأخرة", true),
-    // TODO(admin-parity): port ReconciliationView.
-    RECONCILIATION("المطابقة الأسبوعية", "ما لم يتطابق من الأجور ودفعات الدعم", false),
+    RECONCILIATION("المطابقة الأسبوعية", "ما لم يتطابق من الأجور ودفعات الدعم", true),
     ANNOUNCEMENT("إرسال إشعار", "إشعار على جوالات المختبرين أو العمال أو المنشآت", true),
     // TODO(admin-parity): port SmsView.
     SMS("الرسائل النصية", "الرصيد وتقارير التسليم، ورسالة تجريبية", false),

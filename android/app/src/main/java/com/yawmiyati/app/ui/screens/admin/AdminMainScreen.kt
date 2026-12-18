@@ -43,6 +43,7 @@ import com.yawmiyati.app.ui.screens.admin.reserve.ReserveHubScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.ReserveSectionScreen
 import com.yawmiyati.app.ui.screens.admin.tools.AppErrorsScreen
 import com.yawmiyati.app.ui.screens.admin.tools.CategoriesScreen
+import com.yawmiyati.app.ui.screens.admin.tools.ReconciliationScreen
 import com.yawmiyati.app.viewmodels.AdminTool
 
 /** The admin screens opened above the tabs (iOS pushes them on the tab's navigation stack). */
@@ -130,6 +131,7 @@ fun AdminMainScreen(
                 )
                 AdminTool.CATEGORIES -> CategoriesScreen(onBack = ::pop)
                 AdminTool.APP_ERRORS -> AppErrorsScreen(onBack = ::pop)
+                AdminTool.RECONCILIATION -> ReconciliationScreen(onBack = ::pop)
                 // TODO(admin-parity): route each tool here once its screen is ported (AdminTool.ported hides it).
                 else -> LaunchedEffect(top) { pop() }
             }

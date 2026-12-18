@@ -3,6 +3,9 @@ package com.yawmiyati.app.data.admin
 import com.yawmiyati.app.data.api.AdminToolsApi
 import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.api.CategoryBody
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The admin's tools of AdminToolsApi: every request as iOS sends it. */
 class AdminToolsRepository(private val api: AdminToolsApi = ApiClient.adminToolsApi) {
@@ -14,4 +17,20 @@ class AdminToolsRepository(private val api: AdminToolsApi = ApiClient.adminTools
 
     // «أخطاء قراءة الردود»: a blank code lists them all.
     suspend fun appErrors(code: String) = adminCall { api.appErrors(code.trim().ifEmpty { null }) }
+
+    // «المطابقة الأسبوعية»: [week] is any day of it.
+    suspend fun reconciliation(week: String) = adminCall { api.reconciliation(week) }
+
+    /** The week's CSV bytes, read off the main thread. */
+    suspend fun reconciliationFile(week: String): AdminResult<ByteArray> =
+        when (val r = adminCall { api.reconciliationFile(week) }) {
+            is AdminResult.Success -> try {
+                AdminResult.Success(withContext(Dispatchers.IO) { r.data.use { it.bytes() } })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AdminResult.Error(adminNetworkMessage(e))
+            }
+            is AdminResult.Error -> r
+        }
 }

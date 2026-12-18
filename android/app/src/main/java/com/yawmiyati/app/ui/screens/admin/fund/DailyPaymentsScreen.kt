@@ -45,12 +45,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.data.admin.DailyRules
 import com.yawmiyati.app.data.api.BusinessDayInfo
 import com.yawmiyati.app.data.api.DailyWorker
 import com.yawmiyati.app.ui.components.latinFieldTextStyle
+import com.yawmiyati.app.ui.screens.admin.SharedFiles
 import com.yawmiyati.app.ui.screens.admin.reserve.DetailLine
 import com.yawmiyati.app.ui.screens.admin.reserve.EmptyLine
 import com.yawmiyati.app.ui.screens.admin.reserve.Muted
@@ -90,7 +90,7 @@ internal fun DailyPaymentsScreen(programmeId: Int?, onBack: () -> Unit) {
                 scope.launch {
                     val bytes = viewModel.download() ?: return@launch
                     // A temporary file to share (it holds wallets: never kept in the app's files).
-                    runCatching { writeDailyFile(context, bytes) }
+                    runCatching { SharedFiles.write(context, DailyRules.FILE_NAME, bytes) }
                         .onSuccess { file = it }
                         .onFailure { viewModel.failed(it.localizedMessage ?: "تعذّر حفظ الملف") }
                 }
@@ -146,7 +146,7 @@ internal fun DailyPaymentsScreen(programmeId: Int?, onBack: () -> Unit) {
             confirmButton = {
                 Button(onClick = {
                     file = null
-                    runCatching { shareDailyFile(context, f) }.onFailure { viewModel.failed(it.localizedMessage ?: "") }
+                    runCatching { SharedFiles.shareCsv(context, f) }.onFailure { viewModel.failed(it.localizedMessage ?: "") }
                 }) {
                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                     Text("مشاركة الملف")
@@ -155,22 +155,6 @@ internal fun DailyPaymentsScreen(programmeId: Int?, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { file = null }) { Text("إغلاق") } }
         )
     }
-}
-
-/** The CSV in the cache (shared through the FileProvider; the cache is never backed up). */
-private fun writeDailyFile(context: Context, bytes: ByteArray): File {
-    val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-    return File(dir, DailyRules.FILE_NAME).apply { writeBytes(bytes) }
-}
-
-private fun shareDailyFile(context: Context, file: File) {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = "text/csv"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(send, "مشاركة الملف"))
 }
 
 @Composable

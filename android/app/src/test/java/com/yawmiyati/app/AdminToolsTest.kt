@@ -30,8 +30,8 @@ class AdminToolsTest {
         assertTrue(AdminTool.DISPUTES in shown && AdminTool.REPORTS in shown)
         assertTrue(AdminTool.ANNOUNCEMENT in shown && AdminTool.ACCOUNT in shown && AdminTool.RESERVE in shown)
         assertTrue(AdminTool.INSTITUTIONS in shown && AdminTool.FUND in shown)
-        assertTrue(AdminTool.CATEGORIES in shown && AdminTool.APP_ERRORS in shown)
-        for (hidden in listOf(AdminTool.RECONCILIATION, AdminTool.SMS)) {
+        assertTrue(AdminTool.CATEGORIES in shown && AdminTool.APP_ERRORS in shown && AdminTool.RECONCILIATION in shown)
+        for (hidden in listOf(AdminTool.SMS)) {
             assertFalse(hidden.name, hidden in shown)
         }
         assertEquals(shown, shown.sortedBy { it.ordinal })  // same order as iOS

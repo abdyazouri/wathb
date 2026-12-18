@@ -44,3 +44,36 @@ data class AppErrorRow(
     @SerializedName("first_seen") val firstSeen: String,
     @SerializedName("last_seen") val lastSeen: String,
 )
+
+// ── «المطابقة الأسبوعية» (backend reporting/reconciliation.py for_admin; iOS ReconciliationReport) ──
+
+data class ReconciliationThresholds(
+    @SerializedName("wage_hours") val wageHours: Int,
+    @SerializedName("support_days") val supportDays: Int,
+)
+
+data class ReconciliationReport(
+    @SerializedName("week_start") val weekStart: String,
+    @SerializedName("week_end") val weekEnd: String,
+    val thresholds: ReconciliationThresholds,
+    val counts: Map<String, Int>,
+    val sections: Map<String, List<ReconciliationItem>>,
+) {
+    /** Every item that does not match yet, all sections together. */
+    val total: Int get() = counts.values.sum()
+}
+
+data class ReconciliationItem(
+    val section: String,
+    val id: String,
+    val date: String? = null,
+    val business: NamedRef? = null,
+    val programme: String,
+    val amount: Long,
+    @SerializedName("amount_display") val amountDisplay: String? = null,
+    val status: String,
+    @SerializedName("waiting_hours") val waitingHours: Int? = null,
+    val reference: String,
+    val detail: String,
+    @SerializedName("worker_name") val workerName: String? = null,
+)
