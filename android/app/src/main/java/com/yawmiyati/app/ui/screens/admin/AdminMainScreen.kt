@@ -41,6 +41,7 @@ import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRoute
 import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRouteScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.ReserveHubScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.ReserveSectionScreen
+import com.yawmiyati.app.ui.screens.admin.tools.AppErrorsScreen
 import com.yawmiyati.app.ui.screens.admin.tools.CategoriesScreen
 import com.yawmiyati.app.viewmodels.AdminTool
 
@@ -128,6 +129,7 @@ fun AdminMainScreen(
                     FundRoute.Hub, onBack = ::pop, onOpen = { push(AdminRoute.Fund(it)) }, onDone = ::popWith
                 )
                 AdminTool.CATEGORIES -> CategoriesScreen(onBack = ::pop)
+                AdminTool.APP_ERRORS -> AppErrorsScreen(onBack = ::pop)
                 // TODO(admin-parity): route each tool here once its screen is ported (AdminTool.ported hides it).
                 else -> LaunchedEffect(top) { pop() }
             }

@@ -7,10 +7,11 @@ import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 /**
  * The admin's tools under «أدوات الإدارة» that have no screen family of their own (backend reporting/admin_urls.py):
- * «القطاعات».
+ * «القطاعات», «أخطاء قراءة الردود».
  */
 interface AdminToolsApi {
     // ── «القطاعات» (backend jobs/admin_categories.py) ──
@@ -30,4 +31,10 @@ interface AdminToolsApi {
     /** Only while nothing uses it (409 with the server's sentence: stop it instead). */
     @DELETE("admin/categories/{id}/")
     suspend fun deleteCategory(@Path("id") id: Int): Response<Unit>
+
+    // ── «أخطاء قراءة الردود» (backend audit/client_errors.py) ──
+
+    /** The latest 200, newest first; [code] (part of one is enough) narrows them. */
+    @GET("admin/app-errors/")
+    suspend fun appErrors(@Query("code") code: String? = null): Response<List<AppErrorRow>>
 }

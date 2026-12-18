@@ -11,4 +11,7 @@ class AdminToolsRepository(private val api: AdminToolsApi = ApiClient.adminTools
     suspend fun addCategory(body: CategoryBody) = adminCall { api.addCategory(body) }
     suspend fun updateCategory(id: Int, body: CategoryBody) = adminCall { api.updateCategory(id, body) }
     suspend fun deleteCategory(id: Int) = adminCallNoContent { api.deleteCategory(id) }
+
+    // «أخطاء قراءة الردود»: a blank code lists them all.
+    suspend fun appErrors(code: String) = adminCall { api.appErrors(code.trim().ifEmpty { null }) }
 }

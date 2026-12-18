@@ -30,3 +30,17 @@ data class CategoryBody(
     @SerializedName("sort_order") val sortOrder: Int? = null,
     val active: Boolean? = null,
 )
+
+// ── «أخطاء قراءة الردود» (backend audit/client_errors.py error_json; iOS AppErrorRow) ──
+
+data class AppErrorRow(
+    val id: Int,
+    val code: String,
+    val path: String,
+    val endpoint: String,
+    val platform: String,
+    @SerializedName("app_version") val appVersion: String,
+    val count: Int,
+    @SerializedName("first_seen") val firstSeen: String,
+    @SerializedName("last_seen") val lastSeen: String,
+)
