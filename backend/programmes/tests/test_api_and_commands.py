@@ -64,6 +64,32 @@ class SupportPaymentApiTests(APITestCase):
         self.client.force_authenticate(user=self.biz_user)
         self.assertEqual(self.client.get(reverse("admin-support-payments")).status_code, 403)
 
+    def test_admin_item_fields_and_resolve_rules(self):
+        """«مشاكل دفعات الدعم» on both apps reads these keys; closing needs notes, happens once, and leaves the
+        payment itself as finance recorded it."""
+        resolve = reverse("admin-support-payment-resolve", args=[self.payment.pk])
+        self.client.force_authenticate(user=self.admin)
+        self.assertEqual(self.client.post(resolve, {"notes": "مبكر"}).status_code, 404)  # still PENDING
+        self.client.force_authenticate(user=self.biz_user)
+        self.client.post(reverse("support-payment-not-received", args=[self.payment.pk]))
+        self.client.force_authenticate(user=self.admin)
+        item = self.client.get(reverse("admin-support-payments")).data[0]
+        self.assertEqual((item["business"], item["institution"], item["programme"], item["amount"],
+                          item["amount_display"], item["status"], item["resolved_at"], item["resolution_notes"]),
+                         (self.biz.legal_name, "جمعية الأمل", self.programme.name, 2500, "٢٥ ₪", "NOT_RECEIVED",
+                          None, ""))
+        self.assertIsNotNone(item["responded_at"])
+        self.assertEqual(self.client.post(resolve, {"notes": "  "}).status_code, 400)
+        r = self.client.post(resolve, {"notes": " تواصلنا مع الطرفين "})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["id"], str(self.payment.pk))
+        self.assertEqual(self.client.post(resolve, {"notes": "مرة ثانية"}).status_code, 409)
+        item = self.client.get(reverse("admin-support-payments")).data[0]
+        self.assertEqual((item["resolved_at"], item["resolution_notes"]), (r.data["resolved_at"], "تواصلنا مع الطرفين"))
+        self.payment.refresh_from_db()
+        self.assertEqual((self.payment.amount, self.payment.reference, self.payment.business_status),
+                         (2500, "TRX-9", "NOT_RECEIVED"))
+
 
 @override_settings(ELIGIBILITY_HASH_KEY=HASH_KEY)
 class CommandTests(APITestCase):
