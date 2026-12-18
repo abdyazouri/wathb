@@ -124,7 +124,8 @@ struct WathbMoneySection: View {
                 Button("نقل إلى البرنامج القادم") { carrying = true }
                 if b.keepForNext == nil { Button("طلب إبقاء للبرنامج القادم") { keeping = true } }
             }
-            if programme.stage == "BEFORE_START" && b.cancelledOn == nil {
+            // A newer server sends can_cancel: the programme page shows the one «إلغاء البرنامج قبل بدايته» then.
+            if !programme.showsCancel && programme.stage == "BEFORE_START" && b.cancelledOn == nil {
                 Button("إلغاء البرنامج قبل بدايته", role: .destructive) { cancelling = true }
             }
         }

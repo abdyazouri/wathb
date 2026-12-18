@@ -13,6 +13,7 @@ struct ProgrammeDetailView: View {
     @State private var ending: ProgrammeMembership?
     @State private var consenting: ConsentTarget?
     @State private var simulating = false
+    @State private var cancelling = false
     @State private var toast: String?
     @State private var reloadToken = 0
     private var session: Session { .shared }
@@ -23,6 +24,10 @@ struct ProgrammeDetailView: View {
                 if let programme {
                     header(programme)
                     details(programme)
+                    if programme.showsCancel {
+                        Button("إلغاء البرنامج قبل بدايته", role: .destructive) { cancelling = true }
+                            .font(.wathb(15, .medium))
+                    }
                     if programme.fundingPath == "FUND" {
                         FundProgrammeSection(programmeId: programme.id, reloadToken: reloadToken)
                     }
@@ -52,7 +57,7 @@ struct ProgrammeDetailView: View {
         .navigationTitle(programme?.name ?? name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if programme != nil {
+            if let programme, !programme.isCancelled {
                 ToolbarItem(placement: .primaryAction) { Button("تعديل") { editing = true } }
             }
         }
@@ -70,6 +75,13 @@ struct ProgrammeDetailView: View {
             AddBusinessesSheet(programmeId: id, operatingDays: programme?.operatingDaysPerWeek ?? 6) { count in
                 toast = "أُضيفت \(count.arabic) منشآت"
                 Task { await load() }
+            }
+        }
+        .sheet(isPresented: $cancelling) {
+            NotesSheet(title: "إلغاء البرنامج قبل بدايته", message: cancelMessage) { _, note in
+                programme = try await API.cancelProgrammeBeforeStart(id, note: note)
+                toast = "أُلغي البرنامج"
+                await load()
             }
         }
         .sheet(item: $consenting) { target in
@@ -96,6 +108,15 @@ struct ProgrammeDetailView: View {
             Text("تنتهي مشاركة «\(m.name)» اليوم. فرص العمل بعد اليوم التي لم يُقبل فيها عامل تخرج من البرنامج.")
         }
         .toast($toast)
+    }
+
+    /// The WATHB wording for a «وَثْب يدفع عنكم» programme (its money goes back); the same rule without money otherwise.
+    private var cancelMessage: String {
+        if programme?.wathbPays == true {
+            return AppRules.text("wathb_cancel_admin", "لا تُدعم أي فرصة عمل فيه، ويُعاد كل ما وصل خلال ١٤ يومًا من اليوم.")
+        }
+        return AppRules.text("programme_cancel_admin",
+                             "لا تُدعم أي فرصة عمل فيه، وتنتهي مشاركة منشآته اليوم، ولا يدخل فحص الصندوق ولا خيارات المتبرعين.")
     }
 
     // MARK: Sections
@@ -128,7 +149,7 @@ struct ProgrammeDetailView: View {
     }
 
     @ViewBuilder private func businessesSection(_ p: ProgrammeInfo) -> some View {
-        SectionHeading(title: "المنشآت", trailing: AnyView(
+        SectionHeading(title: "المنشآت", trailing: p.isCancelled ? nil : AnyView(
             Button { adding = true } label: { Label("إضافة", systemImage: "plus") }.font(.wathb(15, .medium))))
         let list = p.businesses ?? []
         if list.isEmpty { Note(text: "لا منشآت في البرنامج بعد.", background: Brand.note) }
@@ -138,7 +159,7 @@ struct ProgrammeDetailView: View {
                 Text(capLine(m)).font(.wathb(13)).foregroundStyle(Brand.muted)
                 if let left = m.leftOn {
                     Text("انتهت مشاركتها في \(ArabicFormat.date(left))").font(.wathb(13)).foregroundStyle(Brand.muted)
-                } else if p.stage != "ENDED" {
+                } else if p.stage != "ENDED" && !p.isCancelled {
                     Button("إنهاء المشاركة", role: .destructive) { ending = m }.font(.wathb(14, .medium))
                 }
                 if p.fundingPath != "FUND" { consentLine(m) }
