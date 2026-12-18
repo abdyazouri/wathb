@@ -50,6 +50,8 @@ targets:
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Also written by Xcode inside CFBundleIcons; at the top level too, as ITMS-90713 names the key itself.
+        CFBundleIconName: AppIcon
         ApiBaseUrl: $(API_BASE_URL)
         NSFaceIDUsageDescription: "لفتح وَثْب وتأكيد استلام أجرك بوجهك بدل كلمة المرور."
         ITSAppUsesNonExemptEncryption: false
