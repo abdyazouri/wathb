@@ -26,10 +26,6 @@ targets:
     platform: iOS
     sources:
       - path: Wathb
-        # actool needs an installed iOS simulator runtime; until one is, the icon ships as
-        # plain PNGs (Resources/Icons + CFBundleIcons). To use the catalog, remove the excludes and set ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon.
-        excludes:
-          - "Resources/Assets.xcassets"
     settings:
       configs:
         Demo:
@@ -41,6 +37,7 @@ targets:
         APP_DISPLAY_NAME: "وَثْب"
         PRODUCT_BUNDLE_IDENTIFIER: com.wathb.app
         PRODUCT_NAME: Wathb
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: NO
@@ -59,9 +56,6 @@ targets:
         UILaunchScreen:
           UIColorName: ""
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        CFBundleIcons:
-          CFBundlePrimaryIcon:
-            CFBundleIconFiles: [AppIcon60x60]
         UIAppFonts:
           - thmanyahsans_light.otf
           - thmanyahsans_regular.otf
