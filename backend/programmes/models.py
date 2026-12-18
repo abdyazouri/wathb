@@ -90,7 +90,7 @@ class Stage(models.TextChoices):
 
 class Programme(models.Model):
     """Created only by the Wathb admin and delegated to one institution (institution), which follows it on
-    /org/ and in the iPhone app. Its stage comes from its dates only (stage)."""
+    /org/ and in the iPhone app. Its stage comes from its dates only (stage); what is shown to a person is status."""
 
     institution = models.ForeignKey(Institution, on_delete=models.PROTECT, related_name="programmes")
     name = models.CharField(max_length=200)

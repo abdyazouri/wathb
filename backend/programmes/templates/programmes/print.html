@@ -13,7 +13,7 @@
 {% block body %}
 <div class="sheet">
   <header><span class="logo"><img src="{% url 'programmes:asset' 'wathb-mark-on-dark.svg' %}" alt=""></span>
-    <div><h1>{{ title }}</h1><div class="note">{{ member.institution.name }} · {{ programme.name }} · {{ period }}</div></div></header>
+    <div><h1>{{ title }}</h1><div class="note">{{ member.institution.name }} · {{ programme.name }} · {{ period }}{% if programme.cancelled_on %} · {{ t.stage_cancelled }}{% endif %}</div></div></header>
   <p class="noprint"><button class="btn" type="button" onclick="window.print()">{{ t.print }}</button></p>
   {% include "programmes/_report_table.html" with rows=rows %}
   <p class="note" style="margin-top:12px">{{ t.verified_day_def }}</p>

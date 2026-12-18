@@ -5,6 +5,7 @@ opportunities are relinked; audited with who and why; a WATHB balance keeps its 
 import datetime
 
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -16,7 +17,9 @@ from jobs.models import JobListing, JobListingStatus
 from programmes import services
 from programmes.admin_api import programme_json, suggested_businesses
 from programmes.models import FundingPath, Institution, InstitutionKind, Payer, Programme
-from programmes.tests.helpers import make_business, make_programme, saturday_on_or_before
+from programmes.summary import summary
+from programmes.tests.helpers import make_business, make_member, make_programme, saturday_on_or_before
+from programmes.views import Fmt
 
 DAY = datetime.timedelta(days=1)
 TODAY = timezone.localdate()
@@ -180,6 +183,66 @@ class InstitutionProgrammeCancelTests(CancelBase):
         self.assertFalse(programme_json(later, user=b.user)["can_cancel"])  # not an admin
         self.cancel(later)
         self.assertFalse(self.api.get(URL.format(later.pk)).data["can_cancel"])
+
+
+class InstitutionSeesCancelledTests(CancelBase):
+    """The institution's own portal (/org/ and its API) and the summary say «أُلغي», never the date stage."""
+
+    def setUp(self):
+        super().setUp()
+        self.programme = make_programme(start=START, weeks=4)
+        self.other = make_programme(start=START + 28 * DAY, weeks=2, institution=self.programme.institution,
+                                    name="برنامج آخر")
+        self.member = make_member(self.programme, email="cancelled-view@example.org")
+        self.org = APIClient()
+        self.org.force_authenticate(self.member.user)
+        # The portal's own sign-in (its session expiry needs it), as test_pages does.
+        r = self.client.post(reverse("programmes:login"), {"email": "cancelled-view@example.org",
+                                                          "password": "Strong-Pass-2026!"})
+        self.assertEqual(r.status_code, 302)
+
+    def org_stages(self):
+        return {p["id"]: p["stage"] for p in self.org.get("/api/v1/org/me/").data["programmes"]}
+
+    def test_org_api_and_summary(self):
+        self.assertEqual(self.org_stages()[self.programme.pk], "BEFORE_START")
+        self.assertEqual(self.org.get(f"/api/v1/org/programmes/{self.programme.pk}/summary/").data["stage"],
+                         "BEFORE_START")
+        self.assertEqual(self.cancel(self.programme).status_code, 200)
+        self.assertEqual(self.org_stages(), {self.programme.pk: "CANCELLED", self.other.pk: "BEFORE_START"})
+        self.assertEqual(self.org.get(f"/api/v1/org/programmes/{self.programme.pk}/summary/").data["stage"],
+                         "CANCELLED")
+        self.assertEqual(self.api.get(f"/api/v1/admin/programmes/{self.programme.pk}/summary/").data["stage"],
+                         "CANCELLED")
+        self.assertEqual(summary(self.other)["stage"], "BEFORE_START")
+
+    def test_portal_pages(self):
+        url = reverse("programmes:dashboard") + f"?programme={self.programme.pk}"
+        before = self.client.get(url).content.decode()
+        self.assertNotIn("أُلغي", before)
+        self.assertIn("الأسبوع", before)
+        self.assertEqual(self.cancel(self.programme).status_code, 200)
+        html = self.client.get(url).content.decode()
+        self.assertIn('<em class="cancelled">أُلغي</em>', html)  # the header, next to the period
+        self.assertIn(f"أُلغي البرنامج في {Fmt('ar').date(TODAY)}", html)  # instead of «الأسبوع ١ من ٤»
+        self.assertNotIn("الأسبوع ١ من", html)
+        self.assertIn(f"{self.programme.name} · أُلغي</option>", html)  # the programme picker
+        self.assertIn(f">{self.other.name}</option>", html)
+        for name in ("programmes:businesses", "programmes:reports", "programmes:report-print"):
+            with self.subTest(page=name):
+                self.assertIn("أُلغي", self.client.get(reverse(name)).content.decode())
+        # The other programme, not cancelled, shows its week as before.
+        other = self.client.get(reverse("programmes:dashboard") + f"?programme={self.other.pk}").content.decode()
+        self.assertNotIn('class="cancelled"', other)
+        self.assertIn("الأسبوع", other)
+
+    def test_english(self):
+        self.member.language = "en"
+        self.member.save(update_fields=["language"])
+        self.cancel(self.programme)
+        html = self.client.get(reverse("programmes:dashboard") + f"?programme={self.programme.pk}").content.decode()
+        self.assertIn('<em class="cancelled">Cancelled</em>', html)
+        self.assertIn("The programme was cancelled on", html)
 
 
 class WathbProgrammeCancelTests(CancelBase):
