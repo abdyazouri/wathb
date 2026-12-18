@@ -12,7 +12,8 @@ import retrofit2.http.Query
 
 /**
  * The admin's tools under «أدوات الإدارة» that have no screen family of their own (backend reporting/admin_urls.py):
- * «القطاعات», «أخطاء قراءة الردود», «المطابقة الأسبوعية», «الرسائل النصية», and the wallet of a worker's wage.
+ * «القطاعات», «أخطاء قراءة الردود», «المطابقة الأسبوعية», «مشاكل دفعات الدعم», «الرسائل النصية», and the wallet of a
+ * worker's wage.
  */
 interface AdminToolsApi {
     // ── «القطاعات» (backend jobs/admin_categories.py) ──
@@ -48,6 +49,16 @@ interface AdminToolsApi {
     /** The same week as CSV (no worker names or phones); the download is audited. */
     @GET("admin/reconciliation/export/")
     suspend fun reconciliationFile(@Query("week") week: String): Response<ResponseBody>
+
+    // ── «مشاكل دفعات الدعم» (backend programmes/api.py) ──
+
+    /** The support payments a business said it did not receive, open and closed. */
+    @GET("admin/support-payments/")
+    suspend fun supportPaymentIssues(): Response<List<SupportPaymentIssue>>
+
+    /** Closes a report (400 without notes, 409 once closed); the payment itself does not change. */
+    @POST("admin/support-payments/{id}/resolve/")
+    suspend fun resolveSupportPaymentIssue(@Path("id") id: String, @Body body: NotesRequest): Response<SupportPaymentIssueResolved>
 
     // ── «الرسائل النصية»: SMS through HotSMS (backend sms/admin_api.py). The webhook URL and its key never reach the app ──
 

@@ -25,13 +25,14 @@ class AdminToolsTest {
     @Test fun `the hub lists every iOS row, in order, with its subtitle`() {
         assertEquals(
             listOf("المؤسسات والبرامج", "صندوق وَثْب", "القطاعات", "أخطاء قراءة الردود", "الرصيد المحجوز", "الاعتراضات",
-                "المطابقة الأسبوعية", "إرسال إشعار", "الرسائل النصية", "البلاغات", "حسابي"),
+                "المطابقة الأسبوعية", "مشاكل دفعات الدعم", "إرسال إشعار", "الرسائل النصية", "البلاغات", "حسابي"),
             AdminTool.entries.map { it.title }
         )
         assertEquals("نزاعات الأجور، والأجور المتأخرة", AdminTool.DISPUTES.subtitle)
         assertEquals("إشعار على جوالات المختبرين أو العمال أو المنشآت", AdminTool.ANNOUNCEMENT.subtitle)
         assertEquals("قطاعات فرص العمل: إضافة وتعديل وإيقاف", AdminTool.CATEGORIES.subtitle)
         assertEquals("الرصيد وتقارير التسليم، ورسالة تجريبية", AdminTool.SMS.subtitle)
+        assertEquals("دفعات قالت المنشأة إنها لم تستلمها، وإغلاق بلاغاتها", AdminTool.SUPPORT_PAYMENT_ISSUES.subtitle)
     }
 
     @Test fun `the admin's words on a job and a worker`() {

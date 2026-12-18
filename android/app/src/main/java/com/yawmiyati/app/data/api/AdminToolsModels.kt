@@ -46,6 +46,35 @@ data class AppErrorRow(
     @SerializedName("last_seen") val lastSeen: String,
 )
 
+// ── «مشاكل دفعات الدعم» (backend programmes/api.py AdminSupportPaymentIssuesView; iOS SupportPaymentIssue) ──
+
+/** One «لم أستلمها» report: the business's support payment, the business, and the admin's closing. */
+data class SupportPaymentIssue(
+    val id: String,
+    val business: String,
+    val institution: String,
+    val programme: String? = null,
+    @SerializedName("week_number") val weekNumber: Int,
+    @SerializedName("week_start") val weekStart: String,
+    @SerializedName("week_end") val weekEnd: String,
+    /** Agorot. */
+    val amount: Long,
+    @SerializedName("amount_display") val amountDisplay: String,
+    val reference: String? = null,
+    @SerializedName("recorded_at") val recordedAt: String,
+    /** When the business pressed «لم أستلمها». */
+    @SerializedName("responded_at") val respondedAt: String? = null,
+    @SerializedName("resolved_at") val resolvedAt: String? = null,
+    @SerializedName("resolution_notes") val resolutionNotes: String = "",
+) {
+    val isOpen: Boolean get() = resolvedAt == null
+}
+
+data class SupportPaymentIssueResolved(
+    val id: String,
+    @SerializedName("resolved_at") val resolvedAt: String,
+)
+
 // ── «المطابقة الأسبوعية» (backend reporting/reconciliation.py for_admin; iOS ReconciliationReport) ──
 
 data class ReconciliationThresholds(

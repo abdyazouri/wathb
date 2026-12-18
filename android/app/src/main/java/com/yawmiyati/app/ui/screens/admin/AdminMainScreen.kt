@@ -47,6 +47,7 @@ import com.yawmiyati.app.ui.screens.admin.tools.CategoriesScreen
 import com.yawmiyati.app.ui.screens.admin.tools.ReconciliationScreen
 import com.yawmiyati.app.ui.screens.admin.tools.SmsPreviewScreen
 import com.yawmiyati.app.ui.screens.admin.tools.SmsScreen
+import com.yawmiyati.app.ui.screens.admin.tools.SupportPaymentIssuesScreen
 import com.yawmiyati.app.viewmodels.AdminTool
 
 /** The admin screens opened above the tabs (iOS pushes them on the tab's navigation stack). */
@@ -139,6 +140,7 @@ fun AdminMainScreen(
                 AdminTool.CATEGORIES -> CategoriesScreen(onBack = ::pop)
                 AdminTool.APP_ERRORS -> AppErrorsScreen(onBack = ::pop)
                 AdminTool.RECONCILIATION -> ReconciliationScreen(onBack = ::pop)
+                AdminTool.SUPPORT_PAYMENT_ISSUES -> SupportPaymentIssuesScreen(onBack = ::pop)
                 AdminTool.SMS -> SmsScreen(onBack = ::pop, onPreview = { push(AdminRoute.SmsPreview) })
             }
             is AdminRoute.Reserve -> ReserveSectionScreen(top.section, onBack = ::pop)

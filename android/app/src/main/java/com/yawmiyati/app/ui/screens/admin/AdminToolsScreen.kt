@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +73,7 @@ private fun AdminTool.icon(): ImageVector = when (this) {
     AdminTool.RESERVE -> Icons.Filled.Lock
     AdminTool.DISPUTES -> Icons.Filled.Gavel
     AdminTool.RECONCILIATION -> Icons.Filled.Checklist
+    AdminTool.SUPPORT_PAYMENT_ISSUES -> Icons.Filled.ReportProblem
     AdminTool.ANNOUNCEMENT -> Icons.Filled.NotificationsActive
     AdminTool.SMS -> Icons.AutoMirrored.Filled.Message
     AdminTool.REPORTS -> Icons.Filled.Flag

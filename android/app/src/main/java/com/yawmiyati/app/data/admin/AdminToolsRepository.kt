@@ -3,6 +3,7 @@ package com.yawmiyati.app.data.admin
 import com.yawmiyati.app.data.api.AdminToolsApi
 import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.api.CategoryBody
+import com.yawmiyati.app.data.api.NotesRequest
 import com.yawmiyati.app.data.api.PayeeWalletRequest
 import com.yawmiyati.app.data.api.SmsPreviewRequest
 import com.yawmiyati.app.data.api.SmsResendRequest
@@ -36,6 +37,11 @@ class AdminToolsRepository(private val api: AdminToolsApi = ApiClient.adminTools
             }
             is AdminResult.Error -> r
         }
+
+    // «مشاكل دفعات الدعم»: the notes are sent trimmed.
+    suspend fun supportPaymentIssues() = adminCall { api.supportPaymentIssues() }
+    suspend fun resolveSupportPaymentIssue(id: String, notes: String) =
+        adminCall { api.resolveSupportPaymentIssue(id, NotesRequest(notes.trim())) }
 
     // «الرسائل النصية»
     suspend fun smsSummary() = adminCall { api.smsSummary() }
