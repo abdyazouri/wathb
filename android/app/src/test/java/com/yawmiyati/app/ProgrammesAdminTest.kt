@@ -335,6 +335,48 @@ class ProgrammesAdminTest {
         assertEquals("نص الخادم", AppRules.text("wathb_cancel_admin", WathbMoneyRules.CANCEL_TEXT))
     }
 
+    // ── «إلغاء البرنامج قبل بدايته» ──
+
+    @Test fun `can_cancel decodes, absent from an older server means no button`() {
+        val older = readProgramme(programme())
+        assertNull(older.canCancel)
+        assertFalse(older.showsCancel)
+        assertFalse(ProgrammeDetailRules.showsCancel(older))
+        assertFalse(readProgramme(programme(extra = "\"can_cancel\": false")).showsCancel)
+        val open = readProgramme(programme(fundingPath = "FUND", extra = "\"can_cancel\": true"))
+        assertTrue(ProgrammeDetailRules.showsCancel(open))
+        assertTrue(ProgrammeDetailRules.canChange(open))
+        assertEquals(ProgrammeDetailRules.CANCEL_TEXT, ProgrammeDetailRules.cancelMessage(open))
+        val wathb = readProgramme(programme(payer = "WATHB", extra = "\"can_cancel\": true"))
+        assertEquals(WathbMoneyRules.CANCEL_TEXT, ProgrammeDetailRules.cancelMessage(wathb))  // the WATHB wording
+    }
+
+    @Test fun `one cancel button, the balance drops its own once the server sends can_cancel`() {
+        val balance = readMoney(money()).balance
+        val older = readProgramme(programme(payer = "WATHB"))
+        assertTrue(WathbMoneyAction.CANCEL in WathbMoneyRules.actions(older, balance))
+        val newer = readProgramme(programme(payer = "WATHB", extra = "\"can_cancel\": true"))
+        assertEquals(listOf(WathbMoneyAction.INCOMING), WathbMoneyRules.actions(newer, balance))
+    }
+
+    @Test fun `a cancelled programme shows as cancelled and takes no change`() {
+        val cancelled = readProgramme(programme(stage = "CANCELLED", drop = listOf("cancelled_on"),
+            extra = "\"cancelled_on\": \"2026-12-18\", \"can_cancel\": false"))
+        assertTrue(cancelled.isCancelled)
+        assertFalse(cancelled.showsCancel)
+        assertFalse(ProgrammeDetailRules.canChange(cancelled))
+        assertFalse(ProgrammeDetailRules.canEnd(cancelled, ProgrammeMembership(1, 9, "مخبز", "2027-01-02", null, 12, 2)))
+        assertEquals("أُلغي", ProgrammeLabels.stage("CANCELLED"))
+    }
+
+    @Test fun `the cancel request goes to the general endpoint with the note`() {
+        assertEquals("""{"note":"ألغت الجهة البرنامج"}""",
+            gson.toJson(com.yawmiyati.app.data.api.NoteRequest("ألغت الجهة البرنامج")))
+        val method = com.yawmiyati.app.data.api.AdminProgrammesApi::class.java.methods
+            .first { it.name == "cancelProgrammeBeforeStart" }
+        assertEquals("admin/programmes/{id}/cancel/", method.getAnnotation(retrofit2.http.POST::class.java)?.value)
+    }
+
     // ── «برنامج جديد» ──
 
     private val inst = InstitutionRef(3, "جمعية الأمل", "ASSOCIATION", "جمعية")

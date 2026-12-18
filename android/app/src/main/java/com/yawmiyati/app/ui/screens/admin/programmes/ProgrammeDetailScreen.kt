@@ -90,18 +90,28 @@ internal fun ProgrammeDetailScreen(id: Int, name: String, onBack: () -> Unit, on
     val snackbar = remember { SnackbarHostState() }
     var ending by remember { mutableStateOf<ProgrammeMembership?>(null) }
     var consenting by remember { mutableStateOf<Pair<ProgrammeMembership, Boolean>?>(null) }
+    var cancelling by remember { mutableStateOf(false) }
     val loaded = (state as? Loadable.Ready)?.data
 
     ReserveScaffold(
         title = loaded?.programme?.name ?: name, onBack = onBack, state = state, snackbar = snackbar, message = message,
         onMessageShown = viewModel::messageShown, onRefresh = viewModel::refresh,
         actions = {
-            loaded?.let { TextButton(onClick = { onOpen(ProgrammesRoute.EditProgramme(it.programme)) }) { Text("تعديل") } }
+            loaded?.takeIf { ProgrammeDetailRules.canChange(it.programme) }?.let {
+                TextButton(onClick = { onOpen(ProgrammesRoute.EditProgramme(it.programme)) }) { Text("تعديل") }
+            }
         }
     ) { data ->
         val p = data.programme
         item { Header(p) }
         item { Details(p) }
+        if (ProgrammeDetailRules.showsCancel(p)) {
+            item {
+                TextButton(onClick = { cancelling = true }) {
+                    Text(ProgrammeDetailRules.CANCEL_TITLE, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
         if (FundProgrammeRules.showsSection(p.fundingPath)) {
             fundProgrammeSection(viewModel) { week -> onOpen(ProgrammesRoute.Fund(FundRoute.Week(week))) }
         }
@@ -112,9 +122,11 @@ internal fun ProgrammeDetailScreen(id: Int, name: String, onBack: () -> Unit, on
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f)) { SectionHeading("المنشآت") }
-                TextButton(onClick = { onOpen(ProgrammesRoute.AddBusinesses(p.id, p.operatingDaysPerWeek)) }) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
-                    Text("إضافة")
+                if (ProgrammeDetailRules.canChange(p)) {
+                    TextButton(onClick = { onOpen(ProgrammesRoute.AddBusinesses(p.id, p.operatingDaysPerWeek)) }) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                        Text("إضافة")
+                    }
                 }
             }
         }
@@ -143,6 +155,13 @@ internal fun ProgrammeDetailScreen(id: Int, name: String, onBack: () -> Unit, on
     }
 
     WathbMoneyDialogs(loaded?.programme, viewModel)
+    if (cancelling) loaded?.programme?.let { p ->
+        NotesDialog(
+            title = ProgrammeDetailRules.CANCEL_TITLE,
+            message = ProgrammeDetailRules.cancelMessage(p),
+            onDismiss = { cancelling = false }
+        ) { _, note -> viewModel.cancelBeforeStart(note) }
+    }
     consenting?.let { (m, withdraw) ->
         NotesDialog(
             title = ProgrammeDetailRules.consentTitle(withdraw),

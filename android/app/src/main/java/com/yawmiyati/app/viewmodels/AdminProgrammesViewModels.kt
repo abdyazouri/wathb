@@ -166,6 +166,10 @@ class ProgrammeDetailViewModel(
         }
     }
 
+    /** «إلغاء البرنامج قبل بدايته» (any programme): «أُلغي البرنامج», then the page (and its balance) again. */
+    suspend fun cancelBeforeStart(note: String): String? =
+        perform({ repository.cancelProgrammeBeforeStart(id, note) }) { toast(ProgrammeDetailRules.CANCELLED_TOAST); refresh() }
+
     suspend fun consent(m: ProgrammeMembership, withdraw: Boolean, note: String): String? =
         if (withdraw) perform({ repository.withdrawPayoutConsent(id, m.id, note) }) { toast("سُحبت الموافقة"); refresh() }
         else perform({ repository.recordPayoutConsent(id, m.id, note) }) { toast("سُجّلت الموافقة"); refresh() }

@@ -121,6 +121,7 @@ private fun InstitutionsProgrammesHub(onBack: () -> Unit, onOpen: (ProgrammesRou
 internal fun stageColor(stage: String): Color = when (stage) {
     "RUNNING" -> MaterialTheme.colorScheme.primary
     "ENDED" -> MaterialTheme.colorScheme.onSurfaceVariant
+    "CANCELLED" -> MaterialTheme.colorScheme.error
     else -> WathbGoldDark
 }
 

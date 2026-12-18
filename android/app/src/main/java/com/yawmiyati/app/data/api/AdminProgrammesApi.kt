@@ -107,6 +107,10 @@ interface AdminProgrammesApi {
     @POST("admin/programmes/{id}/money/carry/")
     suspend fun carry(@Path("id") programme: Int, @Body body: CarryRequest): Response<WathbMoney>
 
+    /** «إلغاء البرنامج قبل بدايته»: any programme, before its start; the programme as cancelled. */
+    @POST("admin/programmes/{id}/cancel/")
+    suspend fun cancelProgrammeBeforeStart(@Path("id") programme: Int, @Body body: NoteRequest): Response<ProgrammeInfo>
+
     @POST("admin/programmes/{id}/money/cancel/")
     suspend fun cancelProgramme(@Path("id") programme: Int, @Body body: NoteRequest): Response<WathbMoney>
 

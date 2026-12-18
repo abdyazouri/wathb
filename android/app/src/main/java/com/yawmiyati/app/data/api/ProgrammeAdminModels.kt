@@ -93,8 +93,13 @@ data class ProgrammeInfo(
     val payer: String? = null,
     @SerializedName("payer_display") val payerDisplay: String? = null,
     @SerializedName("cancelled_on") val cancelledOn: String? = null,
+    /** The admin may cancel it before its start (any programme); absent from an older server. */
+    @SerializedName("can_cancel") val canCancel: Boolean? = null,
 ) {
     val wathbPays: Boolean get() = payer == "WATHB" && fundingPath != "FUND"
+    /** «إلغاء البرنامج قبل بدايته» shows only when the server sends can_cancel == true. */
+    val showsCancel: Boolean get() = canCancel == true
+    val isCancelled: Boolean get() = cancelledOn != null
 }
 
 data class SuggestedBusiness(

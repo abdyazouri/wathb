@@ -64,6 +64,8 @@ class AdminProgrammesRepository(private val api: AdminProgrammesApi = ApiClient.
     suspend fun keepForNext(programme: Int, note: String) = adminCall { api.keepForNext(programme, NoteRequest(note)) }
     suspend fun carry(programme: Int, to: Int, amount: Long) = adminCall { api.carry(programme, CarryRequest(to, amount)) }
     suspend fun cancelProgramme(programme: Int, note: String) = adminCall { api.cancelProgramme(programme, NoteRequest(note)) }
+    suspend fun cancelProgrammeBeforeStart(programme: Int, note: String) =
+        adminCall { api.cancelProgrammeBeforeStart(programme, NoteRequest(note)) }
     suspend fun voidMoneyEntry(programme: Int, entry: Int, reason: String) =
         adminCall { api.voidMoneyEntry(programme, entry, ReasonRequest(reason)) }
 
@@ -147,9 +149,10 @@ object ProgrammeLabels {
     fun fundingPath(v: String) = label(fundingPaths, v)
     fun payer(v: String) = label(payers, v)
 
-    /** The stage the API computes from the dates. */
+    /** The stage the API computes from the dates, or CANCELLED once cancelled before its start. */
     fun stage(v: String): String =
-        AppRules.labels("programme_stage", mapOf("BEFORE_START" to "قبل البدء", "RUNNING" to "جارٍ", "ENDED" to "منتهٍ"))[v] ?: v
+        AppRules.labels("programme_stage", mapOf("BEFORE_START" to "قبل البدء", "RUNNING" to "جارٍ", "ENDED" to "منتهٍ",
+            "CANCELLED" to "أُلغي"))[v] ?: v
 
     private fun label(list: List<Pair<String, String>>, v: String) = list.firstOrNull { it.first == v }?.second ?: v.ifEmpty { "—" }
 }
@@ -417,8 +420,23 @@ object ProgrammeDetailRules {
         m.capacity?.let { add("القدرة ${it.toArabic()} في اليوم") }
     }.joinToString(" · ")
 
-    /** «إنهاء المشاركة» while the business has not left and the programme has not ended. */
-    fun canEnd(p: ProgrammeInfo, m: ProgrammeMembership) = m.leftOn == null && p.stage != "ENDED"
+    /** «إنهاء المشاركة» while the business has not left and the programme has neither ended nor been cancelled. */
+    fun canEnd(p: ProgrammeInfo, m: ProgrammeMembership) = m.leftOn == null && p.stage != "ENDED" && !p.isCancelled
+
+    /** «تعديل» and «إضافة» منشآت: not on a cancelled programme. */
+    fun canChange(p: ProgrammeInfo) = !p.isCancelled
+
+    /** «إلغاء البرنامج قبل بدايته»: every programme type, only when the server says so (can_cancel). */
+    fun showsCancel(p: ProgrammeInfo) = p.showsCancel
+
+    const val CANCEL_TITLE = "إلغاء البرنامج قبل بدايته"
+    const val CANCEL_TEXT = "لا تُدعم أي فرصة عمل فيه، وتنتهي مشاركة منشآته اليوم، ولا يدخل فحص الصندوق ولا خيارات المتبرعين."
+    const val CANCELLED_TOAST = "أُلغي البرنامج"
+
+    /** The WATHB wording for a «وَثْب يدفع عنكم» programme (its money goes back); the same rule without money otherwise. */
+    fun cancelMessage(p: ProgrammeInfo): String =
+        if (p.wathbPays) AppRules.text("wathb_cancel_admin", WathbMoneyRules.CANCEL_TEXT)
+        else AppRules.text("programme_cancel_admin", CANCEL_TEXT)
 
     /** The institution's payments file (and so the wallet consent) exists only when the institution pays. */
     fun showsConsent(p: ProgrammeInfo) = p.fundingPath != "FUND"
@@ -506,7 +524,8 @@ object WathbMoneyRules {
             add(WathbMoneyAction.CARRY)
             if (b.keepForNext == null) add(WathbMoneyAction.KEEP)
         }
-        if (p.stage == "BEFORE_START" && b.cancelledOn == null) add(WathbMoneyAction.CANCEL)
+        // A newer server sends can_cancel: the programme page shows the one «إلغاء البرنامج قبل بدايته» then.
+        if (!p.showsCancel && p.stage == "BEFORE_START" && b.cancelledOn == null) add(WathbMoneyAction.CANCEL)
     }
 
     fun entryLine(e: WathbMoney.Entry): String =
