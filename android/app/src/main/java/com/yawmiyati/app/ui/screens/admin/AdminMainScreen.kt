@@ -44,6 +44,8 @@ import com.yawmiyati.app.ui.screens.admin.reserve.ReserveSectionScreen
 import com.yawmiyati.app.ui.screens.admin.tools.AppErrorsScreen
 import com.yawmiyati.app.ui.screens.admin.tools.CategoriesScreen
 import com.yawmiyati.app.ui.screens.admin.tools.ReconciliationScreen
+import com.yawmiyati.app.ui.screens.admin.tools.SmsPreviewScreen
+import com.yawmiyati.app.ui.screens.admin.tools.SmsScreen
 import com.yawmiyati.app.viewmodels.AdminTool
 
 /** The admin screens opened above the tabs (iOS pushes them on the tab's navigation stack). */
@@ -62,6 +64,8 @@ private sealed interface AdminRoute {
     data class Programmes(val route: ProgrammesRoute) : AdminRoute
     /** A screen of «صندوق وَثْب». */
     data class Fund(val route: FundRoute) : AdminRoute
+    /** «معاينة بدون إرسال» of «الرسائل النصية». */
+    data object SmsPreview : AdminRoute
 }
 
 /** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «أدوات الإدارة» (الاعتراضات، إرسال إشعار، البلاغات، حسابي…). */
@@ -132,13 +136,13 @@ fun AdminMainScreen(
                 AdminTool.CATEGORIES -> CategoriesScreen(onBack = ::pop)
                 AdminTool.APP_ERRORS -> AppErrorsScreen(onBack = ::pop)
                 AdminTool.RECONCILIATION -> ReconciliationScreen(onBack = ::pop)
-                // TODO(admin-parity): route each tool here once its screen is ported (AdminTool.ported hides it).
-                else -> LaunchedEffect(top) { pop() }
+                AdminTool.SMS -> SmsScreen(onBack = ::pop, onPreview = { push(AdminRoute.SmsPreview) })
             }
             is AdminRoute.Reserve -> ReserveSectionScreen(top.section, onBack = ::pop)
             is AdminRoute.Programmes -> ProgrammesRouteScreen(
                 top.route, onBack = ::pop, onOpen = { push(AdminRoute.Programmes(it)) }, onDone = ::popWith
             )
+            AdminRoute.SmsPreview -> SmsPreviewScreen(onBack = ::pop)
             is AdminRoute.Fund -> FundRouteScreen(
                 top.route, onBack = ::pop, onOpen = { push(AdminRoute.Fund(it)) }, onDone = ::popWith
             )

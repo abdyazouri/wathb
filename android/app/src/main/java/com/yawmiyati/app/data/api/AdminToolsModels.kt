@@ -1,5 +1,6 @@
 package com.yawmiyati.app.data.api
 
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 
 /*
@@ -76,4 +77,90 @@ data class ReconciliationItem(
     val reference: String,
     val detail: String,
     @SerializedName("worker_name") val workerName: String? = null,
+)
+
+// ── «الرسائل النصية» (backend sms/admin_api.py; iOS API+Sms.swift) ──
+
+data class SmsAccount(
+    val credits: String,
+    @SerializedName("credits_low") val creditsLow: Boolean,
+    @SerializedName("webhook_state") val webhookState: String,
+    @SerializedName("webhook_display") val webhookDisplay: String,
+    @SerializedName("checked_at") val checkedAt: String? = null,
+    val error: String,
+)
+
+/** A count of the last 7 days: by sending [state] or by delivery [status]. */
+data class SmsCount(
+    val state: String? = null,
+    val status: String? = null,
+    val display: String,
+    val count: Int,
+)
+
+data class SmsCounts(
+    val states: List<SmsCount>,
+    val deliveries: List<SmsCount>,
+)
+
+/** Phone codes against the global cap. */
+data class SmsPhoneCodes(
+    @SerializedName("last_hour") val lastHour: Int,
+    @SerializedName("last_24h") val last24h: Int,
+    @SerializedName("hourly_cap") val hourlyCap: Int,
+    @SerializedName("daily_cap") val dailyCap: Int,
+)
+
+data class SmsSummary(
+    val enabled: Boolean,
+    val problem: String,
+    val configured: Boolean,
+    val sender: String,
+    @SerializedName("wage_reminders") val wageReminders: Boolean,
+    @SerializedName("low_credit_threshold") val lowCreditThreshold: Int,
+    @SerializedName("can_connect_webhook") val canConnectWebhook: Boolean,
+    val account: SmsAccount,
+    @SerializedName("last_7_days") val last7Days: SmsCounts,
+    /** Absent from a server before it. */
+    @SerializedName("phone_codes") val phoneCodes: SmsPhoneCodes? = null,
+)
+
+data class SmsMessageInfo(
+    val id: Int,
+    val phone: String,
+    val purpose: String,
+    @SerializedName("purpose_display") val purposeDisplay: String,
+    val state: String,
+    @SerializedName("state_display") val stateDisplay: String,
+    @SerializedName("delivery_status") val deliveryStatus: String,
+    @SerializedName("delivery_display") val deliveryDisplay: String,
+    val attempts: Int,
+    @SerializedName("last_error") val lastError: String,
+    @SerializedName("created_at") val createdAt: String,
+    @SerializedName("sent_at") val sentAt: String? = null,
+    @SerializedName("delivery_reported_at") val deliveryReportedAt: String? = null,
+    @SerializedName("can_resend") val canResend: Boolean? = null,
+    @SerializedName("resend_of") val resendOf: Int? = null,
+)
+
+data class SmsResendRequest(@SerializedName("confirm_unknown") val confirmUnknown: Boolean)
+
+data class SmsTestResult(
+    val ok: Boolean,
+    val message: String,
+)
+
+data class SmsPreviewRequest(val text: String)
+
+/** HotSMS's values as it gives them (a number, a string, a yes/no): read with SmsRules.loose. */
+data class SmsPreview(
+    val characters: Int,
+    val segments: JsonElement? = null,
+    val cost: JsonElement? = null,
+    @SerializedName("can_send") val canSend: JsonElement? = null,
+)
+
+data class SmsConnectResult(
+    @SerializedName("test_ok") val testOk: Boolean,
+    val message: String,
 )

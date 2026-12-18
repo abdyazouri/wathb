@@ -31,9 +31,7 @@ class AdminToolsTest {
         assertTrue(AdminTool.ANNOUNCEMENT in shown && AdminTool.ACCOUNT in shown && AdminTool.RESERVE in shown)
         assertTrue(AdminTool.INSTITUTIONS in shown && AdminTool.FUND in shown)
         assertTrue(AdminTool.CATEGORIES in shown && AdminTool.APP_ERRORS in shown && AdminTool.RECONCILIATION in shown)
-        for (hidden in listOf(AdminTool.SMS)) {
-            assertFalse(hidden.name, hidden in shown)
-        }
+        assertTrue(AdminTool.SMS in shown)
         assertEquals(shown, shown.sortedBy { it.ordinal })  // same order as iOS
         assertEquals("نزاعات الأجور، والأجور المتأخرة", AdminTool.DISPUTES.subtitle)
         assertEquals("إشعار على جوالات المختبرين أو العمال أو المنشآت", AdminTool.ANNOUNCEMENT.subtitle)

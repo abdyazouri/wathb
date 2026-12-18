@@ -3,6 +3,8 @@ package com.yawmiyati.app.data.admin
 import com.yawmiyati.app.data.api.AdminToolsApi
 import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.api.CategoryBody
+import com.yawmiyati.app.data.api.SmsPreviewRequest
+import com.yawmiyati.app.data.api.SmsResendRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,4 +35,12 @@ class AdminToolsRepository(private val api: AdminToolsApi = ApiClient.adminTools
             }
             is AdminResult.Error -> r
         }
+
+    // «الرسائل النصية»
+    suspend fun smsSummary() = adminCall { api.smsSummary() }
+    suspend fun smsMessages() = adminCall { api.smsMessages() }
+    suspend fun sendTestSms() = adminCall { api.sendTestSms() }
+    suspend fun previewSms(text: String) = adminCall { api.previewSms(SmsPreviewRequest(text)) }
+    suspend fun resendSms(id: Int, confirmUnknown: Boolean) = adminCall { api.resendSms(id, SmsResendRequest(confirmUnknown)) }
+    suspend fun connectSmsWebhook() = adminCall { api.connectSmsWebhook() }
 }

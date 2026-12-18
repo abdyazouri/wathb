@@ -12,7 +12,7 @@ import retrofit2.http.Query
 
 /**
  * The admin's tools under «أدوات الإدارة» that have no screen family of their own (backend reporting/admin_urls.py):
- * «القطاعات», «أخطاء قراءة الردود», «المطابقة الأسبوعية».
+ * «القطاعات», «أخطاء قراءة الردود», «المطابقة الأسبوعية», «الرسائل النصية».
  */
 interface AdminToolsApi {
     // ── «القطاعات» (backend jobs/admin_categories.py) ──
@@ -48,4 +48,30 @@ interface AdminToolsApi {
     /** The same week as CSV (no worker names or phones); the download is audited. */
     @GET("admin/reconciliation/export/")
     suspend fun reconciliationFile(@Query("week") week: String): Response<ResponseBody>
+
+    // ── «الرسائل النصية»: SMS through HotSMS (backend sms/admin_api.py). The webhook URL and its key never reach the app ──
+
+    /** Sending on or off (and why), the HotSMS account read now, the counts of the last 7 days. */
+    @GET("admin/sms/summary/")
+    suspend fun smsSummary(): Response<SmsSummary>
+
+    /** The last 50 messages, newest first. */
+    @GET("admin/sms/messages/")
+    suspend fun smsMessages(): Response<List<SmsMessageInfo>>
+
+    /** A fixed short text to the signed-in admin's own registered phone, sent now (one a minute). */
+    @POST("admin/sms/test/")
+    suspend fun sendTestSms(): Response<SmsTestResult>
+
+    /** HotSMS's summary for a text (segments, cost, can_send): nothing is sent or charged. */
+    @POST("admin/sms/preview/")
+    suspend fun previewSms(@Body body: SmsPreviewRequest): Response<SmsPreview>
+
+    /** «إعادة الإرسال» for a FAILED or UNKNOWN message: a new message linked to the old one (UNKNOWN needs confirm_unknown). */
+    @POST("admin/sms/messages/{id}/resend/")
+    suspend fun resendSms(@Path("id") id: Int, @Body body: SmsResendRequest): Response<SmsMessageInfo>
+
+    /** The server builds the URL from its own settings, saves it at HotSMS and asks for a test report. */
+    @POST("admin/sms/webhook/connect/")
+    suspend fun connectSmsWebhook(): Response<SmsConnectResult>
 }

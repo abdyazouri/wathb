@@ -13,8 +13,7 @@ enum class AdminTool(val title: String, val subtitle: String, val ported: Boolea
     DISPUTES("الاعتراضات", "نزاعات الأجور، والأجور المتأخرة", true),
     RECONCILIATION("المطابقة الأسبوعية", "ما لم يتطابق من الأجور ودفعات الدعم", true),
     ANNOUNCEMENT("إرسال إشعار", "إشعار على جوالات المختبرين أو العمال أو المنشآت", true),
-    // TODO(admin-parity): port SmsView.
-    SMS("الرسائل النصية", "الرصيد وتقارير التسليم، ورسالة تجريبية", false),
+    SMS("الرسائل النصية", "الرصيد وتقارير التسليم، ورسالة تجريبية", true),
     REPORTS("البلاغات", "بلاغات العمال والمنشآت", true),
     // iOS says «الدخول بـ Face ID»; on Android the same switch is «الدخول بالبصمة أو الوجه».
     ACCOUNT("حسابي", "الهاتف، الدخول بالبصمة أو الوجه، تسجيل الخروج", true);
