@@ -330,7 +330,9 @@ def dashboard(request, member, programme, ctx):
              for i, w in enumerate(weeks)]
     other_detail = " · ".join(f"{t['proofs'].get(k, k)} {fmt.n(v)}" for k, v in sorted(c.other_by_proof.items()))
     ctx.update(
-        week_line=t["week_of"].format(n=fmt.n(L.week_number(programme, now_week)), total=fmt.n(len(weeks))),
+        # A programme cancelled before its start has no current week: «أُلغي البرنامج في …» instead.
+        week_line=t["cancelled_on"].format(date=fmt.date(programme.cancelled_on)) if programme.cancelled_on
+        else t["week_of"].format(n=fmt.n(L.week_number(programme, now_week)), total=fmt.n(len(weeks))),
         cards=[
             {"label": t["card_verified"], "value": fmt.n(c.verified), "sub": ""},
             {"label": t["card_other"], "value": fmt.n(c.other_proof), "sub": other_detail},

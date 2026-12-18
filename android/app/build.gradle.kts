@@ -11,6 +11,10 @@ plugins {
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
+// The demo build has its own application id, which google-services.json does not list: no Firebase there.
+tasks.configureEach {
+    if (name.startsWith("process") && name.contains("Demo") && name.endsWith("GoogleServices")) enabled = false
+}
 
 android {
     namespace = "com.yawmiyati.app"
@@ -51,7 +55,7 @@ android {
         // RELEASE RULE: raise versionCode whenever backend accounts/consent.py
         // bumps CONSENT_VERSION — old clients must update before they can register.
         // Every distributed build needs a higher versionCode (testers update over the old one).
-        versionCode = 9
+        versionCode = 10
         versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -76,6 +80,16 @@ android {
             if (hasReleaseKey) {
                 signingConfig = signingConfigs.getByName("release")
             }
+        }
+        // «وَثْب تجريبي»: the release build against the demo service (wathb.onrender.com), installed next to the real
+        // app (com.wathb.app.demo), to try the admin tools without touching production. No push (Firebase knows only
+        // com.wathb.app); the app runs without it (data/push/PushTokens.available).
+        create("demo") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            matchingFallbacks += listOf("release")
+            buildConfigField("String", "API_BASE_URL", "\"https://wathb.onrender.com/api/v1/\"")
         }
     }
 

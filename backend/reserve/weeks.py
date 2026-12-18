@@ -43,7 +43,8 @@ def shown_to(business):
     if not enabled():
         return False
     today = timezone.localdate()
-    member = any(m.last_day >= today for m in ProgrammeBusiness.objects.filter(business=business).filter(
+    member = any(m.last_day >= today for m in ProgrammeBusiness.objects.filter(
+        business=business, programme__cancelled_on__isnull=True).filter(
         Q(programme__funding_path=FundingPath.FUND) | Q(programme__payer="WATHB")).select_related("programme"))
     return member or ReserveSeat.objects.filter(business=business).exists()
 
@@ -203,7 +204,9 @@ def process_deadlines(now, actor=None):
             week = ReserveWeek.objects.select_for_update().select_related("programme__institution").get(pk=week.pk)
             if week.status != WeekStatus.REQUESTED:
                 continue
-            if payout.wathb_pays(week.programme):
+            if week.programme.cancelled_on:
+                runs = False  # cancelled before its start: no week runs
+            elif payout.wathb_pays(week.programme):
                 runs = _wathb_support_fits(week)
             else:
                 if not WeeklyCheck.objects.filter(target_week=week.week_start).exists():

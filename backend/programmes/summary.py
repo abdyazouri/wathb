@@ -44,7 +44,7 @@ def summary(programme, ledger=None):
         support_due, support_paid = t["due"], t["paid"]
     return {
         "programme_id": programme.pk,
-        "stage": programme.stage,
+        "stage": programme.status,  # CANCELLED once cancelled before its start
         "week_number": L.week_number(programme, now_week),
         "weeks_total": len(ledger.weeks),
         "days": {"total": c.total, "verified": c.verified, "other_proof": c.other_proof,

@@ -380,22 +380,13 @@ def void(entry, reason, actor):
 
 
 def cancel(programme, actor, note=""):
-    """Cancelled before its start: nothing is supported, and the whole amount goes back within 14 days."""
-    from django.db import transaction
+    """Cancelled before its start: nothing is supported, and the whole amount goes back within 14 days. The same
+    cancellation as every programme (programmes.services.cancel_programme), after the WATHB check."""
     from programmes import services
-    with transaction.atomic():
-        (programme,) = _lock(programme)
-        _check(programme)
-        if programme.cancelled_on:
-            raise MoneyError("already_cancelled")
-        if timezone.localdate() >= programme.start_date:
-            raise MoneyError("started")
-        programme.cancelled_on = timezone.localdate()
-        programme.save(update_fields=["cancelled_on"])
-        services.audit(actor, "wathb_programme_cancelled", "Programme", programme.pk, note=(note or "")[:300])
-        for m in programme.memberships.select_related("business"):
-            services.relink_open_jobs(m.business, actor, reason="wathb_cancelled")
-    return programme
+    try:
+        return services.cancel_programme(programme, actor, note=note, check=_check)
+    except services.CancelError as exc:
+        raise MoneyError(str(exc)) from exc
 
 
 # ── emails to the institution (fund.mailer) ─────────────────────────────────────

@@ -42,7 +42,7 @@ LABELS = {
                               "SUSPENDED": "موقوف"},
     "verification_admin": {"PENDING": "معلق", "APPROVED": "موافق عليه", "REJECTED": "مرفوض", "SUSPENDED": "موقوف"},
     "dispute": {"OPEN": "مفتوح", "IN_REVIEW": "قيد المراجعة", "RESOLVED": "محلول", "CLOSED": "مغلق"},
-    "programme_stage": {"BEFORE_START": "قبل البدء", "RUNNING": "جارٍ", "ENDED": "منتهٍ"},
+    "programme_stage": {"BEFORE_START": "قبل البدء", "RUNNING": "جارٍ", "ENDED": "منتهٍ", "CANCELLED": "أُلغي"},
     "terms": {"work_date": "يوم العمل", "start_time": "وقت البداية", "end_time": "وقت النهاية",
               "location_city": "المدينة", "location_address": "العنوان", "wage_amount": "الأجر",
               "wage_basis": "طريقة احتساب الأجر", "description": "الوصف", "required_skills": "المهارات المطلوبة",
@@ -99,5 +99,7 @@ def texts():
         "unpaid_header_admin": f"أجور لم تُدفع منذ {d} أيام",
         "wathb_cancel_admin": (f"لا تُدعم أي فرصة عمل فيه، ويُعاد كل ما وصل خلال {_ar(WATHB_RETURN_DAYS)} يومًا من "
                                "اليوم."),
+        "programme_cancel_admin": ("لا تُدعم أي فرصة عمل فيه، وتنتهي مشاركة منشآته اليوم، ولا يدخل فحص الصندوق ولا "
+                                   "خيارات المتبرعين."),
         "job_payment_footnote": _job_payment_footnote(),
     }

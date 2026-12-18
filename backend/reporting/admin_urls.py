@@ -76,6 +76,8 @@ urlpatterns = [
          programmes_admin.PayoutConsentView.as_view(withdraw=True), name="admin-payout-consent-withdraw"),
     path("programmes/<int:pk>/businesses/<int:pb_id>/leave/", programmes_admin.ProgrammeBusinessLeaveView.as_view(),
          name="admin-programme-business-leave"),
+    path("programmes/<int:pk>/cancel/", programmes_admin.ProgrammeCancelView.as_view(),
+         name="admin-programme-cancel"),
     path("programmes/<int:pk>/money/", wathb_api.MoneyView.as_view(), name="admin-programme-money"),
     path("programmes/<int:pk>/money/incoming/", wathb_api.MoneyActionView.as_view(action="incoming"),
          name="admin-programme-money-incoming"),

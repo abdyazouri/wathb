@@ -31,3 +31,15 @@ object AdminBusinessActions {
 
     fun needsReason(action: String): Boolean = action != "approve"
 }
+
+/** The admin's words on a job (iOS AdminBusinessJobsView). */
+object AdminJobLabels {
+    /** «الدفع»: Wathb pays a reserved day in full; otherwise the business pays by Jawwal Pay the same day. */
+    fun payment(job: JobListingResponse): String =
+        if (job.support?.supported == true) "يدفعه وَثْب كاملًا من الرصيد المحجوز" else "عبر Jawwal Pay يوم العمل نفسه"
+}
+
+/** The admin's words after verifying or suspending a worker (iOS AdminWorkersView). */
+object AdminWorkerLabels {
+    fun actionDone(action: String) = if (action == "verify") "تم توثيق العامل" else "تم إيقاف العامل"
+}

@@ -2,6 +2,7 @@
 import datetime
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
@@ -81,7 +82,9 @@ class AdminSupportPaymentIssuesView(APIView):
 
     def get(self, request):
         rows = SupportPayment.objects.filter(business_status=BusinessConfirmation.NOT_RECEIVED).select_related(
-            "line__business", "line__statement__programme__institution").order_by("admin_resolved_at", "-recorded_at")
+            "line__business", "line__statement__programme__institution").order_by(
+            # Open (no admin_resolved_at) first on every database: PostgreSQL sorts nulls last by default.
+            F("admin_resolved_at").asc(nulls_first=True), "-recorded_at")
         return Response([{**payment_json(p), "business": p.line.business.legal_name,
                           "resolved_at": p.admin_resolved_at.isoformat() if p.admin_resolved_at else None,
                           "resolution_notes": p.admin_resolution_notes} for p in rows])

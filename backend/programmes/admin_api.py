@@ -15,7 +15,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import BusinessProfile
+from accounts.models import BusinessProfile, Role
 from accounts.permissions import IsAdminRole
 from jobs import categories
 from observers.audit import client_ip
@@ -39,6 +39,7 @@ DEFAULT_SHARE_METHOD = {
 WATHB_SHARE_METHOD = ("يدفع وَثْب حصة المؤسسة لكل منشأة يوميًا من رصيد البرنامج الذي حوّلته المؤسسة إليه، بعد أن "
                       "يؤكد العمال استلام أجورهم.")
 PAYER_DISABLED = "«وَثْب يدفع عنكم» غير متاح بعد."
+CANCELLED_LOCKED = "أُلغي البرنامج قبل بدايته، فلا يُعدَّل ولا تُضاف إليه منشآت."
 
 
 def default_share_method(funding_path, payer):
@@ -81,16 +82,24 @@ def membership_json(m):
                                       "note": m.payout_wallet_consent_note} if m.payout_wallet_consent_at else None}
 
 
-def programme_json(p, with_businesses=False):
+def _is_admin(user):
+    return bool(user is not None and user.is_authenticated and user.role == Role.ADMIN)
+
+
+def programme_json(p, with_businesses=False, user=None):
+    """stage: the stage from the dates, or CANCELLED (stage_display «أُلغي») once cancelled before its start.
+    can_cancel (optional for the apps, absent means false): the viewer is an admin and the programme, of any kind,
+    has not started and was not cancelled (POST …/cancel/)."""
     data = {
         "id": p.pk, "name": p.name, "institution": institution_json(p.institution),
         "funding_path": p.funding_path, "funding_path_display": p.get_funding_path_display(),
         # Who pays the businesses (optional for the apps): INSTITUTION, or WATHB («وَثْب يدفع عنكم»).
         "payer": p.payer, "payer_display": p.get_payer_display(),
         "cancelled_on": p.cancelled_on.isoformat() if p.cancelled_on else None,
+        "can_cancel": _is_admin(user) and services.can_cancel(p),
         "category": p.category, "category_display": categories.label(p.category) if p.category else "",
         "start_date": p.start_date.isoformat(), "end_date": p.end_date.isoformat(),
-        "stage": p.stage, "stage_display": Stage(p.stage).label,
+        "stage": p.status, "stage_display": Stage(p.status).label,
         "reference_daily_wage": money(p.reference_daily_wage), "support_per_day": money(p.support_per_day),
         "support_cap_per_day": money(p.support_cap_per_day), "operating_days_per_week": p.operating_days_per_week,
         "support_budget": money(p.support_budget), "eligibility": p.eligibility,
@@ -143,7 +152,7 @@ class InstitutionDetailView(APIView):
         members = institution.members.select_related("user").order_by("role", "display_name")
         programmes = institution.programmes.select_related("institution").order_by("-start_date", "name")
         return Response({**institution_json(institution), "members": [member_json(m) for m in members],
-                         "programmes": [programme_json(p) for p in programmes]})
+                         "programmes": [programme_json(p, user=request.user) for p in programmes]})
 
 
 class MemberCreateView(APIView):
@@ -292,7 +301,7 @@ class ProgrammeListView(APIView):
         rows = Programme.objects.select_related("institution").order_by("-start_date", "name")
         if request.query_params.get("institution", "").isdigit():
             rows = rows.filter(institution_id=request.query_params["institution"])
-        return Response([programme_json(p) for p in rows])
+        return Response([programme_json(p, user=request.user) for p in rows])
 
     def post(self, request):
         missing = [f for f in self.REQUIRED if request.data.get(f) in (None, "")]
@@ -315,7 +324,8 @@ class ProgrammeListView(APIView):
                                                   **values)
         except ValidationError as exc:
             return Response(_errors(exc), status=status.HTTP_400_BAD_REQUEST)
-        return Response(programme_json(programme, with_businesses=True), status=status.HTTP_201_CREATED)
+        return Response(programme_json(programme, with_businesses=True, user=request.user),
+                        status=status.HTTP_201_CREATED)
 
 
 class ProgrammeDetailView(APIView):
@@ -327,13 +337,15 @@ class ProgrammeDetailView(APIView):
         programme = _programme(pk)
         if programme is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
-        return Response(programme_json(programme, with_businesses=True))
+        return Response(programme_json(programme, with_businesses=True, user=request.user))
 
     def patch(self, request, pk):
         with transaction.atomic():
             programme = Programme.objects.select_for_update().filter(pk=pk).first()
             if programme is None:
                 return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+            if programme.cancelled_on:
+                return Response({"error": "cancelled", "detail": CANCELLED_LOCKED}, status=status.HTTP_400_BAD_REQUEST)
             values, bad = _parsed(request.data, EDITABLE)
             unknown = [k for k in request.data if k not in EDITABLE]
             if bad or unknown:
@@ -383,7 +395,7 @@ class ProgrammeDetailView(APIView):
                     m.save(update_fields=["weekly_cap"])
             if changes:
                 _audit(request, "programme_updated", "Programme", programme.pk, changes=changes)
-        return Response(programme_json(_programme(pk), with_businesses=True))
+        return Response(programme_json(_programme(pk), with_businesses=True, user=request.user))
 
 
 def suggested_businesses(category, start, end, programme=None):
@@ -413,6 +425,8 @@ class SuggestedBusinessesView(APIView):
         programme = _programme(pk)
         if programme is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        if programme.cancelled_on:
+            return Response([])  # a cancelled programme takes no business
         return Response(suggested_businesses(programme.category, programme.start_date, programme.end_date, programme))
 
 
@@ -442,6 +456,8 @@ class ProgrammeBusinessesView(APIView):
         programme = _programme(pk)
         if programme is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        if programme.cancelled_on:
+            return Response({"error": "cancelled", "detail": CANCELLED_LOCKED}, status=status.HTTP_400_BAD_REQUEST)
         ids = request.data.get("business_ids")
         if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
             return Response({"detail": "أرسل business_ids قائمة أرقام."}, status=status.HTTP_400_BAD_REQUEST)
@@ -529,6 +545,27 @@ class ProgrammeBusinessLeaveView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         services.leave_business(membership, left_on, actor=request.user, ip=client_ip(request))
         return Response(membership_json(membership))
+
+
+class ProgrammeCancelView(APIView):
+    """POST /api/v1/admin/programmes/<id>/cancel/ {"note"?} — any programme (fund, institution or «وَثْب يدفع عنكم»),
+    before its start date and once (programmes.services.cancel_programme): its memberships end today, it is never
+    linked to an opportunity again and it leaves the fund's check and the donors' choices. A «وَثْب يدفع عنكم»
+    balance keeps its own rule (programmes.wathb: the whole amount goes back within 14 days). Returns the programme."""
+    permission_classes = [IsAdminRole]
+
+    def post(self, request, pk):
+        programme = _programme(pk)
+        if programme is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        note = str(request.data.get("note") or "").strip()
+        try:
+            services.cancel_programme(programme, request.user, note=note, ip=client_ip(request))
+        except services.CancelError as exc:
+            code = str(exc)
+            return Response({"error": code, "detail": services.CANCEL_ERRORS[code]},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response(programme_json(_programme(pk), with_businesses=True, user=request.user))
 
 
 class DemoSimulateWeekView(APIView):

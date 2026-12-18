@@ -85,11 +85,12 @@ class Stage(models.TextChoices):
     BEFORE_START = "BEFORE_START", "لم يبدأ"
     RUNNING = "RUNNING", "جارٍ"
     ENDED = "ENDED", "انتهى"
+    CANCELLED = "CANCELLED", "أُلغي"  # only in status: cancelled before its start
 
 
 class Programme(models.Model):
     """Created only by the Wathb admin and delegated to one institution (institution), which follows it on
-    /org/ and in the iPhone app. Its stage comes from its dates only (stage)."""
+    /org/ and in the iPhone app. Its stage comes from its dates only (stage); what is shown to a person is status."""
 
     institution = models.ForeignKey(Institution, on_delete=models.PROTECT, related_name="programmes")
     name = models.CharField(max_length=200)
@@ -158,6 +159,11 @@ class Programme(models.Model):
         if today < self.start_date:
             return Stage.BEFORE_START
         return Stage.ENDED if today > self.end_date else Stage.RUNNING
+
+    @property
+    def status(self):
+        """What the lists show: CANCELLED for a programme cancelled before its start, otherwise the stage."""
+        return Stage.CANCELLED if self.cancelled_on else self.stage
 
     def clean(self):
         errors = {}

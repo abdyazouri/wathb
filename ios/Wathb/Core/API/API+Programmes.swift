@@ -51,6 +51,11 @@ extension API {
         try await client.post("admin/programmes/\(programme)/businesses/", BusinessIdsRequest(businessIds: ids))
     }
 
+    /// «إلغاء البرنامج قبل بدايته»: any programme, before its start; returns the programme as cancelled.
+    static func cancelProgrammeBeforeStart(_ id: Int, note: String) async throws -> ProgrammeInfo {
+        try await client.post("admin/programmes/\(id)/cancel/", NoteRequest(note: note))
+    }
+
     static func endParticipation(programme: Int, membership: Int) async throws -> ProgrammeMembership {
         try await client.post("admin/programmes/\(programme)/businesses/\(membership)/leave/", LeaveRequest(leftOn: nil))
     }

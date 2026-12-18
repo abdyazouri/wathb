@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «وَثْب تجريبي»: the demo build (wathb.onrender.com), next to the real app on the same phone. -->
+<resources>
+    <string name="app_name">وَثْب تجريبي</string>
+</resources>

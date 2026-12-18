@@ -109,4 +109,16 @@ interface AdminApi {
         @Path("id") id: String,
         @Body request: ReportResolveRequest
     ): Response<AdminReportResponse>
+
+    /** «إرسال إشعار»: the latest announcements, newest first. */
+    @GET("admin/announcements/")
+    suspend fun announcements(): Response<List<AnnouncementRecord>>
+
+    /** With "preview": true only the number of recipients; nothing is sent. */
+    @POST("admin/announcements/")
+    suspend fun previewAnnouncement(@Body request: AnnouncementRequest): Response<AnnouncementPreview>
+
+    /** 201 {"sent", "unknown_phones"}; 400 {"detail"} when nobody would receive it. */
+    @POST("admin/announcements/")
+    suspend fun sendAnnouncement(@Body request: AnnouncementRequest): Response<AnnouncementSent>
 }
