@@ -5,8 +5,7 @@ package com.yawmiyati.app.viewmodels
  * not on Android yet stays hidden ([ported] false) rather than shown broken.
  */
 enum class AdminTool(val title: String, val subtitle: String, val ported: Boolean) {
-    // TODO(admin-parity): port InstitutionsProgrammesView, then set ported = true and route it in AdminMainScreen.
-    INSTITUTIONS("المؤسسات والبرامج", "المؤسسات وأعضاؤها، والبرامج وتفويضها", false),
+    INSTITUTIONS("المؤسسات والبرامج", "المؤسسات وأعضاؤها، والبرامج وتفويضها", true),
     // TODO(admin-parity): port FundHubView.
     FUND("صندوق وَثْب", "الحملات والتبرعات والتحويلات والأوعية", false),
     // TODO(admin-parity): port CategoriesView.

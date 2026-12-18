@@ -182,6 +182,7 @@ internal fun MenuField(
     options: List<Pair<String, String>>,
     onSelect: (String) -> Unit,
     enabled: Boolean = true,
+    placeholder: String = "",
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
@@ -191,6 +192,7 @@ internal fun MenuField(
             readOnly = true,
             enabled = enabled,
             label = { Text(label) },
+            placeholder = if (placeholder.isEmpty()) null else { { Text(placeholder) } },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
             modifier = Modifier.fillMaxWidth()
         )
@@ -205,9 +207,9 @@ internal fun MenuField(
 
 /** An amount in shekels as typed («٢٫٥»): the value stays as typed; ReserveAdmin.agorot reads it. */
 @Composable
-internal fun ShekelField(label: String, value: String, onChange: (String) -> Unit) {
+internal fun ShekelField(label: String, value: String, enabled: Boolean = true, onChange: (String) -> Unit) {
     OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, enabled = enabled,
         suffix = { Text("₪") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth()

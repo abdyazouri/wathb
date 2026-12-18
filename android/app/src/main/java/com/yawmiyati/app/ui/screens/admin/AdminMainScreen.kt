@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.yawmiyati.app.data.api.AdminBusinessProfile
 import com.yawmiyati.app.data.api.JobListingResponse
 import com.yawmiyati.app.data.admin.ReserveSection
+import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRoute
+import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRouteScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.ReserveHubScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.ReserveSectionScreen
 import com.yawmiyati.app.viewmodels.AdminTool
@@ -51,6 +53,8 @@ private sealed interface AdminRoute {
     data class Tool(val tool: AdminTool) : AdminRoute
     /** A screen of «الرصيد المحجوز». */
     data class Reserve(val section: ReserveSection) : AdminRoute
+    /** A screen of «المؤسسات والبرامج». */
+    data class Programmes(val route: ProgrammesRoute) : AdminRoute
 }
 
 /** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «أدوات الإدارة» (الاعتراضات، إرسال إشعار، البلاغات، حسابي…). */
@@ -112,10 +116,16 @@ fun AdminMainScreen(
                 AdminTool.ANNOUNCEMENT -> AdminAnnouncementScreen(onBack = ::pop)
                 AdminTool.ACCOUNT -> AdminAccountScreen(onBack = ::pop, onLogout = onLogout)
                 AdminTool.RESERVE -> ReserveHubScreen(onBack = ::pop, onOpen = { push(AdminRoute.Reserve(it)) })
+                AdminTool.INSTITUTIONS -> ProgrammesRouteScreen(
+                    ProgrammesRoute.Hub, onBack = ::pop, onOpen = { push(AdminRoute.Programmes(it)) }, onDone = ::popWith
+                )
                 // TODO(admin-parity): route each tool here once its screen is ported (AdminTool.ported hides it).
                 else -> LaunchedEffect(top) { pop() }
             }
             is AdminRoute.Reserve -> ReserveSectionScreen(top.section, onBack = ::pop)
+            is AdminRoute.Programmes -> ProgrammesRouteScreen(
+                top.route, onBack = ::pop, onOpen = { push(AdminRoute.Programmes(it)) }, onDone = ::popWith
+            )
             null -> Column(Modifier.fillMaxSize()) {
                 // The NavigationBar below pads itself for the system navigation bar: the tab's own Scaffold
                 // must not add that inset again (a blank band above the bar, and twice it with the keyboard open).

@@ -284,7 +284,15 @@ data class AdminBusinessProfile(
     @SerializedName("contact_phone") val contactPhone: String,
     @SerializedName("verification_status") val verificationStatus: String,
     @SerializedName("verified_at") val verifiedAt: String? = null,
-    @SerializedName("suspension_reason") val suspensionReason: String? = null
+    @SerializedName("suspension_reason") val suspensionReason: String? = null,
+    /** For institution programmes; set by the admin only. */
+    val category: String? = null,
+    val capacity: Int? = null,
+    /** The donor portal may show the business's name. */
+    @SerializedName("public_name_consent") val publicNameConsent: Boolean? = null,
+    /** «محفظة استلام الدعم»: where the Wathb Fund pays the business its daily share (admins only). */
+    @SerializedName("support_wallet") val supportWallet: String? = null,
+    @SerializedName("support_wallet_provider") val supportWalletProvider: String? = null,
 )
 
 data class AdminVerifyRequest(

@@ -113,6 +113,8 @@ fun AdminBusinessDetailScreen(
             business.suspensionReason?.takeIf { it.isNotBlank() }?.let { AdminDetailRow("سبب الإيقاف", it) }
             val adminRepository = remember { com.yawmiyati.app.data.admin.AdminRepository() }
             AdminPasswordResetButton(accountLabel = business.legalName) { adminRepository.resetBusinessPassword(business.id) }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            BusinessProgrammeProfileSection(business)
 
             val statusChange = @Composable {
                 StatusChange(

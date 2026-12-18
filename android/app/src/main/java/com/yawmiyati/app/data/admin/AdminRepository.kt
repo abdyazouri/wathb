@@ -23,7 +23,8 @@ import com.yawmiyati.app.data.api.WageObligationResponse
 
 sealed class AdminResult<out T> {
     data class Success<T>(val data: T) : AdminResult<T>()
-    data class Error(val message: String, val isAuth: Boolean = false) : AdminResult<Nothing>()
+    /** [body]: the server's error JSON as sent (per-field errors, locked fields), when there was one. */
+    data class Error(val message: String, val isAuth: Boolean = false, val body: String? = null) : AdminResult<Nothing>()
 }
 
 class AdminRepository {
@@ -269,7 +270,10 @@ internal suspend fun <T> adminCall(request: suspend () -> retrofit2.Response<T>)
     when {
         response.isSuccessful && body != null -> AdminResult.Success(body)
         response.code() == 403 -> AdminResult.Error("ليس لديك صلاحية إدارية")
-        else -> AdminResult.Error(ApiErrors.message(response.errorBody()?.string()), response.code() == 401)
+        else -> {
+            val error = response.errorBody()?.string()
+            AdminResult.Error(ApiErrors.message(error), response.code() == 401, error)
+        }
     }
 } catch (e: kotlinx.coroutines.CancellationException) {
     throw e

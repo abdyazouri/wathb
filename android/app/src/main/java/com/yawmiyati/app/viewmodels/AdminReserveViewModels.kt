@@ -31,7 +31,13 @@ sealed interface Loadable<out T> {
  * One screen of «الرصيد المحجوز» (as iOS): loaded each time the screen opens (ReserveScaffold); a load error replaces the screen only before anything was shown, then it is a
  * snackbar. An action from a dialog returns null on success (with its snackbar), or the error to show in the dialog.
  */
-abstract class ReserveAdminViewModel<T>(protected val repository: AdminReserveRepository) : ViewModel() {
+abstract class ReserveAdminViewModel<T>(protected val repository: AdminReserveRepository) : AdminLoadViewModel<T>()
+
+/**
+ * An admin screen's data and its snackbar (the «الرصيد المحجوز» and «المؤسسات والبرامج» screens): loaded each time the
+ * screen opens; a load error replaces the screen only before anything was shown, then it is a snackbar.
+ */
+abstract class AdminLoadViewModel<T> : ViewModel() {
     protected val _state = MutableStateFlow<Loadable<T>>(Loadable.Loading)
     val state: StateFlow<Loadable<T>> = _state
     private val _message = MutableStateFlow<String?>(null)
