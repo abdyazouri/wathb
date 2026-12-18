@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.data.admin.AdminProgrammesRepository
 import com.yawmiyati.app.data.admin.AdminResult
+import com.yawmiyati.app.data.admin.FundProgrammeRules
 import com.yawmiyati.app.data.admin.ProgrammeDetailRules
 import com.yawmiyati.app.data.admin.ProgrammeEdit
 import com.yawmiyati.app.data.admin.ProgrammeFlags
@@ -53,6 +54,8 @@ import com.yawmiyati.app.data.api.ProgrammeSummary
 import com.yawmiyati.app.data.api.SuggestedBusiness
 import com.yawmiyati.app.ui.screens.admin.AdminBackBar
 import com.yawmiyati.app.ui.screens.admin.NoteBox
+import com.yawmiyati.app.ui.screens.admin.fund.FundRoute
+import com.yawmiyati.app.ui.screens.admin.fund.fundProgrammeSection
 import com.yawmiyati.app.ui.screens.admin.reserve.DetailLine
 import com.yawmiyati.app.ui.screens.admin.reserve.EmptyLine
 import com.yawmiyati.app.ui.screens.admin.reserve.MenuField
@@ -72,7 +75,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * A programme: details (with «تعديل»), on a «وَثْب يدفع عنكم» programme its balance, participating businesses (add from
+ * A programme: details (with «تعديل»), on a fund programme «صندوق وَثْب» (its quorum and weeks), on a «وَثْب يدفع عنكم»
+ * programme its balance (with «الدفع اليومي لهذا البرنامج»), participating businesses (add from
  * the suggestions, «إنهاء المشاركة», the wallet consent), the summary numbers (the /org/ dashboard's) and, on the demo
  * service, «محاكاة أسبوع (عرض)».
  */
@@ -98,10 +102,11 @@ internal fun ProgrammeDetailScreen(id: Int, name: String, onBack: () -> Unit, on
         val p = data.programme
         item { Header(p) }
         item { Details(p) }
-        // TODO(admin-parity): «صندوق وَثْب» programmes (funding path FUND) show iOS FundProgrammeSection here once
-        //  «صندوق وَثْب» (FundHubView) is ported.
+        if (FundProgrammeRules.showsSection(p.fundingPath)) {
+            fundProgrammeSection(viewModel) { week -> onOpen(ProgrammesRoute.Fund(FundRoute.Week(week))) }
+        }
         if (ProgrammeDetailRules.showsMoney(p)) {
-            wathbMoneySection(p, viewModel)
+            wathbMoneySection(p, viewModel) { onOpen(ProgrammesRoute.Fund(FundRoute.Daily(p.id))) }
             if (ProgrammeDetailRules.showsDemoClock(p, demoMode)) item { DemoReserveClockSection(viewModel) }
         }
         item {

@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.yawmiyati.app.data.api.AdminBusinessProfile
 import com.yawmiyati.app.data.api.JobListingResponse
 import com.yawmiyati.app.data.admin.ReserveSection
+import com.yawmiyati.app.ui.screens.admin.fund.FundRoute
+import com.yawmiyati.app.ui.screens.admin.fund.FundRouteScreen
 import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRoute
 import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRouteScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.ReserveHubScreen
@@ -55,6 +57,8 @@ private sealed interface AdminRoute {
     data class Reserve(val section: ReserveSection) : AdminRoute
     /** A screen of «المؤسسات والبرامج». */
     data class Programmes(val route: ProgrammesRoute) : AdminRoute
+    /** A screen of «صندوق وَثْب». */
+    data class Fund(val route: FundRoute) : AdminRoute
 }
 
 /** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «أدوات الإدارة» (الاعتراضات، إرسال إشعار، البلاغات، حسابي…). */
@@ -119,12 +123,18 @@ fun AdminMainScreen(
                 AdminTool.INSTITUTIONS -> ProgrammesRouteScreen(
                     ProgrammesRoute.Hub, onBack = ::pop, onOpen = { push(AdminRoute.Programmes(it)) }, onDone = ::popWith
                 )
+                AdminTool.FUND -> FundRouteScreen(
+                    FundRoute.Hub, onBack = ::pop, onOpen = { push(AdminRoute.Fund(it)) }, onDone = ::popWith
+                )
                 // TODO(admin-parity): route each tool here once its screen is ported (AdminTool.ported hides it).
                 else -> LaunchedEffect(top) { pop() }
             }
             is AdminRoute.Reserve -> ReserveSectionScreen(top.section, onBack = ::pop)
             is AdminRoute.Programmes -> ProgrammesRouteScreen(
                 top.route, onBack = ::pop, onOpen = { push(AdminRoute.Programmes(it)) }, onDone = ::popWith
+            )
+            is AdminRoute.Fund -> FundRouteScreen(
+                top.route, onBack = ::pop, onOpen = { push(AdminRoute.Fund(it)) }, onDone = ::popWith
             )
             null -> Column(Modifier.fillMaxSize()) {
                 // The NavigationBar below pads itself for the system navigation bar: the tab's own Scaffold

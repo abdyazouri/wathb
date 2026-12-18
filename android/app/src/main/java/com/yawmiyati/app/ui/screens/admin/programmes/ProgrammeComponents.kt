@@ -45,6 +45,8 @@ import com.yawmiyati.app.ui.components.ArabicDigitsPicker
 import com.yawmiyati.app.ui.screens.admin.AdminBackBar
 import com.yawmiyati.app.ui.screens.admin.AdminBadge
 import com.yawmiyati.app.ui.screens.admin.AdminToolRow
+import com.yawmiyati.app.ui.screens.admin.fund.FundRoute
+import com.yawmiyati.app.ui.screens.admin.fund.FundRouteScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.Muted
 import com.yawmiyati.app.ui.theme.WathbGoldDark
 import com.yawmiyati.app.ui.utils.formatArabicDate
@@ -65,6 +67,8 @@ sealed interface ProgrammesRoute {
     data class NewProgramme(val nonce: Long = System.nanoTime()) : ProgrammesRoute
     data class EditProgramme(val programme: ProgrammeInfo) : ProgrammesRoute
     data class AddBusinesses(val programmeId: Int, val operatingDays: Int) : ProgrammesRoute
+    /** A screen of «صندوق وَثْب» opened from a programme (a fund week, «الدفع اليومي لهذا البرنامج»). */
+    data class Fund(val route: FundRoute) : ProgrammesRoute
 }
 
 /** The screen of one [ProgrammesRoute]; [onDone] goes back and shows its message. */
@@ -83,6 +87,7 @@ fun ProgrammesRouteScreen(
     is ProgrammesRoute.NewProgramme -> ProgrammeWizardScreen(route.nonce, onBack, onDone)
     is ProgrammesRoute.EditProgramme -> ProgrammeEditScreen(route.programme, onBack, onDone)
     is ProgrammesRoute.AddBusinesses -> AddBusinessesScreen(route.programmeId, route.operatingDays, onBack, onDone)
+    is ProgrammesRoute.Fund -> FundRouteScreen(route.route, onBack, { onOpen(ProgrammesRoute.Fund(it)) }, onDone)
 }
 
 /**

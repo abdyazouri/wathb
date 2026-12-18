@@ -1,12 +1,15 @@
 package com.yawmiyati.app.viewmodels
 
 import androidx.lifecycle.viewModelScope
+import com.yawmiyati.app.data.admin.AdminFundRepository
 import com.yawmiyati.app.data.admin.AdminProgrammesRepository
+import com.yawmiyati.app.data.admin.FundProgrammeRules
 import com.yawmiyati.app.data.admin.AdminResult
 import com.yawmiyati.app.data.admin.ProgrammeDetailRules
 import com.yawmiyati.app.data.admin.ProgrammeFlags
 import com.yawmiyati.app.data.admin.WathbMoneyRules
 import com.yawmiyati.app.data.api.DemoClockState
+import com.yawmiyati.app.data.api.FundProgrammeStatus
 import com.yawmiyati.app.data.api.InstitutionDetail
 import com.yawmiyati.app.data.api.InstitutionMember
 import com.yawmiyati.app.data.api.InstitutionRow
@@ -80,7 +83,11 @@ sealed interface MoneyDialog {
 class ProgrammeDetailViewModel(
     private val id: Int,
     private val repository: AdminProgrammesRepository = AdminProgrammesRepository(),
+    private val fundRepository: AdminFundRepository = AdminFundRepository(),
 ) : AdminLoadViewModel<ProgrammeDetailData>() {
+    private val _fund = MutableStateFlow<Loadable<FundProgrammeStatus>>(Loadable.Loading)
+    /** «صندوق وَثْب» on a FUND programme (iOS FundProgrammeSection). */
+    val fund: StateFlow<Loadable<FundProgrammeStatus>> = _fund
     private val _money = MutableStateFlow<Loadable<WathbMoney>>(Loadable.Loading)
     val money: StateFlow<Loadable<WathbMoney>> = _money
     private val _demo = MutableStateFlow<Loadable<DemoClockState>?>(null)
@@ -112,6 +119,7 @@ class ProgrammeDetailViewModel(
         viewModelScope.launch {
             reload()
             val p = programme ?: return@launch
+            if (FundProgrammeRules.showsSection(p.fundingPath)) loadFund()
             if (ProgrammeDetailRules.showsMoney(p)) loadMoney()
             if (ProgrammeDetailRules.showsDemoClock(p, ProgrammeFlags.demoMode.value) && _demo.value == null) loadDemo()
         }
@@ -120,6 +128,15 @@ class ProgrammeDetailViewModel(
     fun openMoneyDialog(dialog: MoneyDialog?) { _moneyDialog.value = dialog }
 
     fun retryMoney() { viewModelScope.launch { loadMoney() } }
+    fun retryFund() { viewModelScope.launch { _fund.value = Loadable.Loading; loadFund() } }
+
+    /** A later error leaves what was shown (iOS keeps the section). */
+    private suspend fun loadFund() {
+        when (val r = fundRepository.programme(id)) {
+            is AdminResult.Success -> _fund.value = Loadable.Ready(r.data)
+            is AdminResult.Error -> if (_fund.value !is Loadable.Ready) _fund.value = Loadable.Failed(r.message)
+        }
+    }
     fun retryDemo() { viewModelScope.launch { loadDemo() } }
 
     private suspend fun loadMoney() {

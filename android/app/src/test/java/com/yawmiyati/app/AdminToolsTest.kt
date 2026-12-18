@@ -29,8 +29,8 @@ class AdminToolsTest {
         val shown = AdminTool.visible
         assertTrue(AdminTool.DISPUTES in shown && AdminTool.REPORTS in shown)
         assertTrue(AdminTool.ANNOUNCEMENT in shown && AdminTool.ACCOUNT in shown && AdminTool.RESERVE in shown)
-        assertTrue(AdminTool.INSTITUTIONS in shown)
-        for (hidden in listOf(AdminTool.FUND, AdminTool.CATEGORIES, AdminTool.APP_ERRORS,
+        assertTrue(AdminTool.INSTITUTIONS in shown && AdminTool.FUND in shown)
+        for (hidden in listOf(AdminTool.CATEGORIES, AdminTool.APP_ERRORS,
                 AdminTool.RECONCILIATION, AdminTool.SMS)) {
             assertFalse(hidden.name, hidden in shown)
         }

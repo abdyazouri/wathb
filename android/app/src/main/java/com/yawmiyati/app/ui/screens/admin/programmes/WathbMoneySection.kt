@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -62,12 +65,12 @@ import kotlinx.coroutines.launch
  * businesses, what went back, and the actions: a transfer in, a return, keeping the rest for the next programme,
  * carrying it there, cancelling before the start, voiding a mistake.
  */
-internal fun LazyListScope.wathbMoneySection(p: ProgrammeInfo, viewModel: ProgrammeDetailViewModel) {
-    item(key = "money") { WathbMoneySection(p, viewModel) }
+internal fun LazyListScope.wathbMoneySection(p: ProgrammeInfo, viewModel: ProgrammeDetailViewModel, onOpenDaily: () -> Unit) {
+    item(key = "money") { WathbMoneySection(p, viewModel, onOpenDaily) }
 }
 
 @Composable
-private fun WathbMoneySection(p: ProgrammeInfo, viewModel: ProgrammeDetailViewModel) {
+private fun WathbMoneySection(p: ProgrammeInfo, viewModel: ProgrammeDetailViewModel, onOpenDaily: () -> Unit) {
     val state by viewModel.money.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeading("رصيد البرنامج")
@@ -77,13 +80,13 @@ private fun WathbMoneySection(p: ProgrammeInfo, viewModel: ProgrammeDetailViewMo
                 Text(s.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = viewModel::retryMoney) { Text("إعادة المحاولة") }
             }
-            is Loadable.Ready -> MoneyContent(p, s.data) { viewModel.openMoneyDialog(it) }
+            is Loadable.Ready -> MoneyContent(p, s.data, onOpenDaily) { viewModel.openMoneyDialog(it) }
         }
     }
 }
 
 @Composable
-private fun MoneyContent(p: ProgrammeInfo, data: WathbMoney, open: (MoneyDialog) -> Unit) {
+private fun MoneyContent(p: ProgrammeInfo, data: WathbMoney, onOpenDaily: () -> Unit, open: (MoneyDialog) -> Unit) {
     val b = data.balance
     WathbMoneyRules.notice(data)?.let {
         NoteBox(it, if (b.overdue) MaterialTheme.colorScheme.errorContainer else WathbGoldLight)
@@ -112,8 +115,10 @@ private fun MoneyContent(p: ProgrammeInfo, data: WathbMoney, open: (MoneyDialog)
             }
         }
     }
-    // TODO(admin-parity): «الدفع اليومي لهذا البرنامج» (iOS DailyPaymentsView) belongs to «صندوق وَثْب»; link it here
-    //  once FundHubView is ported.
+    TextButton(onClick = onOpenDaily) {
+        Icon(Icons.Filled.EventAvailable, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+        Text("الدفع اليومي لهذا البرنامج", fontWeight = FontWeight.Medium)
+    }
     if (data.entries.isNotEmpty()) {
         Text("القيود", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         data.entries.forEach { e -> EntryCard(e) { open(MoneyDialog.Void(e)) } }
