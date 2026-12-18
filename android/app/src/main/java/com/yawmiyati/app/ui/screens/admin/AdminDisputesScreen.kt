@@ -77,6 +77,12 @@ fun AdminDisputesScreen(
 
     var resolveDialog by remember { mutableStateOf<Pair<DisputeResponse, String>?>(null) }
     var phoneResolveTarget by remember { mutableStateOf<WageObligationResponse?>(null) }
+    var walletFor by remember { mutableStateOf<WageObligationResponse?>(null) }
+    var walletDone by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(walletDone) {
+        walletDone?.let { snackbarHostState.showSnackbar(it); walletDone = null }
+    }
 
     LaunchedEffect(actionState) {
         when (val s = actionState) {
@@ -130,6 +136,10 @@ fun AdminDisputesScreen(
         )
     }
 
+    walletFor?.let { wage ->
+        PayeeWalletDialog(wage.assignment, wage.jobTitle, onDismiss = { walletFor = null }, onDone = { walletDone = it })
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -156,6 +166,7 @@ fun AdminDisputesScreen(
                 unpaidWages.forEach { obligation ->
                     UnpaidWageCard(
                         obligation = obligation,
+                        onChangeWallet = { walletFor = obligation },
                         modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)
                     )
                 }
@@ -221,7 +232,7 @@ fun AdminDisputesScreen(
 
 /** A wage due 3+ days with no payment declared: call the business. */
 @Composable
-private fun UnpaidWageCard(obligation: WageObligationResponse, modifier: Modifier = Modifier) {
+private fun UnpaidWageCard(obligation: WageObligationResponse, onChangeWallet: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val phone = obligation.businessPhone.orEmpty()
     Card(modifier = modifier.fillMaxWidth()) {
@@ -249,6 +260,8 @@ private fun UnpaidWageCard(obligation: WageObligationResponse, modifier: Modifie
                 color = MaterialTheme.colorScheme.error)
             Text("مستحق منذ: ${formatArabicDate(obligation.dueDate)}", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // The worker cannot receive at the wallet frozen on this assignment (before the wage is declared).
+            TextButton(onClick = onChangeWallet) { Text("تغيير محفظة الأجر") }
         }
     }
 }

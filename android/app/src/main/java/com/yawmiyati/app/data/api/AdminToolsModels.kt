@@ -164,3 +164,26 @@ data class SmsConnectResult(
     @SerializedName("test_ok") val testOk: Boolean,
     val message: String,
 )
+
+// ── The wallet of a wage (backend accounts/wage_wallet_api.py; iOS API+Wallet.swift) ──
+
+data class PayableAssignment(
+    val assignment: String,
+    @SerializedName("job_title") val jobTitle: String,
+    val business: String,
+    @SerializedName("work_date") val workDate: String,
+    @SerializedName("wage_status") val wageStatus: String? = null,
+    @SerializedName("worker_wallet") val workerWallet: String,
+    @SerializedName("worker_wallet_provider_name") val workerWalletProviderName: String,
+)
+
+data class PayeeWalletRequest(
+    val provider: String,
+    val wallet: String,
+    val note: String,
+)
+
+data class PayeeWalletResult(
+    @SerializedName("worker_wallet") val workerWallet: String,
+    @SerializedName("worker_wallet_provider_name") val workerWalletProviderName: String,
+)

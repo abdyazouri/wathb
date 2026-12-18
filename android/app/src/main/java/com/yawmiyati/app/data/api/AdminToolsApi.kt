@@ -12,7 +12,7 @@ import retrofit2.http.Query
 
 /**
  * The admin's tools under «أدوات الإدارة» that have no screen family of their own (backend reporting/admin_urls.py):
- * «القطاعات», «أخطاء قراءة الردود», «المطابقة الأسبوعية», «الرسائل النصية».
+ * «القطاعات», «أخطاء قراءة الردود», «المطابقة الأسبوعية», «الرسائل النصية», and the wallet of a worker's wage.
  */
 interface AdminToolsApi {
     // ── «القطاعات» (backend jobs/admin_categories.py) ──
@@ -74,4 +74,14 @@ interface AdminToolsApi {
     /** The server builds the URL from its own settings, saves it at HotSMS and asks for a test report. */
     @POST("admin/sms/webhook/connect/")
     suspend fun connectSmsWebhook(): Response<SmsConnectResult>
+
+    // ── The wallet of a wage not declared paid yet (backend accounts/wage_wallet_api.py) ──
+
+    /** «العمال» ← «محفظة الأجر»: the worker's accepted assignments whose wage is not declared paid yet, newest first. */
+    @GET("admin/workers/{id}/payable-assignments/")
+    suspend fun payableAssignments(@Path("id") workerId: Int): Response<List<PayableAssignment>>
+
+    /** The wallet frozen on one assignment, before its wage is declared paid; the business is told. */
+    @POST("admin/assignments/{id}/payee-wallet/")
+    suspend fun setPayeeWallet(@Path("id") assignment: String, @Body body: PayeeWalletRequest): Response<PayeeWalletResult>
 }

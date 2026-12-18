@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yawmiyati.app.data.api.AdminBusinessProfile
+import com.yawmiyati.app.data.api.AdminWorkerProfile
 import com.yawmiyati.app.data.api.JobListingResponse
 import com.yawmiyati.app.data.admin.ReserveSection
 import com.yawmiyati.app.ui.screens.admin.fund.FundRoute
@@ -66,6 +67,8 @@ private sealed interface AdminRoute {
     data class Fund(val route: FundRoute) : AdminRoute
     /** «معاينة بدون إرسال» of «الرسائل النصية». */
     data object SmsPreview : AdminRoute
+    /** «محفظة الأجر» of a worker (from «العمال»). */
+    data class WorkerWallet(val worker: AdminWorkerProfile) : AdminRoute
 }
 
 /** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «أدوات الإدارة» (الاعتراضات، إرسال إشعار، البلاغات، حسابي…). */
@@ -143,6 +146,7 @@ fun AdminMainScreen(
                 top.route, onBack = ::pop, onOpen = { push(AdminRoute.Programmes(it)) }, onDone = ::popWith
             )
             AdminRoute.SmsPreview -> SmsPreviewScreen(onBack = ::pop)
+            is AdminRoute.WorkerWallet -> WorkerWalletScreen(top.worker, onBack = ::pop)
             is AdminRoute.Fund -> FundRouteScreen(
                 top.route, onBack = ::pop, onOpen = { push(AdminRoute.Fund(it)) }, onDone = ::popWith
             )
@@ -156,7 +160,7 @@ fun AdminMainScreen(
                             onOpenBusiness = { push(AdminRoute.Business(it)) }
                         )
                         1 -> AdminJobsScreen(onOpenJob = { push(AdminRoute.Job(it)) })
-                        2 -> AdminWorkersScreen()
+                        2 -> AdminWorkersScreen(onOpenWallet = { push(AdminRoute.WorkerWallet(it)) })
                         3 -> AdminToolsScreen(onOpen = { push(AdminRoute.Tool(it)) })
                     }
                 }

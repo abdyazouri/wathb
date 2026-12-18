@@ -3,6 +3,7 @@ package com.yawmiyati.app.data.admin
 import com.yawmiyati.app.data.api.AdminToolsApi
 import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.api.CategoryBody
+import com.yawmiyati.app.data.api.PayeeWalletRequest
 import com.yawmiyati.app.data.api.SmsPreviewRequest
 import com.yawmiyati.app.data.api.SmsResendRequest
 import kotlinx.coroutines.CancellationException
@@ -43,4 +44,9 @@ class AdminToolsRepository(private val api: AdminToolsApi = ApiClient.adminTools
     suspend fun previewSms(text: String) = adminCall { api.previewSms(SmsPreviewRequest(text)) }
     suspend fun resendSms(id: Int, confirmUnknown: Boolean) = adminCall { api.resendSms(id, SmsResendRequest(confirmUnknown)) }
     suspend fun connectSmsWebhook() = adminCall { api.connectSmsWebhook() }
+
+    // The wallet of a wage not declared paid yet
+    suspend fun payableAssignments(workerId: Int) = adminCall { api.payableAssignments(workerId) }
+    suspend fun setPayeeWallet(assignment: String, request: PayeeWalletRequest) =
+        adminCall { api.setPayeeWallet(assignment, request) }
 }
