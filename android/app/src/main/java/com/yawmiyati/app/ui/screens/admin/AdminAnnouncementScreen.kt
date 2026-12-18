@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.ui.theme.WathbGoldLight
 import com.yawmiyati.app.ui.theme.WathbTealLight
+import com.yawmiyati.app.ui.theme.inkOn
 import com.yawmiyati.app.ui.utils.formatArabicDate
 import com.yawmiyati.app.ui.utils.toArabic
 import com.yawmiyati.app.viewmodels.AdminAnnouncementViewModel
@@ -258,18 +259,22 @@ private fun AudienceRow(option: AnnouncementAudience, selected: Boolean, onClick
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = onClick)
+        // On the selected row's light teal, the text takes the ink that reads on it (dark, in both themes).
+        val ink = if (selected) inkOn(WathbTealLight, MaterialTheme.colorScheme.surface) else null
         Column(Modifier.weight(1f)) {
-            Text(option.label, style = MaterialTheme.typography.bodyLarge,
+            Text(option.label, style = MaterialTheme.typography.bodyLarge, color = ink ?: Color.Unspecified,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-            Text(option.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(option.detail, style = MaterialTheme.typography.bodySmall,
+                color = ink?.copy(alpha = 0.75f) ?: MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** A short note on a coloured background (iOS Note). */
+/** A short note on a coloured background (iOS Note), its text in the ink that reads on it in either theme. */
 @Composable
 internal fun NoteBox(text: String, background: Color) {
-    Surface(color = background, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = background, contentColor = inkOn(background, MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
     }
 }
