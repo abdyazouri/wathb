@@ -280,3 +280,20 @@ internal suspend fun <T> adminCall(request: suspend () -> retrofit2.Response<T>)
 } catch (e: Exception) {
     AdminResult.Error(adminNetworkMessage(e))
 }
+
+/** An admin request answered with no body (204, as a deletion): Unit, or the error as [adminCall] gives it. */
+internal suspend fun adminCallNoContent(request: suspend () -> retrofit2.Response<Unit>): AdminResult<Unit> = try {
+    val response = request()
+    when {
+        response.isSuccessful -> AdminResult.Success(Unit)
+        response.code() == 403 -> AdminResult.Error("ليس لديك صلاحية إدارية")
+        else -> {
+            val error = response.errorBody()?.string()
+            AdminResult.Error(ApiErrors.message(error), response.code() == 401, error)
+        }
+    }
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    AdminResult.Error(adminNetworkMessage(e))
+}

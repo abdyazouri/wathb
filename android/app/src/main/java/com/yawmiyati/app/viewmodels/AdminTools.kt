@@ -7,8 +7,7 @@ package com.yawmiyati.app.viewmodels
 enum class AdminTool(val title: String, val subtitle: String, val ported: Boolean) {
     INSTITUTIONS("المؤسسات والبرامج", "المؤسسات وأعضاؤها، والبرامج وتفويضها", true),
     FUND("صندوق وَثْب", "الحملات والتبرعات والتحويلات والأوعية", true),
-    // TODO(admin-parity): port CategoriesView.
-    CATEGORIES("القطاعات", "قطاعات فرص العمل: إضافة وتعديل وإيقاف", false),
+    CATEGORIES("القطاعات", "قطاعات فرص العمل: إضافة وتعديل وإيقاف", true),
     // TODO(admin-parity): port AppErrorsView.
     APP_ERRORS("أخطاء قراءة الردود", "ما لم تستطع التطبيقات قراءته من الخادم، بالرمز الذي يراه المستخدم", false),
     RESERVE("الرصيد المحجوز", "الأجور المستحقة، وتحويلات المنشآت، والإعادات، ومطابقة الحسابات", true),

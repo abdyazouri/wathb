@@ -41,6 +41,7 @@ import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRoute
 import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRouteScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.ReserveHubScreen
 import com.yawmiyati.app.ui.screens.admin.reserve.ReserveSectionScreen
+import com.yawmiyati.app.ui.screens.admin.tools.CategoriesScreen
 import com.yawmiyati.app.viewmodels.AdminTool
 
 /** The admin screens opened above the tabs (iOS pushes them on the tab's navigation stack). */
@@ -126,6 +127,7 @@ fun AdminMainScreen(
                 AdminTool.FUND -> FundRouteScreen(
                     FundRoute.Hub, onBack = ::pop, onOpen = { push(AdminRoute.Fund(it)) }, onDone = ::popWith
                 )
+                AdminTool.CATEGORIES -> CategoriesScreen(onBack = ::pop)
                 // TODO(admin-parity): route each tool here once its screen is ported (AdminTool.ported hides it).
                 else -> LaunchedEffect(top) { pop() }
             }
