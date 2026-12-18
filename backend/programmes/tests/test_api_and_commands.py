@@ -91,6 +91,23 @@ class SupportPaymentApiTests(APITestCase):
                          (2500, "TRX-9", "NOT_RECEIVED"))
 
 
+    def test_open_items_come_before_resolved_ones(self):
+        """Open first even when the closed one was recorded later: PostgreSQL would otherwise put nulls last."""
+        start = self.programme.start_date
+        second_user, second = make_business("+970599400005")
+        services.add_business(self.programme, second, start)
+        make_day(self.programme, second, make_worker("+970599400006"), start, "VERIFIED_PAID", "WORKER_ACK")
+        finance = self.programme.institution.members.get().user
+        later = L.record_payment(self.programme, start, second.pk, "TRX-10", finance)
+        for user, payment in ((self.biz_user, self.payment), (second_user, later)):
+            self.client.force_authenticate(user=user)
+            self.client.post(reverse("support-payment-not-received", args=[payment.pk]))
+        self.client.force_authenticate(user=self.admin)
+        self.client.post(reverse("admin-support-payment-resolve", args=[later.pk]), {"notes": "حُلّت"})
+        items = self.client.get(reverse("admin-support-payments")).data
+        self.assertEqual([(i["id"], i["resolved_at"] is None) for i in items],
+                         [(str(self.payment.pk), True), (str(later.pk), False)])
+
 @override_settings(ELIGIBILITY_HASH_KEY=HASH_KEY)
 class CommandTests(APITestCase):
 
