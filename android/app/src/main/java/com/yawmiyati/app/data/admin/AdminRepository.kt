@@ -6,6 +6,10 @@ import com.yawmiyati.app.data.api.AdminReportResponse
 import com.yawmiyati.app.data.api.AdminVerifyRequest
 import com.yawmiyati.app.data.api.AdminWorkerActionRequest
 import com.yawmiyati.app.data.api.AdminWorkerProfile
+import com.yawmiyati.app.data.api.AnnouncementPreview
+import com.yawmiyati.app.data.api.AnnouncementRecord
+import com.yawmiyati.app.data.api.AnnouncementRequest
+import com.yawmiyati.app.data.api.AnnouncementSent
 import com.yawmiyati.app.data.api.ApiClient
 import com.yawmiyati.app.data.api.ApiErrors
 import com.yawmiyati.app.data.api.ApplicationActionRequest
@@ -234,13 +238,41 @@ class AdminRepository {
 
     private fun parseError(body: String?): String = ApiErrors.message(body)
 
-    private fun networkMessage(e: Exception): String = when {
-        // An answer that could not be read: the exact path under the message (admin screens).
-        com.yawmiyati.app.data.api.DecodingErrors.adminMessage(e) != null ->
-            com.yawmiyati.app.data.api.DecodingErrors.adminMessage(e)!!
-        e is java.net.SocketTimeoutException -> "انتهت مهلة الاتصال بالخادم"
-        e.message?.contains("Unable to resolve host") == true ||
-            e.message?.contains("Failed to connect") == true -> "تعذّر الاتصال بالخادم"
-        else -> e.localizedMessage ?: "خطأ في الشبكة"
+    private fun networkMessage(e: Exception): String = adminNetworkMessage(e)
+
+    /** «إرسال إشعار»: the latest announcements, newest first. */
+    suspend fun announcements(): AdminResult<List<AnnouncementRecord>> = adminCall { api.announcements() }
+
+    /** How many would receive it (and the numbers that match no account), without sending. */
+    suspend fun previewAnnouncement(request: AnnouncementRequest): AdminResult<AnnouncementPreview> =
+        adminCall { api.previewAnnouncement(request.copy(preview = true)) }
+
+    suspend fun sendAnnouncement(request: AnnouncementRequest): AdminResult<AnnouncementSent> =
+        adminCall { api.sendAnnouncement(request.copy(preview = false)) }
+}
+
+/** The message under an exception on the admin screens (an unreadable answer shows its key path). */
+internal fun adminNetworkMessage(e: Exception): String = when {
+    // An answer that could not be read: the exact path under the message (admin screens).
+    com.yawmiyati.app.data.api.DecodingErrors.adminMessage(e) != null ->
+        com.yawmiyati.app.data.api.DecodingErrors.adminMessage(e)!!
+    e is java.net.SocketTimeoutException -> "انتهت مهلة الاتصال بالخادم"
+    e.message?.contains("Unable to resolve host") == true ||
+        e.message?.contains("Failed to connect") == true -> "تعذّر الاتصال بالخادم"
+    else -> e.localizedMessage ?: "خطأ في الشبكة"
+}
+
+/** One admin request: its body, or the server's message ("detail"); 403 is «ليس لديك صلاحية إدارية». */
+internal suspend fun <T> adminCall(request: suspend () -> retrofit2.Response<T>): AdminResult<T> = try {
+    val response = request()
+    val body = response.body()
+    when {
+        response.isSuccessful && body != null -> AdminResult.Success(body)
+        response.code() == 403 -> AdminResult.Error("ليس لديك صلاحية إدارية")
+        else -> AdminResult.Error(ApiErrors.message(response.errorBody()?.string()), response.code() == 401)
     }
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    AdminResult.Error(adminNetworkMessage(e))
 }
