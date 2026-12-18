@@ -66,10 +66,12 @@ def checks_waited(programme):
 
 
 def waiting(week, category=None):
-    """FUND programmes waiting for the week: they cover it, have a business with a capacity, and no week yet."""
+    """FUND programmes waiting for the week: they cover it, have a business with a capacity, and no week yet. A
+    programme cancelled before its start never waits."""
     from programmes.models import FundingPath, Programme
     end = week + datetime.timedelta(days=6)
-    rows = Programme.objects.filter(funding_path=FundingPath.FUND, start_date__lte=end, end_date__gte=week) \
+    rows = Programme.objects.filter(funding_path=FundingPath.FUND, start_date__lte=end, end_date__gte=week,
+                                    cancelled_on__isnull=True) \
         .exclude(fund_weeks__week_start=week).select_related("institution")
     if category is not None:
         rows = rows.filter(category=category)
