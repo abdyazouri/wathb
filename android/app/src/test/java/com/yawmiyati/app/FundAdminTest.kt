@@ -175,7 +175,7 @@ class FundAdminTest {
         assertEquals(listOf("الحملات", "التبرعات"), listOf(FundSection.CAMPAIGNS.title, FundSection.DONATIONS.title))
         assertEquals(listOf("فحص الأربعاء", "الدفع اليومي", "الحملات", "التبرعات", "التحويلات", "الأوعية", "البريد الصادر", "الإعدادات"),
             FundSection.entries.map { it.title })
-        assertTrue(AdminTool.FUND in AdminTool.visible)
+        assertTrue(AdminTool.FUND in AdminTool.entries)
     }
 
     // ── forms ──

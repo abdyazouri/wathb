@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.yawmiyati.app.ui.theme.WathbTealLight
 import com.yawmiyati.app.viewmodels.AdminTool
 
-/** «أدوات الإدارة»: the admin's tools, in the iOS order; the ones not on Android yet are hidden (AdminTool.ported). */
+/** «أدوات الإدارة»: the admin's tools, every row of iOS in its order. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminToolsScreen(onOpen: (AdminTool) -> Unit) {
@@ -56,7 +56,7 @@ fun AdminToolsScreen(onOpen: (AdminTool) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item { Spacer(Modifier.height(6.dp)) }
-            items(AdminTool.visible, key = { it.name }) { tool ->
+            items(AdminTool.entries, key = { it.name }) { tool ->
                 AdminToolRow(tool.title, tool.subtitle, tool.icon()) { onOpen(tool) }
             }
             item { Spacer(Modifier.height(16.dp)) }

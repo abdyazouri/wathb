@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material3.AlertDialog
@@ -55,15 +56,22 @@ fun AdminPasswordResetButton(
         Icon(Icons.Filled.LockReset, contentDescription = null)
         Text("  إعادة تعيين كلمة المرور")
     }
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    error?.let { message ->
+        AlertDialog(
+            onDismissRequest = { error = null },
+            title = { Text("تعذّرت إعادة التعيين") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { error = null }) { Text("حسنًا") } }
+        )
+    }
 
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("إعادة تعيين كلمة المرور") },
             text = {
-                Text("تأكد أولًا من هوية صاحب الحساب ($accountLabel). سيُسجَّل خروجه من كل أجهزته، " +
-                    "وتحصل على كلمة مرور مؤقتة تعطيه إياها، ثم يختار كلمة جديدة عند الدخول.")
+                Text("سيُسجَّل خروج $accountLabel من كل أجهزته، وتظهر لك كلمة مرور مؤقتة مرة واحدة يغيّرها عند أول دخول. " +
+                    "تأكد من هويته قبل المتابعة.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -83,6 +91,7 @@ fun AdminPasswordResetButton(
     }
 
     password?.let { temp ->
+        var copied by remember(temp) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = {},
             title = { Text("كلمة المرور المؤقتة") },
@@ -92,9 +101,9 @@ fun AdminPasswordResetButton(
                         Text(temp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 26.sp)
                     }
                     Text("أعطها لصاحب الحساب بعد التأكد من هويته. لن تظهر مرة أخرى.")
-                    OutlinedButton(onClick = { copySensitive(context, temp) }) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null)
-                        Text("  نسخ")
+                    OutlinedButton(onClick = { copySensitive(context, temp); copied = true }) {
+                        Icon(if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy, contentDescription = null)
+                        Text(if (copied) "  تم النسخ" else "  نسخ")
                     }
                 }
             },

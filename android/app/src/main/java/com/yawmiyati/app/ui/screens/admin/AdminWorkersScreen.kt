@@ -63,9 +63,14 @@ fun AdminWorkersScreen(
     var suspendTarget by remember { mutableStateOf<AdminWorkerProfile?>(null) }
 
     LaunchedEffect(actionState) {
-        if (actionState is WorkerActionState.Error) {
-            snackbarHostState.showSnackbar((actionState as WorkerActionState.Error).message)
+        val message = when (val s = actionState) {
+            is WorkerActionState.Error -> s.message
+            is WorkerActionState.Done -> s.message
+            else -> null
+        }
+        if (message != null) {
             viewModel.resetActionState()
+            snackbarHostState.showSnackbar(message)
         }
     }
 

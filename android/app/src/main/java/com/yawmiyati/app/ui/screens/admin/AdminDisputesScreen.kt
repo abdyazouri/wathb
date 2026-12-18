@@ -61,6 +61,7 @@ import com.yawmiyati.app.ui.utils.StatusLabels
 import com.yawmiyati.app.ui.components.PullableState
 import com.yawmiyati.app.ui.components.Refreshable
 import com.yawmiyati.app.ui.utils.formatArabicDate
+import com.yawmiyati.app.ui.utils.toLocalPhone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -244,7 +245,7 @@ private fun UnpaidWageCard(obligation: WageObligationResponse, onChangeWallet: (
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(obligation.businessName ?: "صاحب العمل", style = MaterialTheme.typography.titleSmall)
-                    Text("العامل: ${obligation.workerName ?: obligation.workerPhone}", style = MaterialTheme.typography.bodySmall,
+                    Text("العامل: ${obligation.workerName ?: obligation.workerPhone.toLocalPhone()}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (phone.isNotBlank()) {
@@ -283,8 +284,8 @@ private fun StaleWageCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(obligation.workerName ?: phone, style = MaterialTheme.typography.titleSmall)
-                    Text(phone, style = MaterialTheme.typography.bodySmall,
+                    Text(obligation.workerName ?: phone.toLocalPhone(), style = MaterialTheme.typography.titleSmall)
+                    Text(phone.toLocalPhone(), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = {
@@ -297,7 +298,7 @@ private fun StaleWageCard(
             Text(obligation.amountDisplay.toArabicAmountDisplay(), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary)
             Text(
-                "تاريخ الإعلان: ${obligation.declarations.firstOrNull()?.declaredAt?.take(10) ?: "—"}",
+                "تاريخ الإعلان: ${obligation.declarations.firstOrNull()?.declaredAt?.let(::formatArabicDate) ?: "—"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -325,20 +326,22 @@ private fun PhoneResolveDialog(
         title = { Text("نتيجة المكالمة") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${obligation.workerName ?: obligation.workerPhone} — ${obligation.amountDisplay.toArabicAmountDisplay()}")
+                Text("${obligation.workerName ?: obligation.workerPhone.toLocalPhone()} — ${obligation.amountDisplay.toArabicAmountDisplay()}")
+                Text("اختر ما قاله العامل ثم اكتب ملاحظات المكالمة.", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = selectedAction == "confirmed_by_phone",
                         onClick = { selectedAction = "confirmed_by_phone" }
                     )
-                    Text("العامل أكّد الاستلام هاتفياً")
+                    Text("أكّد الاستلام")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = selectedAction == "disputed_by_phone",
                         onClick = { selectedAction = "disputed_by_phone" }
                     )
-                    Text("العامل نفى الاستلام")
+                    Text("نفى الاستلام")
                 }
                 OutlinedTextField(
                     value = notes,
@@ -378,7 +381,7 @@ private fun DisputeCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = dispute.raisedByPhone,
+                    text = dispute.raisedByPhone.toLocalPhone(),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f)
                 )
@@ -389,7 +392,7 @@ private fun DisputeCard(
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
-                text = "تاريخ الرفع: ${dispute.createdAt.take(10)}",
+                text = "تاريخ الرفع: ${formatArabicDate(dispute.createdAt)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -447,7 +450,7 @@ private fun ResolveDialog(
         title = { Text("تأكيد: $actionLabel") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("المبلّغ: ${dispute.raisedByPhone}")
+                Text("المبلّغ: ${dispute.raisedByPhone.toLocalPhone()}")
                 Text(consequence, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = notes,
