@@ -208,6 +208,9 @@ class PayoutTransfer(models.Model):
 
     payout = models.ForeignKey(WagePayout, on_delete=models.PROTECT, related_name="transfers")
     reference = models.CharField(max_length=100, unique=True)
+    # False: sent through Jawwal Pay's transfer code and recorded without the number from its message; reference is
+    # then our own record id (USSD-<payout>-<n>), kept for the admin and never shown to the worker.
+    reference_entered = models.BooleanField(default=True)
     fee = models.PositiveBigIntegerField(default=0)
     sent_at = models.DateTimeField(auto_now_add=True)
     sent_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")

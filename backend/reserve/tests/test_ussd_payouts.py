@@ -2,10 +2,12 @@
 payout, the apps opening its url in the dialer one worker after another; the admin then marks the row, the reference
 from Jawwal Pay's message optional. On the demo service nothing can dial: no url and nothing to copy, whatever the app."""
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from rest_framework.test import APIClient
 
 from assignments.views import _create_wage_obligation
 from audit.models import AuditEvent
+from notifications.models import Notification
 from reserve.models import WagePayout
 from reserve.tests.helpers import WAGE, PastWeekFixture
 from reserve.tests.test_weeks import ON
@@ -77,20 +79,51 @@ class PayoutDialActionTests(PastWeekFixture, TestCase):
         self.assertEqual((r.status_code, len(r.data["transfers"])), (200, 1))
         self.assertEqual(self.sent().status_code, 400)  # without via, a reference is still required
 
+    def worker_declaration(self):
+        """What the worker's app reads: the wage's latest payment record."""
+        worker = APIClient()
+        worker.force_authenticate(self.payout.obligation.assignment.worker)
+        wage = worker.get(reverse("wage-detail", args=[self.payout.obligation_id])).data
+        return wage["declarations"][0]
+
+    @SHORTCUT
+    def test_the_worker_never_sees_our_own_record_id(self):
+        """Recorded without Jawwal Pay's number: USSD-<payout>-<n> stays the admin's record id; the worker sees that
+        it was sent through Jawwal Pay and when, and no number."""
+        with self.captureOnCommitCallbacks(execute=True):  # the worker's notification is sent after commit
+            r = self.sent(via=USSD_KEY)
+        transfer = r.data["transfers"][0]
+        self.assertEqual((transfer["reference"], transfer["reference_entered"]), (f"USSD-{self.payout.pk}-1", False))
+        d = self.worker_declaration()
+        self.assertEqual((d["transaction_reference"], d["payment_method"]), ("", "JAWWAL_PAY"))
+        self.assertTrue(d["payment_date"] and d["declared_at"])
+        self.assertNotIn("USSD-", str(d))
+        notices = list(Notification.objects.filter(recipient=self.payout.obligation.assignment.worker,
+                                                   notification_type="PAYMENT_DECLARED").values_list("title", "body"))
+        self.assertEqual(len(notices), 1)
+        self.assertNotIn("USSD-", str(notices))
+
     @SHORTCUT
     def test_the_reference_from_jawwal_pays_message_when_given(self):
         r = self.sent(via=USSD_KEY, reference=" JP-778 ")
         self.assertEqual((r.status_code, r.data["transfers"][0]["reference"]), (200, "JP-778"))
+        self.assertTrue(r.data["transfers"][0]["reference_entered"])
+        self.assertEqual(self.worker_declaration()["transaction_reference"], "JP-778")  # the worker sees a real one
 
     @SHORTCUT
     def test_a_new_number_after_a_transfer_that_did_not_arrive(self):
         self.sent(via=USSD_KEY)
         r = self.api.post(f"/api/v1/admin/reserve/payouts/{self.payout.pk}/failed/", {"reason": "لم يصل"})
         self.assertEqual((r.status_code, r.data["status"]), (200, "QUEUED"))
+        # The first record, which had no number, is the one marked as not received.
+        self.assertEqual(list(self.payout.obligation.declarations.values_list("status", flat=True)), ["REJECTED"])
+        self.assertEqual(WagePayout.objects.get().obligation.status, "DUE")
         r = self.sent(via=USSD_KEY)
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual([t["reference"] for t in r.data["transfers"]],
                          [f"USSD-{self.payout.pk}-1", f"USSD-{self.payout.pk}-2"])
+        self.assertEqual(sorted(self.payout.obligation.declarations.values_list("status", flat=True)),
+                         ["REJECTED", "SUBMITTED"])
 
     @SHORTCUT
     @DEMO

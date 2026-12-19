@@ -46,7 +46,9 @@ def _lock(pk):
     return payout, account
 
 
-def sent(payout, reference, fee, actor):
+def sent(payout, reference, fee, actor, entered=True):
+    """entered=False: reference is our own record id for a transfer through Jawwal Pay's code recorded without the
+    number from its message. It stays on the transfer for the admin; the worker's payment record carries none."""
     from programmes.services import audit
     from wages.models import PaymentDeclaration, WageObligationStatus
     from reserve.payouts import _open_dispute
@@ -79,7 +81,8 @@ def sent(payout, reference, fee, actor):
             raise SendError("failed_reference")  # this payout's own transfer that did not arrive
         if PayoutTransfer.objects.filter(reference__iexact=reference).exists():
             raise SendError("duplicate_reference")
-        transfer = PayoutTransfer.objects.create(payout=payout, reference=reference, fee=fee, sent_by=actor)
+        transfer = PayoutTransfer.objects.create(payout=payout, reference=reference, reference_entered=entered, fee=fee,
+                                                 sent_by=actor)
         if payout.business_share:
             ledger.move(account, EntryKind.PAYOUT, payout.business_share, actor, note=f"payout {payout.pk}",
                         payout=payout)
@@ -95,7 +98,7 @@ def sent(payout, reference, fee, actor):
         PaymentDeclaration.objects.create(
             wage_obligation=obligation, declared_amount=payout.wage, currency=obligation.currency,
             payment_date=timezone.localdate(), payment_method=payout.payee_provider, payee_wallet=payout.payee_wallet,
-            transaction_reference=reference, declared_by=actor, provider_confirmed=False)
+            transaction_reference=reference if entered else "", declared_by=actor, provider_confirmed=False)
         obligation.status = WageObligationStatus.AWAITING_ACK
         obligation.save(update_fields=["status"])
         audit(actor, "reserve_payout_sent", "WagePayout", payout.pk, reference=reference, fee=fee, wage=payout.wage)
@@ -124,7 +127,9 @@ def failed(payout, reason, actor, declaration_done=False):
         payout.save(update_fields=["status"])
         if not declaration_done:
             obligation = payout.obligation
-            obligation.declarations.filter(transaction_reference=transfer.reference).update(
+            obligation.declarations.filter(
+                transaction_reference=transfer.reference if transfer.reference_entered else "").exclude(
+                status=PaymentDeclarationStatus.REJECTED).update(
                 status=PaymentDeclarationStatus.REJECTED, reviewed_by=actor, reviewed_at=timezone.now(),
                 review_notes=reason)
             obligation.status = WageObligationStatus.DUE

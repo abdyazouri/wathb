@@ -122,7 +122,8 @@ def payout_json(p):
             "actions": payout_actions(p),  # provider buttons (wages/payments/collect.py): none until it is on
             "decision_note": p.decision_note,
             "wage_status": p.obligation.status,
-            "transfers": [{"reference": t.reference, "fee": money(t.fee), "sent_at": t.sent_at.isoformat(),
+            "transfers": [{"reference": t.reference, "reference_entered": t.reference_entered, "fee": money(t.fee),
+                           "sent_at": t.sent_at.isoformat(),
                            "failed": t.failed_at is not None, "failed_reason": t.failed_reason}
                           for t in p.transfers.all()]}
 
@@ -159,9 +160,11 @@ class PayoutActionView(APIView):
         try:
             if self.action == "sent":
                 reference = str(request.data.get("reference") or "").strip()
+                entered = True
                 if not reference and request.data.get("via") == collect.USSD_KEY:
-                    reference = collect.ussd_reference(payout) or ""  # blank: refused as before («اكتب رقم التحويل.»)
-                payout = sending.sent(payout, reference, request.data.get("fee") or 0, request.user)
+                    # Our own record id, never shown to the worker; blank: refused as before («اكتب رقم التحويل.»).
+                    reference, entered = collect.ussd_reference(payout) or "", False
+                payout = sending.sent(payout, reference, request.data.get("fee") or 0, request.user, entered=entered)
             else:
                 payout = sending.failed(payout, request.data.get("reason"), request.user)
         except sending.SendError as exc:

@@ -136,7 +136,7 @@ def _ussd_action(payout):
 def _marked_by_ussd(payout):
     """The reference of a payout already marked as sent through the USSD code without Jawwal Pay's number, or None."""
     last = payout.transfers.order_by("-pk").first()
-    if payout.status == "SENT" and last is not None and last.failed_at is None and last.reference.startswith("USSD-"):
+    if payout.status == "SENT" and last is not None and last.failed_at is None and not last.reference_entered:
         return last.reference
     return None
 
