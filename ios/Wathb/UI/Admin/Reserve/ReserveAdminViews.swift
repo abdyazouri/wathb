@@ -37,6 +37,9 @@ struct ReservePayoutsView: View {
     @State private var failing: ReservePayout?
     @State private var deciding: ReservePayout?
     @State private var confirming: (payout: ReservePayout?, action: ServerAction)?
+    /// One business's workers paid one after another (PayoutDial): kept while the dialer is open, so the next one is
+    /// waiting on return.
+    @State private var queue: PayoutQueue?
 
     var body: some View {
         ScrollView {
@@ -53,7 +56,10 @@ struct ReservePayoutsView: View {
                 }
                 if let rows {
                     if rows.isEmpty { MessageView(message: sent ? "لا أجور محوَّلة بعد." : "لا أجور بانتظار التحويل.") }
-                    ForEach(rows) { card($0) }
+                    ForEach(PayoutDial.groups(rows)) { group in
+                        businessHeader(group, rows: rows)
+                        ForEach(group.rows) { card($0) }
+                    }
                 } else if let error {
                     MessageView(message: error, isError: true) { Task { await load() } }
                 } else {
@@ -75,10 +81,20 @@ struct ReservePayoutsView: View {
             Text(confirming?.action.confirm ?? "")
         }
         .sheet(item: $sending) { p in
+            // Sent through Jawwal Pay's transfer code: the number from its message is optional, and no fee is asked.
+            let byCode = PayoutDial.dialAction(p) != nil
             ReferenceFeeSheet(title: "سجّل التحويل", subtitle: "\(p.wage.display) إلى \(p.payeeWallet.localPhone) (\(p.payeeProviderName))",
-                              feeNote: ReserveAdminTexts.text("payout_fee_note")) { reference, fee, _ in
-                replace(try await API.reservePayoutSent(p.id, reference: reference, fee: fee))
+                              feeNote: ReserveAdminTexts.text("payout_fee_note"), byCode: byCode) { reference, fee, _ in
+                replace(try await API.reservePayoutSent(p.id, reference: reference, fee: byCode ? 0 : fee,
+                                                        via: byCode ? PayoutDial.via : nil))
                 toast = "سُجّل التحويل، وأُبلغ العامل"
+            }
+        }
+        .sheet(item: $queue) { q in
+            PayoutQueueSheet(queue: q, rows: rows ?? []) { p, reference in
+                replace(try await API.reservePayoutSent(p.id, reference: reference, fee: 0, via: PayoutDial.via))
+                toast = "سُجّل التحويل، وأُبلغ العامل"
+                return PayoutDial.next(q.ids, from: q.ids.firstIndex(of: p.id).map { $0 + 1 } ?? q.ids.count, rows: rows ?? [])
             }
         }
         .sheet(item: $failing) { p in
@@ -109,6 +125,7 @@ struct ReservePayoutsView: View {
             Text("\(p.business.name) · \(ArabicFormat.date(p.workDate)) · \(p.programme.name)").font(.wathb(13)).foregroundStyle(Brand.muted)
             copyRow("الأجر كاملًا", p.wage.display, copy: ReserveFormat.plain(p.wage.amount))
             copyRow("محفظة العامل في \(p.payeeProviderName)", p.payeeWallet.localPhone, copy: p.payeeWallet.localPhone)
+            if let action = PayoutDial.dialAction(p) { DialBlock(action: action) { toast = $0 } }
             Text("من رصيد المنشأة \(p.businessShare.display) · من الدعم \(p.supportShare.display)").font(.wathb(12)).foregroundStyle(Brand.muted)
             if p.status == "QUEUED" {
                 Text((p.overdue ? "فات موعده: " : "يُحوَّل قبل ") + ReserveFormat.moment(p.dueAt))
@@ -119,7 +136,7 @@ struct ReservePayoutsView: View {
                 Text("\(t.failed ? "✗" : "✓") \(t.reference) · \(ReserveFormat.moment(t.sentAt))\(t.failed ? " · \(t.failedReason)" : "")")
                     .font(.wathb(12)).foregroundStyle(Brand.muted)
             }
-            ForEach(p.actions ?? []) { action in
+            ForEach(PayoutDial.providerActions(p)) { action in
                 Button(action.label) { confirming = (p, action) }.buttonStyle(PrimaryButtonStyle())
             }
             switch p.status {
@@ -132,6 +149,21 @@ struct ReservePayoutsView: View {
             }
         }
         .card()
+    }
+
+    private func businessHeader(_ group: PayoutDial.Group, rows: [ReservePayout]) -> some View {
+        let ids = PayoutDial.queue(group)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(group.business.name).font(.wathb(19, .bold))
+            Text(PayoutDial.workersLine(group)).font(.wathb(13)).foregroundStyle(Brand.muted)
+            if !ids.isEmpty {
+                Button(PayoutDial.queueButton(ids.count)) {
+                    queue = PayoutQueue(business: group.business.name, ids: ids, start: PayoutDial.next(ids, from: 0, rows: rows))
+                }
+                .buttonStyle(PrimaryButtonStyle())
+            }
+        }
+        .padding(.top, 8)
     }
 
     private func copyRow(_ label: String, _ value: String, copy: String) -> some View {
@@ -173,6 +205,115 @@ struct ReservePayoutsView: View {
     }
 }
 
+/// Jawwal Pay's transfer code for one payout: the code (copyable) and the button that opens the dialer with it; on the
+/// demo, the code as text and why nothing dials (the server sends no url there).
+struct DialBlock: View {
+    let action: ServerAction
+    var onCopied: (String) -> Void = { _ in }
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if let code = action.code {
+            let url = PayoutDial.url(action.url)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("رمز التحويل").font(.wathb(12)).foregroundStyle(Brand.muted)
+                    Text(PayoutDial.ltr(code)).font(.wathb(17, .medium))
+                }
+                Spacer()
+                if url != nil {
+                    Button {
+                        UIPasteboard.general.string = code
+                        onCopied("نُسخ: \(PayoutDial.ltr(code))")
+                    } label: { Image(systemName: "doc.on.doc") }
+                    .accessibilityLabel("نسخ رمز التحويل")
+                }
+            }
+            if let url {
+                Button(action.label) { openURL(url) }.buttonStyle(PrimaryButtonStyle())
+            } else if let note = action.note, !note.isEmpty {
+                Text(note).font(.wathb(12)).foregroundStyle(Brand.error)
+            }
+        }
+    }
+}
+
+/// A business's workers to go through one after another.
+struct PayoutQueue: Identifiable, Hashable {
+    let business: String
+    let ids: [Int]
+    let start: Int
+    var id: String { "\(business)-\(ids)" }
+}
+
+/// One business's workers, one after another: the current one's code, the dialer, then «حُوّل: سجّل والتالي» (the
+/// number from Jawwal Pay's message optional) or «تخطَّ». Each transfer is its own USSD call; after the dialer the sheet
+/// is still here with the same worker, to record, and then the next.
+struct PayoutQueueSheet: View {
+    let queue: PayoutQueue
+    let rows: [ReservePayout]
+    /// Records the transfer; returns where to go next.
+    let onMark: (_ payout: ReservePayout, _ reference: String) async throws -> Int
+    @State private var at: Int?
+    @State private var reference = ""
+    @State private var busy = false
+    @State private var error: String?
+    @State private var toast: String?
+    @Environment(\.dismiss) private var dismiss
+
+    private var position: Int { at ?? queue.start }
+    private var payout: ReservePayout? {
+        guard position < queue.ids.count else { return nil }
+        return rows.first { $0.id == queue.ids[position] }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let p = payout, let action = PayoutDial.dialAction(p) {
+                        Text(PayoutDial.progress(position, queue.ids.count)).font(.wathb(13)).foregroundStyle(Brand.muted)
+                        Text(p.worker.name.isBlank ? "—" : p.worker.name).font(.wathb(18, .bold))
+                        Text("\(ArabicFormat.date(p.workDate)) · \(p.wage.display)").font(.wathb(14)).foregroundStyle(Brand.muted)
+                        DialBlock(action: action) { toast = $0 }
+                        FormField(label: PayoutDial.referenceLabel, text: $reference)
+                        Text(PayoutDial.markNote).font(.wathb(12)).foregroundStyle(Brand.muted)
+                        FieldError(text: error)
+                        LoadingButton(title: "حُوّل: سجّل والتالي", loading: busy) { mark(p) }
+                        Button("تخطَّ") { move(to: PayoutDial.next(queue.ids, from: position + 1, rows: rows)) }
+                            .buttonStyle(OutlineButtonStyle()).disabled(busy)
+                    } else {
+                        Text(PayoutDial.queueDone).font(.wathb(16))
+                        Button("إغلاق") { dismiss() }.buttonStyle(PrimaryButtonStyle())
+                    }
+                }
+                .padding(20)
+            }
+            .navigationTitle(queue.business)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إغلاق") { dismiss() } } }
+            .toast($toast)
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+        .interactiveDismissDisabled(busy)
+    }
+
+    private func move(to next: Int) {
+        at = next
+        reference = ""
+        error = nil
+    }
+
+    private func mark(_ p: ReservePayout) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { move(to: try await onMark(p, reference.trimmed)) }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
 /// A transfer number and its fee (and, for a refund, the destination wallet when none is known).
 struct ReferenceFeeSheet: View {
     let title: String
@@ -180,6 +321,8 @@ struct ReferenceFeeSheet: View {
     var feeNote = ""
     var feeLabel = "رسوم التحويل (إن وُجدت)"
     var askDestination = false
+    /// A payout sent through Jawwal Pay's transfer code: the number optional, no fee field.
+    var byCode = false
     let onSave: (_ reference: String, _ fee: Int, _ destination: String?) async throws -> Void
     @State private var reference = ""
     @State private var fee = ""
@@ -193,12 +336,16 @@ struct ReferenceFeeSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(subtitle).font(.wathb(15))
-                    FormField(label: "رقم التحويل", text: $reference)
-                    ShekelField(label: feeLabel, text: $fee)
-                    if !feeNote.isEmpty { Text(feeNote).font(.wathb(12)).foregroundStyle(Brand.muted) }
+                    FormField(label: byCode ? PayoutDial.referenceLabel : "رقم التحويل", text: $reference)
+                    if byCode {
+                        Text(PayoutDial.markNote).font(.wathb(12)).foregroundStyle(Brand.muted)
+                    } else {
+                        ShekelField(label: feeLabel, text: $fee)
+                        if !feeNote.isEmpty { Text(feeNote).font(.wathb(12)).foregroundStyle(Brand.muted) }
+                    }
                     if askDestination { FormField(label: "رقم المحفظة", text: $destination, keyboard: .phonePad) }
                     FieldError(text: error)
-                    LoadingButton(title: "حفظ", loading: busy, action: save).disabled(reference.isBlank)
+                    LoadingButton(title: "حفظ", loading: busy, action: save).disabled(!byCode && reference.isBlank)
                 }
                 .padding(20)
             }

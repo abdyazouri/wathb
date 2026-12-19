@@ -15,12 +15,17 @@ struct ServerCard: Decodable, Hashable {
     var refreshLabel: String? = nil
 }
 
-/// A button the server offers (a single or batch payout through the provider), with its confirmation.
+/// A button the server offers (a single or batch payout through the provider), with its confirmation. One with a
+/// `code` is Jawwal Pay's transfer code for one payout (PayoutDial): the app opens `url` in the dialer (none on the demo
+/// service, which sends `note` instead) and never posts it.
 struct ServerAction: Decodable, Hashable, Identifiable {
     let key: String
     let label: String
     var confirm: String? = nil
     var style: String? = nil
+    var url: String? = nil
+    var code: String? = nil
+    var note: String? = nil
     var id: String { key }
 }
 

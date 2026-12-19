@@ -96,6 +96,15 @@ class ReservePayoutsViewModel(repository: AdminReserveRepository = AdminReserveR
     suspend fun markSent(p: ReservePayout, reference: String, fee: Long) =
         perform({ repository.payoutSent(p.id, reference, fee) }) { replace(it); toast("سُجّل التحويل، وأُبلغ العامل") }
 
+    /** The rows on screen now (none while loading). */
+    fun rows(): List<ReservePayout> = (_state.value as? Loadable.Ready)?.data.orEmpty()
+
+    /** Sent through Jawwal Pay's transfer code from the dialer: the reference from its message is optional. */
+    suspend fun markSentByCode(p: ReservePayout, reference: String) =
+        perform({ repository.payoutSent(p.id, reference, 0, ReserveAdmin.USSD_VIA) }) {
+            replace(it); toast("سُجّل التحويل، وأُبلغ العامل")
+        }
+
     suspend fun markFailed(p: ReservePayout, reason: String) =
         perform({ repository.payoutFailed(p.id, reason) }) { toast("عاد الأجر إلى قائمة التحويل"); reload() }
 

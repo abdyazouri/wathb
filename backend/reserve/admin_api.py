@@ -122,7 +122,8 @@ def payout_json(p):
             "actions": payout_actions(p),  # provider buttons (wages/payments/collect.py): none until it is on
             "decision_note": p.decision_note,
             "wage_status": p.obligation.status,
-            "transfers": [{"reference": t.reference, "fee": money(t.fee), "sent_at": t.sent_at.isoformat(),
+            "transfers": [{"reference": t.reference, "reference_entered": t.reference_entered, "fee": money(t.fee),
+                           "sent_at": t.sent_at.isoformat(),
                            "failed": t.failed_at is not None, "failed_reason": t.failed_reason}
                           for t in p.transfers.all()]}
 
@@ -143,20 +144,27 @@ class PayoutsView(APIView):
 
 
 class PayoutActionView(APIView):
-    """POST payouts/<id>/sent/ {"reference", "fee"?} or payouts/<id>/failed/ {"reason"}."""
+    """POST payouts/<id>/sent/ {"reference", "fee"?, "via"?} or payouts/<id>/failed/ {"reason"}. via "jawwal_ussd":
+    sent through Jawwal Pay's transfer code from the dialer, where the reference from Jawwal Pay's message is optional
+    (the app cannot see the outcome; the worker's acknowledgement stays the proof)."""
     permission_classes = [IsAdminRole]
     action = ""
 
     def post(self, request, pk):
         from reserve import sending
         from reserve.models import WagePayout
+        from wages.payments import collect
         payout = WagePayout.objects.filter(pk=pk).first()
         if payout is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         try:
             if self.action == "sent":
-                payout = sending.sent(payout, request.data.get("reference"), request.data.get("fee") or 0,
-                                      request.user)
+                reference = str(request.data.get("reference") or "").strip()
+                entered = True
+                if not reference and request.data.get("via") == collect.USSD_KEY:
+                    # Our own record id, never shown to the worker; blank: refused as before («اكتب رقم التحويل.»).
+                    reference, entered = collect.ussd_reference(payout) or "", False
+                payout = sending.sent(payout, reference, request.data.get("fee") or 0, request.user, entered=entered)
             else:
                 payout = sending.failed(payout, request.data.get("reason"), request.user)
         except sending.SendError as exc:

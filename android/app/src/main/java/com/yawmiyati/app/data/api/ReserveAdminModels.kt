@@ -7,12 +7,19 @@ import com.google.gson.annotations.SerializedName
  * agorot with the server's display; times in ISO, shown in Gaza time.
  */
 
-/** A button the server offers (a single or batch payout through the provider), with its confirmation. */
+/**
+ * A button the server offers (a single or batch payout through the provider), with its confirmation. One with a
+ * [code] is Jawwal Pay's transfer code for one payout: the app opens [url] in the dialer (none on the demo service,
+ * which then sends [note] instead) and never posts it.
+ */
 data class ServerAction(
     val key: String,
     val label: String,
     val confirm: String? = null,
     val style: String? = null,
+    val url: String? = null,
+    val code: String? = null,
+    val note: String? = null,
 )
 
 /** What the server says after a [ServerAction] ran. */
@@ -182,7 +189,8 @@ data class ReserveRules(
 
 data class ReasonRequest(val reason: String)
 data class NoteRequest(val note: String)
-data class ReferenceFeeRequest(val reference: String, val fee: Long)
+/** via "jawwal_ussd": sent through Jawwal Pay's transfer code, where the reference is optional (left out when null). */
+data class ReferenceFeeRequest(val reference: String, val fee: Long, val via: String? = null)
 data class DecisionRequest(val decision: String, val note: String)
 data class RefundSentRequest(
     val reference: String,

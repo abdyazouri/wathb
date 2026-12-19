@@ -49,6 +49,7 @@ import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.PullableState
 import com.yawmiyati.app.ui.components.Refreshable
+import com.yawmiyati.app.ui.components.ServerCardView
 import com.yawmiyati.app.ui.components.latinFieldTextStyle
 import com.yawmiyati.app.ui.components.rememberSmsCodeConsent
 import com.yawmiyati.app.ui.utils.StatusLabels
@@ -99,6 +100,8 @@ fun WagePaymentScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     PaymentSummary(info, showCopy = info.mode == "manual" && !state.paid)
+                    // The server's payment card, where the iPhone draws it: under the summary, until the wage is paid.
+                    info.collect?.takeIf { !state.paid }?.let { ServerCardView(it) { viewModel.load(wageId) } }
                     when {
                         info.mode == "wathb" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             info.wathbNote?.takeIf { it.isNotBlank() }?.let {

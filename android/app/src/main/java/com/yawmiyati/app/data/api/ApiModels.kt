@@ -481,6 +481,8 @@ data class PaymentInfoResponse(
     @SerializedName("worker_wallet_provider_name") val workerWalletProviderName: String? = null,
     /** mode wathb: the sentence to show instead of the transfer, from the server. */
     @SerializedName("wathb_note") val wathbNote: String? = null,
+    /** The server's payment card (Jawwal Pay's transfer code when that shortcut is on); null: nothing to draw. */
+    val collect: ServerCard? = null,
 ) {
     /** The provider to name on the screen; Jawwal Pay when the server does not say. */
     val walletProviderName: String get() = workerWalletProviderName?.takeIf { it.isNotBlank() } ?: "Jawwal Pay"
