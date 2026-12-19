@@ -37,8 +37,9 @@ extension API {
         try await reserveClient.get("admin/reserve/payouts/", query: status.map { ["status": $0] } ?? [:])
     }
 
-    static func reservePayoutSent(_ id: Int, reference: String, fee: Int) async throws -> ReservePayout {
-        try await reserveClient.post("admin/reserve/payouts/\(id)/sent/", ReferenceFeeRequest(reference: reference, fee: fee))
+    /// via "jawwal_ussd" (PayoutDial.via): sent through Jawwal Pay's transfer code, where the reference is optional.
+    static func reservePayoutSent(_ id: Int, reference: String, fee: Int, via: String? = nil) async throws -> ReservePayout {
+        try await reserveClient.post("admin/reserve/payouts/\(id)/sent/", ReferenceFeeRequest(reference: reference, fee: fee, via: via))
     }
 
     static func reservePayoutFailed(_ id: Int, reason: String) async throws -> ReservePayout {
@@ -96,7 +97,7 @@ extension API {
 // MARK: - Requests
 
 struct ProgrammeIdRequest: Encodable { let programme: Int }
-struct ReferenceFeeRequest: Encodable { let reference: String; let fee: Int }
+struct ReferenceFeeRequest: Encodable { let reference: String; let fee: Int; var via: String? = nil }
 struct DecisionRequest: Encodable { let decision: String; let note: String }
 struct RefundSentRequest: Encodable { let reference: String; let fee: Int; let destinationWallet: String? }
 struct AccountBalance: Encodable { let account: Int; let balance: Int }
