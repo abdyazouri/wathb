@@ -57,6 +57,7 @@ fun AppUpdateGate(content: @Composable () -> Unit) {
             val config = ConfigApi.service.getConfig()
             YawmiyatiApp.instance.supportWhatsapp = config.supportWhatsapp
             SmsOtp.apply(config)  // SMS code flows; stay off if the config does not load
+            com.yawmiyati.app.data.admin.ProgrammeFlags.apply(config)  // the admin's «وَثْب يدفع عنكم» and demo tools
             ConfigState.Ready(config)
         } catch (_: Exception) {
             ConfigState.Failed

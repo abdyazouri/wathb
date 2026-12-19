@@ -94,8 +94,13 @@ struct ProgrammeInfo: Decodable, Hashable, Identifiable {
     var payer: String? = nil
     var payerDisplay: String? = nil
     var cancelledOn: String? = nil
+    /// The server says the admin may cancel it before its start (any programme); absent from an older server.
+    var canCancel: Bool? = nil
 
     var wathbPays: Bool { payer == "WATHB" && fundingPath != "FUND" }
+    /// «إلغاء البرنامج قبل بدايته» shows only when the server sends can_cancel == true.
+    var showsCancel: Bool { canCancel == true }
+    var isCancelled: Bool { cancelledOn != nil }
 }
 
 struct SuggestedBusiness: Decodable, Hashable, Identifiable {

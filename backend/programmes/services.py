@@ -81,8 +81,10 @@ def create_programme(*, actor=None, **fields):
 # ── businesses ───────────────────────────────────────────────────────────────────
 
 def overlapping_membership(business, start, end, programme_end=None, exclude_pk=None):
-    """Another programme membership of this business whose days overlap [start, end]."""
-    for m in ProgrammeBusiness.objects.filter(business=business).exclude(pk=exclude_pk).select_related("programme"):
+    """Another programme membership of this business whose days overlap [start, end]. A cancelled programme holds no
+    days."""
+    for m in ProgrammeBusiness.objects.filter(business=business, programme__cancelled_on__isnull=True).exclude(
+            pk=exclude_pk).select_related("programme"):
         if m.first_day <= end and start <= m.last_day:
             return m
     return None
@@ -90,6 +92,8 @@ def overlapping_membership(business, start, end, programme_end=None, exclude_pk=
 
 @transaction.atomic
 def add_business(programme, business, joined_on=None, actor=None):
+    if programme.cancelled_on or Programme.objects.filter(pk=programme.pk, cancelled_on__isnull=False).exists():
+        raise ValueError(CANCEL_ERRORS["already_cancelled"])
     joined_on = joined_on or max(timezone.localdate(), programme.start_date)
     if business.verification_status != "APPROVED":
         raise ValueError("Only verified businesses can join a programme.")
@@ -153,17 +157,64 @@ def relink_open_jobs(business, actor=None, reason=""):
     return changed
 
 
+# ── cancelling before the start ──────────────────────────────────────────────────
+
+class CancelError(Exception):
+    pass
+
+
+CANCEL_ERRORS = {
+    "started": "بدأ البرنامج، فلا يُلغى. يمكن إنهاؤه بتقديم تاريخ النهاية.",
+    "already_cancelled": "أُلغي البرنامج من قبل.",
+}
+
+
+def can_cancel(programme, today=None):
+    """Any programme, before its start date and only once."""
+    return programme.cancelled_on is None and (today or timezone.localdate()) < programme.start_date
+
+
+def cancel_programme(programme, actor, note="", ip=None, check=None):
+    """Cancelled before its start (any funding path and payer): cancelled_on is today, every membership ends today
+    (services.leave_business, so it never overlaps another programme), and the businesses' open opportunities follow
+    their memberships again (relink_open_jobs: a cancelled programme is never linked). Audited with who and why.
+    check(programme) runs on the locked row first (the WATHB money rules). Money is untouched here: a «وَثْب يدفع
+    عنكم» balance follows programmes.wathb (nothing supported, the whole amount back within 14 days)."""
+    with transaction.atomic():
+        programme = Programme.objects.select_for_update().select_related("institution").get(pk=programme.pk)
+        if check is not None:
+            check(programme)
+        if programme.cancelled_on:
+            raise CancelError("already_cancelled")
+        today = timezone.localdate()
+        if today >= programme.start_date:
+            raise CancelError("started")
+        programme.cancelled_on = today
+        programme.save(update_fields=["cancelled_on"])
+        memberships = list(programme.memberships.select_related("business"))
+        ended = [m for m in memberships if m.left_on is None or m.left_on > today]
+        audit(actor, "programme_cancelled", "Programme", programme.pk, ip=ip, note=(note or "")[:300],
+              funding_path=programme.funding_path, payer=programme.payer, memberships_ended=len(ended))
+        for m in ended:
+            leave_business(m, today, actor=actor, ip=ip)
+        for m in memberships:
+            relink_open_jobs(m.business, actor, reason="programme_cancelled")
+    return programme
+
+
 def programme_for(business, work_date, job=None):
     """The programme a business's work opportunity on work_date belongs to, or None. A FUND programme supports
     only its operating days in the weeks the fund's weekly check activated (fund.ProgrammeWeek). A «وَثْب يدفع عنكم»
     programme supports only its operating days from the day it was funded, and only while the money not yet committed
     covers the opportunity (programmes.wathb.can_link): we never promise support that is not there. In a week under
-    the reserved wage balance, reserve.linking decides (a funded seat, the reference wage, the capacity)."""
+    the reserved wage balance, reserve.linking decides (a funded seat, the reference wage, the capacity). A programme
+    cancelled before its start is never linked."""
     from reserve import linking
     decided = linking.decide(business, work_date, job)
     if decided is not None:
         return None if decided == linking.NO else decided
-    for m in ProgrammeBusiness.objects.filter(business=business).select_related("programme__institution"):
+    for m in ProgrammeBusiness.objects.filter(business=business, programme__cancelled_on__isnull=True).select_related(
+            "programme__institution"):
         if m.covers(work_date):
             from programmes import payout
             from programmes.models import FundingPath

@@ -10,9 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Business
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,7 +33,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.yawmiyati.app.data.api.AdminBusinessProfile
+import com.yawmiyati.app.data.api.AdminWorkerProfile
 import com.yawmiyati.app.data.api.JobListingResponse
+import com.yawmiyati.app.data.admin.ReserveSection
+import com.yawmiyati.app.ui.screens.admin.fund.FundRoute
+import com.yawmiyati.app.ui.screens.admin.fund.FundRouteScreen
+import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRoute
+import com.yawmiyati.app.ui.screens.admin.programmes.ProgrammesRouteScreen
+import com.yawmiyati.app.ui.screens.admin.reserve.ReserveHubScreen
+import com.yawmiyati.app.ui.screens.admin.reserve.ReserveSectionScreen
+import com.yawmiyati.app.ui.screens.admin.tools.AppErrorsScreen
+import com.yawmiyati.app.ui.screens.admin.tools.CategoriesScreen
+import com.yawmiyati.app.ui.screens.admin.tools.ReconciliationScreen
+import com.yawmiyati.app.ui.screens.admin.tools.SmsPreviewScreen
+import com.yawmiyati.app.ui.screens.admin.tools.SmsScreen
+import com.yawmiyati.app.ui.screens.admin.tools.SupportPaymentIssuesScreen
+import com.yawmiyati.app.viewmodels.AdminTool
 
 /** The admin screens opened above the tabs (iOS pushes them on the tab's navigation stack). */
 private sealed interface AdminRoute {
@@ -44,9 +58,21 @@ private sealed interface AdminRoute {
     data class Publish(val job: JobListingResponse) : AdminRoute
     /** The applicants, acted on for the business. */
     data class Applicants(val job: JobListingResponse) : AdminRoute
+    /** A row of «أدوات الإدارة». */
+    data class Tool(val tool: AdminTool) : AdminRoute
+    /** A screen of «الرصيد المحجوز». */
+    data class Reserve(val section: ReserveSection) : AdminRoute
+    /** A screen of «المؤسسات والبرامج». */
+    data class Programmes(val route: ProgrammesRoute) : AdminRoute
+    /** A screen of «صندوق وَثْب». */
+    data class Fund(val route: FundRoute) : AdminRoute
+    /** «معاينة بدون إرسال» of «الرسائل النصية». */
+    data object SmsPreview : AdminRoute
+    /** «محفظة الأجر» of a worker (from «العمال»). */
+    data class WorkerWallet(val worker: AdminWorkerProfile) : AdminRoute
 }
 
-/** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «الاعتراضات»، «البلاغات». */
+/** Admin home: «المنشآت»، «فرص العمل»، «العمال»، «أدوات الإدارة» (الاعتراضات، إرسال إشعار، البلاغات، حسابي…). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminMainScreen(
@@ -99,6 +125,33 @@ fun AdminMainScreen(
                     flash = message
                 }
             )
+            is AdminRoute.Tool -> when (top.tool) {
+                AdminTool.DISPUTES -> AdminDisputesScreen(onBack = ::pop)
+                AdminTool.REPORTS -> AdminReportsScreen(onBack = ::pop)
+                AdminTool.ANNOUNCEMENT -> AdminAnnouncementScreen(onBack = ::pop)
+                AdminTool.ACCOUNT -> AdminAccountScreen(onBack = ::pop, onLogout = onLogout)
+                AdminTool.RESERVE -> ReserveHubScreen(onBack = ::pop, onOpen = { push(AdminRoute.Reserve(it)) })
+                AdminTool.INSTITUTIONS -> ProgrammesRouteScreen(
+                    ProgrammesRoute.Hub, onBack = ::pop, onOpen = { push(AdminRoute.Programmes(it)) }, onDone = ::popWith
+                )
+                AdminTool.FUND -> FundRouteScreen(
+                    FundRoute.Hub, onBack = ::pop, onOpen = { push(AdminRoute.Fund(it)) }, onDone = ::popWith
+                )
+                AdminTool.CATEGORIES -> CategoriesScreen(onBack = ::pop)
+                AdminTool.APP_ERRORS -> AppErrorsScreen(onBack = ::pop)
+                AdminTool.RECONCILIATION -> ReconciliationScreen(onBack = ::pop)
+                AdminTool.SUPPORT_PAYMENT_ISSUES -> SupportPaymentIssuesScreen(onBack = ::pop)
+                AdminTool.SMS -> SmsScreen(onBack = ::pop, onPreview = { push(AdminRoute.SmsPreview) })
+            }
+            is AdminRoute.Reserve -> ReserveSectionScreen(top.section, onBack = ::pop)
+            is AdminRoute.Programmes -> ProgrammesRouteScreen(
+                top.route, onBack = ::pop, onOpen = { push(AdminRoute.Programmes(it)) }, onDone = ::popWith
+            )
+            AdminRoute.SmsPreview -> SmsPreviewScreen(onBack = ::pop)
+            is AdminRoute.WorkerWallet -> WorkerWalletScreen(top.worker, onBack = ::pop)
+            is AdminRoute.Fund -> FundRouteScreen(
+                top.route, onBack = ::pop, onOpen = { push(AdminRoute.Fund(it)) }, onDone = ::popWith
+            )
             null -> Column(Modifier.fillMaxSize()) {
                 // The NavigationBar below pads itself for the system navigation bar: the tab's own Scaffold
                 // must not add that inset again (a blank band above the bar, and twice it with the keyboard open).
@@ -109,9 +162,8 @@ fun AdminMainScreen(
                             onOpenBusiness = { push(AdminRoute.Business(it)) }
                         )
                         1 -> AdminJobsScreen(onOpenJob = { push(AdminRoute.Job(it)) })
-                        2 -> AdminWorkersScreen()
-                        3 -> AdminDisputesScreen()
-                        4 -> AdminReportsScreen()
+                        2 -> AdminWorkersScreen(onOpenWallet = { push(AdminRoute.WorkerWallet(it)) })
+                        3 -> AdminToolsScreen(onOpen = { push(AdminRoute.Tool(it)) })
                     }
                 }
 
@@ -137,14 +189,8 @@ fun AdminMainScreen(
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick  = { selectedTab = 3 },
-                        icon     = { Icon(Icons.Filled.Gavel, contentDescription = "الاعتراضات") },
-                        label    = { Text("الاعتراضات") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 4,
-                        onClick  = { selectedTab = 4 },
-                        icon     = { Icon(Icons.Filled.Flag, contentDescription = "البلاغات") },
-                        label    = { Text("البلاغات") }
+                        icon     = { Icon(Icons.Filled.Handyman, contentDescription = "أدوات الإدارة") },
+                        label    = { Text("أدوات الإدارة") }
                     )
                 }
             }

@@ -52,6 +52,7 @@ import com.yawmiyati.app.data.api.AdminBusinessProfile
 import com.yawmiyati.app.data.api.JobListingResponse
 import com.yawmiyati.app.ui.components.EmptyState
 import com.yawmiyati.app.ui.components.SupportBadge
+import com.yawmiyati.app.viewmodels.AdminJobLabels
 import com.yawmiyati.app.ui.components.ErrorMessage
 import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.PullableState
@@ -336,7 +337,8 @@ internal fun JobTerms(job: JobListingResponse) {
         AdminDetailRow("عدد العمال", job.numWorkersNeeded.toArabic())
         AdminDetailRow("المدينة", job.locationCity)
         AdminDetailRow("العنوان", job.locationAddress)
-        AdminDetailRow("الدفع", "عبر Jawwal Pay يوم العمل نفسه")
+        AdminDetailRow("الدفع", AdminJobLabels.payment(job))
+        SupportBadge(job.support, null)
         if (job.isFunded) AdminDetailRow("التمويل", "ممولة من صندوق دعم العمال")
         TermsSection("وصف فرصة العمل", job.description)
         TermsSection("المهارات المطلوبة", job.requiredSkills)

@@ -93,7 +93,7 @@ def member_json(member):
                    "role_display": member.get_role_display(), "language": member.language},
         "institution": {"id": institution.pk, "name": institution.name, "kind": institution.kind,
                         "kind_display": institution.get_kind_display()},
-        "programmes": [{"id": p.pk, "name": p.name, "stage": p.stage, "start_date": p.start_date.isoformat(),
+        "programmes": [{"id": p.pk, "name": p.name, "stage": p.status, "start_date": p.start_date.isoformat(),
                         "end_date": p.end_date.isoformat(), "category": p.category,
                         "funding_path": p.funding_path, "eligibility": p.eligibility}
                        for p in institution.programmes.order_by("-start_date", "name")],

@@ -50,6 +50,7 @@ import com.yawmiyati.app.ui.components.Refreshable
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminWorkersScreen(
+    onOpenWallet: (AdminWorkerProfile) -> Unit = {},
     viewModel: AdminWorkersViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -62,9 +63,14 @@ fun AdminWorkersScreen(
     var suspendTarget by remember { mutableStateOf<AdminWorkerProfile?>(null) }
 
     LaunchedEffect(actionState) {
-        if (actionState is WorkerActionState.Error) {
-            snackbarHostState.showSnackbar((actionState as WorkerActionState.Error).message)
+        val message = when (val s = actionState) {
+            is WorkerActionState.Error -> s.message
+            is WorkerActionState.Done -> s.message
+            else -> null
+        }
+        if (message != null) {
             viewModel.resetActionState()
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -152,7 +158,8 @@ fun AdminWorkersScreen(
                                     isActionLoading = isActionLoading,
                                     onVerify  = { viewModel.verifyWorker(worker.id) },
                                     onSuspend = { suspendTarget = worker },
-                                    resetPassword = { adminRepository.resetWorkerPassword(worker.id) }
+                                    resetPassword = { adminRepository.resetWorkerPassword(worker.id) },
+                                    onWallet = { onOpenWallet(worker) }
                                 )
                             }
                             item { Spacer(Modifier.height(16.dp)) }
@@ -185,6 +192,7 @@ private fun WorkerCard(
     onVerify: () -> Unit,
     onSuspend: () -> Unit,
     resetPassword: suspend () -> com.yawmiyati.app.data.admin.AdminResult<String>,
+    onWallet: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -228,6 +236,12 @@ private fun WorkerCard(
                 ) { Text("إيقاف") }
             }
             AdminPasswordResetButton(accountLabel = worker.fullName, reset = resetPassword)
+            // The worker called: change the wallet frozen on an assignment the same day.
+            OutlinedButton(
+                onClick = onWallet,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
+            ) { Text("محفظة الأجر") }
         }
     }
 }

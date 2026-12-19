@@ -50,12 +50,13 @@ def recent_failures(email, ip):
 # ── categories ──────────────────────────────────────────────────────────────────
 
 def choosable_categories():
-    """The categories that have fund programmes still running or to come."""
+    """The categories that have fund programmes still running or to come (a cancelled one does not count)."""
     from django.utils import timezone
     from programmes.models import FundingPath, Programme
     from jobs import categories
     active = set(categories.codes(active_only=True))  # a stopped category is no longer offered to donors
-    return sorted(set(Programme.objects.filter(funding_path=FundingPath.FUND, end_date__gte=timezone.localdate())
+    return sorted(set(Programme.objects.filter(funding_path=FundingPath.FUND, end_date__gte=timezone.localdate(),
+                                               cancelled_on__isnull=True)
                       .exclude(category="").values_list("category", flat=True)) & active)
 
 
@@ -177,7 +178,8 @@ def running_programmes(donor, lang):
     today = timezone.localdate()
     mine = {d.category for d in Donation.objects.filter(donor=donor, reversed_at__isnull=True).exclude(category="")}
     rows = []
-    for p in Programme.objects.filter(funding_path=FundingPath.FUND, start_date__lte=today, end_date__gte=today):
+    for p in Programme.objects.filter(funding_path=FundingPath.FUND, start_date__lte=today, end_date__gte=today,
+                                      cancelled_on__isnull=True):
         last = ProgrammeWeek.objects.filter(programme=p, week_start__lte=today).order_by("-week_start").first()
         rows.append({"id": p.pk, "name": p.name, "category": p.category,
                      "category_label": category_label(p.category, lang), "mine": p.category in mine,

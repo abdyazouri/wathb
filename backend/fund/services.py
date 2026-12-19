@@ -370,7 +370,8 @@ def neediest_category():
     from programmes.models import Programme
     today = timezone.localdate()
     need = defaultdict(int)
-    for p in Programme.objects.filter(funding_path=FundingPath.FUND, end_date__gte=today).exclude(category=""):
+    for p in Programme.objects.filter(funding_path=FundingPath.FUND, end_date__gte=today,
+                                      cancelled_on__isnull=True).exclude(category=""):
         need[p.category] += p.support_budget
     if not need:
         return None
@@ -430,7 +431,8 @@ def daily_support(category, today=None):
     from fund import weekly
     from programmes.models import FundingPath, Programme
     today = today or timezone.localdate()
-    programmes = list(Programme.objects.filter(funding_path=FundingPath.FUND, category=category, end_date__gte=today))
+    programmes = list(Programme.objects.filter(funding_path=FundingPath.FUND, category=category, end_date__gte=today,
+                                               cancelled_on__isnull=True))
     if not programmes:
         return None
     if len(programmes) == 1:

@@ -75,7 +75,7 @@ fun AdminVerificationScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("مراجعة الأعمال التجارية") },
+                title = { Text("مراجعة المنشآت") },
                 actions = {
                     IconButton(onClick = onWageReview) {
                         Icon(Icons.Filled.Payments, contentDescription = "مراجعة الدفعات")

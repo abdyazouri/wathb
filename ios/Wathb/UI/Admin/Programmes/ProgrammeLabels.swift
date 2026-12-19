@@ -27,15 +27,17 @@ enum ProgrammeLabels {
     static var payers: [(String, String)] { AppRules.options("payer", [("INSTITUTION", "المؤسسة تدفع بنفسها"), ("WATHB", "وَثْب يدفع عنكم")]) }
     static func payer(_ v: String) -> String { label(payers, v) }
 
-    /// The stage the API computes from the dates.
+    /// The stage the API computes from the dates, or CANCELLED once cancelled before its start.
     static func stage(_ v: String) -> String {
-        AppRules.labels("programme_stage", ["BEFORE_START": "قبل البدء", "RUNNING": "جارٍ", "ENDED": "منتهٍ"])[v] ?? v
+        AppRules.labels("programme_stage", ["BEFORE_START": "قبل البدء", "RUNNING": "جارٍ", "ENDED": "منتهٍ",
+                                            "CANCELLED": "أُلغي"])[v] ?? v
     }
 
     static func stageColor(_ v: String) -> Color {
         switch v {
         case "RUNNING": return Brand.primary
         case "ENDED": return Brand.muted
+        case "CANCELLED": return Brand.error
         default: return Brand.amber
         }
     }

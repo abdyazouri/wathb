@@ -3,7 +3,8 @@
 - only on the week's work days (Friday off);
 - only at the programme's reference wage, and with no more workers that day than the seat's capacity (counting its
   other supported opportunities that day). More workers or a higher wage go in a separate, unsupported opportunity.
-A day that no reserved week concerns keeps the current rules (weeks that started before the setting was turned on)."""
+A day that no reserved week concerns keeps the current rules (weeks that started before the setting was turned on).
+The weeks of a programme cancelled before its start concern no day."""
 from django.db.models import Q, Sum
 
 from reserve import weeks
@@ -17,7 +18,7 @@ def decide(business, day, job=None):
     setting was turned off still decide their days."""
     from programmes.models import ProgrammeBusiness
     member_of = [m.programme_id for m in ProgrammeBusiness.objects.filter(business=business) if m.covers(day)]
-    rows = ReserveWeek.objects.filter(first_day__lte=day, last_day__gte=day).filter(
+    rows = ReserveWeek.objects.filter(first_day__lte=day, last_day__gte=day, programme__cancelled_on__isnull=True).filter(
         Q(programme_id__in=member_of) | Q(seats__business=business)).distinct().select_related("programme")
     if not rows.exists():
         return None
@@ -65,8 +66,9 @@ def why_not(business, day, wage, workers, exclude_pk=None):
     from yawmiyati.money import format_money
     ar = Fmt("ar")
     member_of = [m.programme_id for m in ProgrammeBusiness.objects.filter(business=business) if m.covers(day)]
-    rows = list(ReserveWeek.objects.filter(first_day__lte=day, last_day__gte=day).filter(
-        Q(programme_id__in=member_of) | Q(seats__business=business)).distinct().select_related("programme"))
+    rows = list(ReserveWeek.objects.filter(first_day__lte=day, last_day__gte=day, programme__cancelled_on__isnull=True)
+                .filter(Q(programme_id__in=member_of) | Q(seats__business=business)).distinct()
+                .select_related("programme"))
     if not rows:
         return None
     first = None

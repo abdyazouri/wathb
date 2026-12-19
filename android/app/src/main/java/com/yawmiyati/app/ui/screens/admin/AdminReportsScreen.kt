@@ -60,6 +60,7 @@ import com.yawmiyati.app.viewmodels.ReportResolveState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminReportsScreen(
+    onBack: (() -> Unit)? = null,
     viewModel: AdminReportsViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -85,7 +86,9 @@ fun AdminReportsScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("البلاغات") }) },
+        topBar = {
+            if (onBack != null) AdminBackBar("البلاغات", onBack) else TopAppBar(title = { Text("البلاغات") })
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {

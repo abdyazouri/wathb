@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «أدوات الإدارة»: «المؤسسات والبرامج»، «صندوق وَثْب»، «الرصيد المحجوز»، «الاعتراضات»، «المطابقة الأسبوعية»، «إرسال إشعار»،
+/// «أدوات الإدارة»: «المؤسسات والبرامج»، «صندوق وَثْب»، «الرصيد المحجوز»، «الاعتراضات»، «المطابقة الأسبوعية»، «مشاكل دفعات الدعم»، «إرسال إشعار»،
 /// «الرسائل النصية»، «البلاغات» and «حسابي».
 struct AdminToolsView: View {
     var body: some View {
@@ -17,6 +17,8 @@ struct AdminToolsView: View {
                      "lock.shield.fill") { ReserveHubView() }
                 tool("الاعتراضات", "نزاعات الأجور، والأجور المتأخرة", "hammer.fill") { AdminDisputesView() }
                 tool("المطابقة الأسبوعية", "ما لم يتطابق من الأجور ودفعات الدعم", "checklist") { ReconciliationView() }
+                tool("مشاكل دفعات الدعم", "دفعات قالت المنشأة إنها لم تستلمها، وإغلاق بلاغاتها",
+                     "exclamationmark.bubble.fill") { SupportPaymentIssuesView() }
                 tool("إرسال إشعار", "إشعار على جوالات المختبرين أو العمال أو المنشآت", "bell.badge.fill") {
                     AdminAnnouncementView()
                 }

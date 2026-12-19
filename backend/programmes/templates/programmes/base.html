@@ -22,6 +22,7 @@
   .brand small { display: block; font-weight: 400; font-size: 13px; opacity: .9; }
   .ctx { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 14px; }
   .ctx .prog b { display: block; } .ctx .prog span { opacity: .9; font-size: 13px; }
+  .ctx .prog em.cancelled { font-style: normal; font-weight: 700; }
   .ctx form { display: flex; gap: 6px; align-items: center; margin: 0; }
   .ctx select, .ctx button { font: inherit; min-height: 44px; border-radius: 10px; padding: 0 12px; }
   .ctx select { border: 1px solid rgba(255,255,255,.6); background: #fff; color: var(--fg); }
@@ -110,11 +111,11 @@
     <span>وَثْب<small>{{ t.product }}</small></span>
   </a>
   <div class="ctx">
-    <div class="prog"><b>{{ member.institution.name }}{% if programme %} · {{ programme.name }}{% endif %}</b>{% if programme %}<span>{{ period }}</span>{% endif %}</div>
+    <div class="prog"><b>{{ member.institution.name }}{% if programme %} · {{ programme.name }}{% endif %}</b>{% if programme %}<span>{{ period }}{% if programme.cancelled_on %} · <em class="cancelled">{{ t.stage_cancelled }}</em>{% endif %}</span>{% endif %}</div>
     {% if programmes|length > 1 %}
     <form method="get">
       <label class="sr" for="programme-pick">{{ t.programme }}</label>
-      <select id="programme-pick" name="programme">{% for p in programmes %}<option value="{{ p.pk }}"{% if p.pk == programme.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+      <select id="programme-pick" name="programme">{% for p in programmes %}<option value="{{ p.pk }}"{% if p.pk == programme.pk %} selected{% endif %}>{{ p.name }}{% if p.cancelled_on %} · {{ t.stage_cancelled }}{% endif %}</option>{% endfor %}</select>
       <button type="submit">{{ t.choose }}</button>
     </form>
     {% endif %}

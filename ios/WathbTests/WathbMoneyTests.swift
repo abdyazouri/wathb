@@ -51,5 +51,28 @@ final class WathbMoneyTests: XCTestCase {
             + #" "eligibility_display": "x", "share_payment_method": "x", "businesses": null}"#
         let p = try decoder.decode(ProgrammeInfo.self, from: Data(json.utf8))
         XCTAssertFalse(p.wathbPays)
+        XCTAssertNil(p.canCancel)
+        XCTAssertFalse(p.showsCancel)  // an older server never shows «إلغاء البرنامج قبل بدايته»
+        XCTAssertFalse(p.isCancelled)
+    }
+
+    func testCanCancelAndACancelledProgramme() throws {
+        func programme(_ extra: String) -> String {
+            #"{"id": 1, "name": "ب", "institution": {"id": 1, "name": "م", "kind": "WATHB_FUND", "kind_display": "ج"},"#
+                + #" "funding_path": "FUND", "funding_path_display": "x", "category": "FOOD","#
+                + #" "category_display": "x", "start_date": "2026-12-20", "end_date": "2027-01-20","#
+                + #" "reference_daily_wage": {"amount": 5000, "display": "x"}, "support_per_day": {"amount": 2500, "display": "x"},"#
+                + #" "operating_days_per_week": 6, "support_budget": {"amount": 1, "display": "x"}, "eligibility": "OPEN","#
+                + #" "eligibility_display": "x", "share_payment_method": "x", "businesses": null, "# + extra + "}"
+        }
+        let open = try decoder.decode(ProgrammeInfo.self, from: Data(programme(
+            #""stage": "BEFORE_START", "cancelled_on": null, "can_cancel": true"#).utf8))
+        XCTAssertTrue(open.showsCancel)
+        XCTAssertFalse(open.isCancelled)
+        let cancelled = try decoder.decode(ProgrammeInfo.self, from: Data(programme(
+            #""stage": "CANCELLED", "stage_display": "أُلغي", "cancelled_on": "2026-12-18", "can_cancel": false"#).utf8))
+        XCTAssertFalse(cancelled.showsCancel)
+        XCTAssertTrue(cancelled.isCancelled)
+        XCTAssertEqual(ProgrammeLabels.stage("CANCELLED"), "أُلغي")
     }
 }

@@ -18,11 +18,19 @@ data class AppConfigResponse(
     @field:Required @SerializedName("phone_verification_required") val phoneVerificationRequired: Boolean = false,
     /** «محفظة استلام الأجر» in the worker's profile. False (or absent) hides it. */
     @SerializedName("wage_wallet_choice_enabled") val wageWalletChoiceEnabled: Boolean = false,
+    /** «وَثْب يدفع عنكم» offered in the admin's programme form. False (or absent) hides it. */
+    @SerializedName("wathb_pays_enabled") val wathbPaysEnabled: Boolean = false,
+    /** True on the demo service only; production never sends the key (the demo tools stay hidden). */
+    @SerializedName("demo_mode") val demoMode: Boolean = false,
 )
 
 interface ConfigApiService {
     @GET("app/config/")
     suspend fun getConfig(): AppConfigResponse
+
+    /** The labels, lists and sentences the server decides (public). */
+    @GET("app/rules/")
+    suspend fun getRules(): AppRulesPayload
 }
 
 object ConfigApi {

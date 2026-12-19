@@ -20,6 +20,8 @@ sealed class WorkerActionState {
     object Idle : WorkerActionState()
     object Loading : WorkerActionState()
     data class Error(val message: String) : WorkerActionState()
+    /** Verified or suspended: the sentence to show. */
+    data class Done(val message: String) : WorkerActionState()
 }
 
 class AdminWorkersViewModel(
@@ -56,7 +58,7 @@ class AdminWorkersViewModel(
             _actionState.value = WorkerActionState.Loading
             when (val result = repository.verifyWorker(pk, "verify")) {
                 is AdminResult.Success -> {
-                    _actionState.value = WorkerActionState.Idle
+                    _actionState.value = WorkerActionState.Done(AdminWorkerLabels.actionDone("verify"))
                     loadWorkers()
                 }
                 is AdminResult.Error -> _actionState.value = WorkerActionState.Error(result.message)
@@ -70,7 +72,7 @@ class AdminWorkersViewModel(
             _actionState.value = WorkerActionState.Loading
             when (val result = repository.verifyWorker(pk, "suspend")) {
                 is AdminResult.Success -> {
-                    _actionState.value = WorkerActionState.Idle
+                    _actionState.value = WorkerActionState.Done(AdminWorkerLabels.actionDone("suspend"))
                     loadWorkers()
                 }
                 is AdminResult.Error -> _actionState.value = WorkerActionState.Error(result.message)
