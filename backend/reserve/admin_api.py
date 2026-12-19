@@ -143,20 +143,25 @@ class PayoutsView(APIView):
 
 
 class PayoutActionView(APIView):
-    """POST payouts/<id>/sent/ {"reference", "fee"?} or payouts/<id>/failed/ {"reason"}."""
+    """POST payouts/<id>/sent/ {"reference", "fee"?, "via"?} or payouts/<id>/failed/ {"reason"}. via "jawwal_ussd":
+    sent through Jawwal Pay's transfer code from the dialer, where the reference from Jawwal Pay's message is optional
+    (the app cannot see the outcome; the worker's acknowledgement stays the proof)."""
     permission_classes = [IsAdminRole]
     action = ""
 
     def post(self, request, pk):
         from reserve import sending
         from reserve.models import WagePayout
+        from wages.payments import collect
         payout = WagePayout.objects.filter(pk=pk).first()
         if payout is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         try:
             if self.action == "sent":
-                payout = sending.sent(payout, request.data.get("reference"), request.data.get("fee") or 0,
-                                      request.user)
+                reference = str(request.data.get("reference") or "").strip()
+                if not reference and request.data.get("via") == collect.USSD_KEY:
+                    reference = collect.ussd_reference(payout) or ""  # blank: refused as before («اكتب رقم التحويل.»)
+                payout = sending.sent(payout, reference, request.data.get("fee") or 0, request.user)
             else:
                 payout = sending.failed(payout, request.data.get("reason"), request.user)
         except sending.SendError as exc:

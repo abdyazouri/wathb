@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from accounts.models import WalletProvider
 from wages.models import WageObligationStatus
-from wages.payments.collect import local_number, tel_uri, ussd_transfer_code
+from wages.payments.collect import DEMO_NO_DIAL, local_number, tel_uri, ussd_transfer_code
 from wages.tests.test_payments import AUTOMATIC, PaymentTestBase
 
 ON = override_settings(JAWWAL_PAY_USSD_SHORTCUT_ENABLED=True)
@@ -81,3 +81,14 @@ class WageCardShortcutTests(PaymentTestBase):
     @AUTOMATIC
     def test_not_when_the_server_transfers_automatically(self):
         self.assertIsNone(self.card())
+
+    @ON
+    @override_settings(DEMO_MODE=True)
+    def test_the_demo_shows_the_code_but_never_dials(self):
+        """Seeded numbers nobody owns: no tel: url to hand to the system, and the code is not offered for copying."""
+        card = self.card()
+        self.assertIsNone(card["button"])
+        self.assertNotIn("tel:", str(card))
+        code = card["lines"][0]
+        self.assertEqual((code["label"], code["value"], code["copy"]), ("رمز التحويل", "*268*1*0599030002*85#", None))
+        self.assertEqual(card["note"], DEMO_NO_DIAL)
