@@ -15,6 +15,14 @@ fun inkOn(background: Color, behind: Color): Color {
     return if (contrast(shown, OnLight) >= contrast(shown, OnDark)) OnLight else OnDark
 }
 
+/**
+ * An icon's colour on [background]: the brand's [brand] colour while it stands out from it (WCAG 3:1 for icons), else the
+ * ink that reads on it. On the admin rows' light-teal box that is the deep teal in the light theme and dark ink in the
+ * dark theme, whose teal is too light for the box.
+ */
+fun iconTintOn(background: Color, brand: Color, behind: Color): Color =
+    if (contrast(brand, background) >= 3f) brand else inkOn(background, behind)
+
 private fun contrast(a: Color, b: Color): Float {
     val (la, lb) = a.luminance() to b.luminance()
     return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
