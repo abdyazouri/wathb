@@ -48,7 +48,7 @@ class WageCardShortcutTests(PaymentTestBase):
         card = self.card()
         self.assertEqual(card["button"]["url"], "tel:*268*1*0599030002*85%23")
         lines = {l["label"]: l for l in card["lines"]}
-        self.assertEqual(lines["رمز التحويل"]["value"], "*268*1*0599030002*85#")
+        self.assertEqual(lines["رمز التحويل"]["value"], "\u2066*268*1*0599030002*85#\u2069")  # shown left to right
         self.assertEqual(lines["رمز التحويل"]["copy"], "*268*1*0599030002*85#")  # the full code, # and all
         self.assertEqual(lines["رقم محفظة العامل"]["copy"], "0599030002")
         self.assertEqual(lines["المبلغ"]["copy"], "85")
@@ -90,5 +90,5 @@ class WageCardShortcutTests(PaymentTestBase):
         self.assertIsNone(card["button"])
         self.assertNotIn("tel:", str(card))
         code = card["lines"][0]
-        self.assertEqual((code["label"], code["value"], code["copy"]), ("رمز التحويل", "*268*1*0599030002*85#", None))
+        self.assertEqual((code["label"], code["value"], code["copy"]), ("رمز التحويل", "\u2066*268*1*0599030002*85#\u2069", None))
         self.assertEqual(card["note"], DEMO_NO_DIAL)

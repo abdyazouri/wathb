@@ -79,6 +79,12 @@ def ussd_transfer_code(recipient, amount):
     return f"*268*1*{local}*{amount // 100}#"
 
 
+def ltr(text):
+    """Shown left to right inside an Arabic line (U+2066 … U+2069): the code has no letters, so an RTL line would
+    otherwise show «#85*0599…*1*268*». Only what is shown; what is copied stays plain."""
+    return "\u2066" + text + "\u2069"
+
+
 def tel_uri(code):
     """# as %23: unescaped, iOS reads it as the start of a fragment and drops it."""
     return "tel:" + code.replace("#", "%23")
@@ -93,7 +99,7 @@ def _ussd_card(recipient, amount):
     demo = demo_mode()
     return {
         "title": "حوّل الأجر عبر Jawwal Pay", "status": None, "status_display": None,
-        "lines": [_line("رمز التحويل", code, None if demo else code), _line("رقم محفظة العامل", local, local),
+        "lines": [_line("رمز التحويل", ltr(code), None if demo else code), _line("رقم محفظة العامل", local, local),
                   _line("المبلغ", format_money(amount), str(amount // 100))],
         "qr": None,
         "note": DEMO_NO_DIAL if demo else
