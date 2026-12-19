@@ -4,7 +4,7 @@ and shows the server's value over the one built into it: a change here reaches e
 Pure design text stays in the apps."""
 from jobs import categories
 from jobs.models import WageBasis
-from programmes.models import FundingPath, InstitutionKind, MemberRole, Payer
+from programmes.models import FundingPath, InstitutionKind, MemberRole, Payer, Stage
 
 # The deadlines the apps mention (the server applies them where named).
 AUTO_CONFIRM_HOURS = 24      # assignments.views._auto_confirm_pending: attendance and completion confirm themselves
@@ -42,7 +42,7 @@ LABELS = {
                               "SUSPENDED": "موقوف"},
     "verification_admin": {"PENDING": "معلق", "APPROVED": "موافق عليه", "REJECTED": "مرفوض", "SUSPENDED": "موقوف"},
     "dispute": {"OPEN": "مفتوح", "IN_REVIEW": "قيد المراجعة", "RESOLVED": "محلول", "CLOSED": "مغلق"},
-    "programme_stage": {"BEFORE_START": "قبل البدء", "RUNNING": "جارٍ", "ENDED": "منتهٍ", "CANCELLED": "أُلغي"},
+    "programme_stage": dict(Stage.choices),  # the admin API's stage_display, the same words
     "terms": {"work_date": "يوم العمل", "start_time": "وقت البداية", "end_time": "وقت النهاية",
               "location_city": "المدينة", "location_address": "العنوان", "wage_amount": "الأجر",
               "wage_basis": "طريقة احتساب الأجر", "description": "الوصف", "required_skills": "المهارات المطلوبة",

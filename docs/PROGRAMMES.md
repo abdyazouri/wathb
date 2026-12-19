@@ -51,9 +51,9 @@
 - `share_payment_method` نص وصفي يُملأ تلقائيًا حسب المسار إن لم يُرسَل.
 
 **المرحلة** (`stage`) تُحسب من التواريخ وحدها:
-- `BEFORE_START` (لم يبدأ)
+- `BEFORE_START` (قبل البدء)
 - `RUNNING` (جارٍ)
-- `ENDED` (انتهى)
+- `ENDED` (منتهٍ)
 
 ### الأهلية (`eligibility`)
 - **`LIST`** (سلوك اليوم): لا يرى فرص البرنامج ولا يتقدّم لها إلا العامل الذي في قائمة الجهة.
@@ -110,7 +110,7 @@ POST /api/v1/admin/programmes/
 {"id": 12, "name": "برنامج المخابز",
  "institution": {"id": 7, "name": "جمعية مثال", "kind": "ASSOCIATION", "kind_display": "جمعية", "notes": ""},
  "funding_path": "INSTITUTION_INDIRECT", "category": "FOOD", "category_display": "مطاعم ومطابخ",
- "start_date": "2027-01-02", "end_date": "2027-01-29", "stage": "BEFORE_START", "stage_display": "لم يبدأ",
+ "start_date": "2027-01-02", "end_date": "2027-01-29", "stage": "BEFORE_START", "stage_display": "قبل البدء",
  "reference_daily_wage": {"amount": 4000, "display": "٤٠ ₪"},
  "support_per_day": {"amount": 2000, "display": "٢٠ ₪"},
  "support_cap_per_day": {"amount": 2000, "display": "٢٠ ₪"},

@@ -82,9 +82,10 @@ class Eligibility(models.TextChoices):
 
 
 class Stage(models.TextChoices):
-    BEFORE_START = "BEFORE_START", "لم يبدأ"
+    """The one wording of a programme's state, in the apps (app_rules programme_stage) and the admin API alike."""
+    BEFORE_START = "BEFORE_START", "قبل البدء"
     RUNNING = "RUNNING", "جارٍ"
-    ENDED = "ENDED", "انتهى"
+    ENDED = "ENDED", "منتهٍ"
     CANCELLED = "CANCELLED", "أُلغي"  # only in status: cancelled before its start
 
 

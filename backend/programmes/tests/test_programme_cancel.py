@@ -184,6 +184,20 @@ class InstitutionProgrammeCancelTests(CancelBase):
         self.cancel(later)
         self.assertFalse(self.api.get(URL.format(later.pk)).data["can_cancel"])
 
+    def test_one_wording_for_the_stage(self):
+        """The admin API says what the apps say (app_rules programme_stage): «قبل البدء», «جارٍ», «منتهٍ», «أُلغي»."""
+        later = make_programme(start=START, weeks=2)
+        running = make_programme(start=TODAY, weeks=2, institution=later.institution)
+        ended = make_programme(start=TODAY - 40 * DAY, weeks=2, institution=later.institution)
+        cancelled = make_programme(start=START, weeks=2, institution=later.institution)
+        self.cancel(cancelled)
+        rows = {p["id"]: (p["stage"], p["stage_display"]) for p in self.api.get("/api/v1/admin/programmes/").data}
+        expected = {later.pk: ("BEFORE_START", "قبل البدء"), running.pk: ("RUNNING", "جارٍ"),
+                    ended.pk: ("ENDED", "منتهٍ"), cancelled.pk: ("CANCELLED", "أُلغي")}
+        self.assertEqual({pk: rows[pk] for pk in expected}, expected)
+        labels = self.api.get("/api/v1/app/rules/").data["labels"]["programme_stage"]
+        self.assertEqual(labels, {code: text for code, text in expected.values()})
+
 
 class InstitutionSeesCancelledTests(CancelBase):
     """The institution's own portal (/org/ and its API) and the summary say «أُلغي», never the date stage."""
