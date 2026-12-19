@@ -12,6 +12,7 @@ import com.yawmiyati.app.ui.theme.WathbDeepTeal
 import com.yawmiyati.app.ui.theme.WathbGoldLight
 import com.yawmiyati.app.ui.theme.WathbTeal
 import com.yawmiyati.app.ui.theme.WathbTealLight
+import com.yawmiyati.app.ui.theme.iconTintOn
 import com.yawmiyati.app.ui.theme.inkOn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,6 +35,13 @@ class InkTest {
         for ((_, surface) in themes) assertEquals(OnLight, inkOn(WathbTealLight, surface))
         assertTrue(contrastRatio(OnLight, WathbTealLight) > 4.5f)
         assertTrue(contrastRatio(WathbTeal, WathbTealLight) < 3f)
+    }
+
+    @Test fun `the admin rows' icon keeps the brand teal in the light theme`() {
+        // Theme.kt: primary is WathbDeepTeal in the light scheme and WathbTeal in the dark one.
+        assertEquals(WathbDeepTeal, iconTintOn(WathbTealLight, WathbDeepTeal, themes.getValue("light")))
+        assertEquals(OnLight, iconTintOn(WathbTealLight, WathbTeal, themes.getValue("dark")))
+        assertTrue(contrastRatio(WathbDeepTeal, WathbTealLight) >= 3f)
     }
 
     private fun contrastRatio(a: Color, b: Color): Float {
