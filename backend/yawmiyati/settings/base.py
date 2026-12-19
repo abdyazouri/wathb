@@ -299,3 +299,8 @@ TRUSTED_PROXY_HOPS = config("TRUSTED_PROXY_HOPS", default=1, cast=int)
 PAYMENT_COLLECTION_ENABLED = config("PAYMENT_COLLECTION_ENABLED", default=False, cast=bool)
 PAYOUT_PROVIDER_ENABLED = config("PAYOUT_PROVIDER_ENABLED", default=False, cast=bool)
 PAYMENT_UI_PREVIEW = config("PAYMENT_UI_PREVIEW", default=False, cast=bool)
+
+# «تحويل الأجر» by hand to a worker at Jawwal Pay: a button that opens the dialer on Jawwal Pay's own transfer code,
+# tel:*268*1*<worker's number>*<shekels>#, and the same code as a copyable line (wages/payments/collect.py). The payer
+# types the wallet PIN on Jawwal Pay's own screen; Wathb never builds a code with a PIN. Off until seen on a real phone.
+JAWWAL_PAY_USSD_SHORTCUT_ENABLED = config("JAWWAL_PAY_USSD_SHORTCUT_ENABLED", default=False, cast=bool)

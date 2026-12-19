@@ -145,7 +145,11 @@ def _collect(obligation, mode):
     from wages.payments.collect import payment_card
     if mode == "wathb" or obligation.status not in PAYABLE:
         return None
-    return payment_card("wage", obligation.amount, f"WTHB-W-{str(obligation.pk)[:8]}")
+    # Jawwal Pay's transfer code, for a wage paid by hand: to the wallet frozen at acceptance (the registered phone
+    # unless the worker chose another), and only when that wallet is at Jawwal Pay.
+    payee, provider = wage_wallet.frozen(obligation.assignment)
+    recipient = payee if mode == MANUAL and provider == WalletProvider.JAWWAL_PAY else None
+    return payment_card("wage", obligation.amount, f"WTHB-W-{str(obligation.pk)[:8]}", recipient=recipient)
 
 
 def _wathb_note():
