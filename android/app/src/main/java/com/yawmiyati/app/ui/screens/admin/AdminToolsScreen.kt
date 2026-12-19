@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yawmiyati.app.ui.theme.WathbTealLight
+import com.yawmiyati.app.ui.theme.inkOn
 import com.yawmiyati.app.viewmodels.AdminTool
 
 /** «أدوات الإدارة»: the admin's tools, every row of iOS in its order. */
@@ -93,7 +94,8 @@ fun AdminToolRow(title: String, subtitle: String, icon: ImageVector, onClick: ()
                 modifier = Modifier.size(42.dp).background(WathbTealLight, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                // The ink that reads on the light-teal box in both themes (the dark theme's teal did not).
+                Icon(icon, contentDescription = null, tint = inkOn(WathbTealLight, MaterialTheme.colorScheme.surface))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
