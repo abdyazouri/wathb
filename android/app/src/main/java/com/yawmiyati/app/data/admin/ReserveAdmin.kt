@@ -38,8 +38,8 @@ class AdminReserveRepository(private val api: AdminReserveApi = ApiClient.adminR
     suspend fun voidTopUp(id: Int, reason: String) = adminCall { api.voidTopUp(id, ReasonRequest(reason)) }
     suspend fun rejectClaim(id: Int, note: String) = adminCall { api.rejectClaim(id, NoteRequest(note)) }
     suspend fun payouts(status: String?) = adminCall { api.payouts(status) }
-    suspend fun payoutSent(id: Int, reference: String, fee: Long) =
-        adminCall { api.payoutSent(id, ReferenceFeeRequest(reference, fee)) }
+    suspend fun payoutSent(id: Int, reference: String, fee: Long, via: String? = null) =
+        adminCall { api.payoutSent(id, ReferenceFeeRequest(reference, fee, via)) }
     suspend fun payoutFailed(id: Int, reason: String) = adminCall { api.payoutFailed(id, ReasonRequest(reason)) }
     suspend fun payoutDecide(id: Int, decision: String, note: String) =
         adminCall { api.payoutDecide(id, DecisionRequest(decision, note)) }
@@ -90,6 +90,9 @@ enum class PayoutButton(val label: String) {
     NOT_ARRIVED("التحويل لم يصل"),
     DECIDE("قرّر"),
 }
+
+/** One business on «الأجور المستحقة» and its workers' payouts. */
+data class PayoutGroup(val business: NamedRef, val rows: List<ReservePayout>)
 
 /** The rules and words of the admin's «الرصيد المحجوز» (iOS ReserveAdminViews.swift), kept apart from the screens. */
 object ReserveAdmin {
@@ -162,8 +165,33 @@ object ReserveAdmin {
         else -> null
     }
 
-    /** The provider buttons the server offered on one payout. */
-    fun providerActions(p: ReservePayout): List<ServerAction> = p.actions.orEmpty()
+    /** The provider buttons the server offered on one payout (the dial action is drawn apart: [dialAction]). */
+    fun providerActions(p: ReservePayout): List<ServerAction> = p.actions.orEmpty().filter { it.code == null }
+
+    /** Jawwal Pay's transfer code for this payout, when the server offers it (its url is null on the demo). */
+    fun dialAction(p: ReservePayout): ServerAction? =
+        if (p.status == "QUEUED") p.actions.orEmpty().firstOrNull { it.code != null } else null
+
+    /** «الأجور المستحقة» by business, in the server's order (the oldest due first), each with its workers' days. */
+    fun groups(rows: List<ReservePayout>): List<PayoutGroup> =
+        rows.groupBy { it.business.id }.values.map { PayoutGroup(it.first().business, it) }
+
+    /** The payouts of a business to go through one after another: those the server offers a code for. */
+    fun dialQueue(group: PayoutGroup): List<Int> = group.rows.filter { dialAction(it) != null }.map { it.id }
+
+    /** From [from] on, the first payout in [queue] still waiting for its transfer; queue.size when none is left. */
+    fun nextInQueue(queue: List<Int>, from: Int, rows: List<ReservePayout>): Int =
+        (from until queue.size).firstOrNull { i -> rows.firstOrNull { it.id == queue[i] }?.let(::dialAction) != null }
+            ?: queue.size
+
+    fun workersLine(group: PayoutGroup) = "أيام العمل: ${group.rows.size.toArabic()}"
+
+    fun queueButton(count: Int) = "حوّل لعمّالها واحدًا بعد الآخر (${count.toArabic()})"
+    fun queueProgress(position: Int, count: Int) = "العامل ${(position + 1).toArabic()} من ${count.toArabic()}"
+    const val QUEUE_DONE = "انتهت أجور هذه المنشأة. ما لم تسجّله يبقى في القائمة."
+    const val USSD_REFERENCE_LABEL = "رقم التحويل من رسالة Jawwal Pay (اختياري)"
+    const val USSD_MARK_NOTE = "لا يعرف التطبيق نتيجة الاتصال: سجّل التحويل إن نجح. يبقى تأكيد العامل هو الإثبات."
+    const val USSD_VIA = "jawwal_ussd"
 
     /** The batch buttons on top of «للتحويل» (none on «حُوِّلت»). */
     fun batchActions(sentTab: Boolean, rules: ReserveRules?): List<ServerAction> =

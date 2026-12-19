@@ -218,6 +218,7 @@ internal fun ShekelField(label: String, value: String, enabled: Boolean = true, 
 
 /**
  * A transfer number and its fee (and, for a refund, the destination wallet when none is known): iOS ReferenceFeeSheet.
+ * byCode: a payout sent through Jawwal Pay's transfer code: the number is optional and there is no fee field.
  * [onSave] returns the error to show, or null when done (the dialog then closes).
  */
 @Composable
@@ -228,6 +229,7 @@ internal fun ReferenceFeeDialog(
     feeNote: String = "",
     feeLabel: String = "رسوم التحويل (إن وُجدت)",
     askDestination: Boolean = false,
+    byCode: Boolean = false,
     onSave: suspend (reference: String, fee: Long, destination: String?) -> String?,
 ) {
     var reference by remember { mutableStateOf("") }
@@ -243,11 +245,15 @@ internal fun ReferenceFeeDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(subtitle, style = MaterialTheme.typography.bodyLarge)
                 OutlinedTextField(
-                    value = reference, onValueChange = { reference = it }, label = { Text("رقم التحويل") },
+                    value = reference, onValueChange = { reference = it },
+                    label = { Text(if (byCode) ReserveAdmin.USSD_REFERENCE_LABEL else "رقم التحويل") },
                     singleLine = true, textStyle = latinFieldTextStyle(), modifier = Modifier.fillMaxWidth()
                 )
-                ShekelField(feeLabel, fee) { fee = it }
-                if (feeNote.isNotEmpty()) Muted(feeNote)
+                if (byCode) Muted(ReserveAdmin.USSD_MARK_NOTE)
+                else {
+                    ShekelField(feeLabel, fee) { fee = it }
+                    if (feeNote.isNotEmpty()) Muted(feeNote)
+                }
                 if (askDestination) {
                     OutlinedTextField(
                         value = destination, onValueChange = { destination = it }, label = { Text("رقم المحفظة") },
@@ -260,7 +266,7 @@ internal fun ReferenceFeeDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !busy && reference.isNotBlank(),
+                enabled = !busy && (byCode || reference.isNotBlank()),
                 onClick = {
                     val agorot = ReserveAdmin.fee(fee)
                     if (agorot == null) { error = ReserveAdmin.FEE_FORMAT_ERROR; return@TextButton }
