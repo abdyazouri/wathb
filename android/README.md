@@ -23,7 +23,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`
 
 ```bash
 ./gradlew installDebug
-adb shell am start -n com.wathb.app/com.yawmiyati.app.MainActivity
+adb shell am start -n ps.wathb.app/com.yawmiyati.app.MainActivity
 ```
 
 ## API configuration

@@ -49,7 +49,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.wathb.app"
+        // ps.wathb.app: published on another developer's Play account. com.wathb.app stays on our own account (its
+        // builds are on main before this change). The Kotlin namespace and packages stay com.yawmiyati.app.
+        applicationId = "ps.wathb.app"
         minSdk = 26
         targetSdk = 36
         // RELEASE RULE: raise versionCode whenever backend accounts/consent.py
@@ -82,8 +84,8 @@ android {
             }
         }
         // «وَثْب تجريبي»: the release build against the demo service (wathb.onrender.com), installed next to the real
-        // app (com.wathb.app.demo), to try the admin tools without touching production. No push (Firebase knows only
-        // com.wathb.app); the app runs without it (data/push/PushTokens.available).
+        // app (ps.wathb.app.demo), to try the admin tools without touching production. No push (google-services.json
+        // does not list the .demo id); the app runs without it (data/push/PushTokens.available).
         create("demo") {
             initWith(getByName("release"))
             applicationIdSuffix = ".demo"
