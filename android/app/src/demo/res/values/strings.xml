@@ -2,4 +2,6 @@
 <!-- «وَثْب تجريبي»: the demo build (wathb.onrender.com), next to the real app on the same phone. -->
 <resources>
     <string name="app_name">وَثْب تجريبي</string>
+    <!-- Not the real app's «Wathb - وَثْب», so the two are never confused on one phone. -->
+    <string name="launcher_name">وَثْب تجريبي</string>
 </resources>

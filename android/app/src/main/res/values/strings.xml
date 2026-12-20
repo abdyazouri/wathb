@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">وَثْب</string>
+    <string name="launcher_name">Wathb - وَثْب</string>
     <string name="app_tagline">خطوتك للشغل الجاي.</string>
     <string name="login_title">تسجيل الدخول</string>
     <string name="login_email_hint">البريد الإلكتروني</string>
