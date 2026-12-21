@@ -7,12 +7,14 @@ import datetime
 import glob
 import json
 
+from django.test import override_settings
 from django.utils import timezone
 
 from accounts import wage_wallet
 from accounts.models import BusinessProfile, Role, User, WalletProvider, WorkerProfile
 from adminweb.tests.helpers import PanelBase
 from audit.models import AuditEvent
+from programmes.models import EligibleWorker
 from programmes.tests.helpers import make_business, make_day, make_programme, make_worker
 
 TODAY = timezone.localdate()
@@ -254,3 +256,107 @@ class TemplateTests(Base):
                           (f"/ops/people/businesses/{business.pk}/edit/", "Support share wallet number"),
                           ("/ops/people/workers/", "New worker")):
             self.assertContains(self.client.get(url + "?lang=en"), text, msg_prefix=url)
+
+
+class SupportWalletTests(Base):
+    """One rule for the admin API and the panel: what one refuses, the other refuses; what one stores, the other
+    stores the same way."""
+    def setUp(self):
+        super().setUp()
+        _, self.bp = make_business("+970599300090", name="فرن")
+        self.api_url = f"/api/v1/admin/businesses/{self.bp.pk}/programme-profile/"
+        self.url = f"/ops/people/businesses/{self.bp.pk}/edit/"
+        from rest_framework.test import APIClient
+        self.api = APIClient()
+        self.api.force_authenticate(self.admin)
+
+    def reset(self):
+        BusinessProfile.objects.filter(pk=self.bp.pk).update(support_wallet="", support_wallet_provider="")
+
+    def stored(self):
+        bp = BusinessProfile.objects.get(pk=self.bp.pk)
+        return bp.support_wallet, bp.support_wallet_provider
+
+    def test_both_surfaces_accept_and_refuse_the_same(self):
+        cases = [(("0599 777 888", "PALPAY"), ("+970599777888", "PALPAY")),
+                 (("٠٥٦٩-٧٧٧-٨٨٨", "OTHER"), ("+970569777888", "OTHER")),
+                 (("", "PALPAY"), ("", "")),
+                 (("PS92PALS000000000400123456702", "BANK_OF_PALESTINE"), None),  # an IBAN is not a wallet number
+                 (("0599777888", ""), None),
+                 (("0599777888", "WESTERN_UNION"), None)]
+        for (wallet, provider), expected in cases:
+            self.reset()
+            r = self.api.patch(self.api_url, {"support_wallet": wallet, "support_wallet_provider": provider},
+                               format="json")
+            api_result = self.stored() if r.status_code == 200 else None
+            self.reset()
+            r = self.save(self.url, support_wallet=wallet, support_wallet_provider=provider)
+            panel_result = self.stored() if r.status_code == 302 else None
+            self.assertEqual((api_result, panel_result), (expected, expected), (wallet, provider))
+
+    def test_a_refusal_names_the_field_on_both(self):
+        r = self.api.patch(self.api_url, {"support_wallet": "IBAN-123"}, format="json")
+        self.assertEqual((r.status_code, r.data["field"]), (400, "support_wallet"))
+        r = self.save(self.url, support_wallet="IBAN-123", support_wallet_provider="PALPAY")
+        self.assertEqual({f["name"] for f in r.context["fields"] if f["error"]}, {"support_wallet"})
+        r = self.save(self.url, support_wallet="0599777888", support_wallet_provider="")
+        self.assertEqual({f["name"] for f in r.context["fields"] if f["error"]}, {"support_wallet_provider"})
+
+    def test_the_api_logs_the_wallet_by_its_last_four_digits(self):
+        self.api.patch(self.api_url, {"support_wallet": "0599777888", "support_wallet_provider": "PALPAY"},
+                       format="json")
+        details = self.event("business_programme_profile_set").details
+        self.assertEqual((details["after"]["support_wallet"], details["support_wallet_changed"]), ("…7888", True))
+        self.assertNotIn("599777888", self.all_details())
+
+
+@override_settings(ELIGIBILITY_HASH_KEY="test-eligibility-key")
+class PhoneListingAndSessionTests(Base):
+    def setUp(self):
+        super().setUp()
+        from programmes import services
+        self.worker = make_worker("+970599300100", name="نور")
+        self.profile = self.worker.worker_profile
+        self.url = f"/ops/people/workers/{self.profile.pk}/edit/"
+        self.programme = make_programme(name="دعم الأجور في رفح")
+        services.import_workers(self.programme, "phone,ref\n0599300109,R-1\n")
+        self.listing = EligibleWorker.objects.get(programme=self.programme)
+
+    def ask(self):
+        return self.save(self.url, phone="0599300109").context["ask"]
+
+    def test_the_list_is_named_and_nothing_is_linked_unless_ticked(self):
+        ask = self.ask()
+        self.assertIn("دعم الأجور في رفح", ask["choices"][0]["label"])
+        self.assertIn("لا يُربط العامل بأي منها إلا إذا أشّرت عليها", " ".join(ask["lines"]))
+        self.confirm(self.url, ask)  # not ticked
+        self.listing.refresh_from_db()
+        self.assertEqual(User.objects.get(pk=self.worker.pk).phone, "+970599300109")
+        self.assertIsNone(self.listing.worker)
+        self.assertFalse(AuditEvent.objects.filter(action__in=("eligible_worker_linked_by_admin",
+                                                                "eligible_worker_matched")).exists())
+
+    def test_a_ticked_list_is_linked_as_its_own_audit_event(self):
+        ask = self.ask()
+        r = self.client.post(self.url, {"action": "save", "confirm": "1", "token": ask["token"], **ask["fields"],
+                                        "link": str(ask["choices"][0]["value"])})
+        self.assertEqual(r.status_code, 302)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.worker_id, self.worker.pk)
+        event = self.event("eligible_worker_linked_by_admin")
+        self.assertEqual((event.actor, event.object_id, event.details["programme_id"]),
+                         (self.admin, str(self.listing.pk), self.programme.pk))
+        self.assertNotIn("599300109", self.all_details())
+
+    def test_every_session_ends_and_the_screen_says_so(self):
+        from notifications.models import DeviceToken
+        from rest_framework_simplejwt.tokens import RefreshToken
+        refresh = str(RefreshToken.for_user(self.worker))
+        DeviceToken.objects.create(user=self.worker, token="old-sim-device")
+        ask = self.ask()
+        self.assertIn("تنتهي كل جلسات التطبيق", " ".join(ask["lines"]))
+        self.confirm(self.url, ask)
+        r = self.client.post("/api/v1/auth/token/refresh/", {"refresh": refresh}, content_type="application/json")
+        self.assertEqual(r.status_code, 401)
+        self.assertFalse(DeviceToken.objects.filter(user=self.worker).exists())
+        self.assertTrue(self.event("phone_changed_by_admin").details["sessions_ended"])
