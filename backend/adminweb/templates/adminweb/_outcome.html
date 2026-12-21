@@ -1,0 +1,1 @@
+<span class="badge {% if outcome == 'invalid' %}dispute{% elif outcome == 'existing' or outcome == 'repeat' %}wait{% elif outcome == 'fill' or outcome == 'new' %}other{% else %}ack{% endif %}">{{ label }}</span>

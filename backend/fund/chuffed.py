@@ -265,9 +265,36 @@ def handle_webhook(raw_body, signature_header, source=DonationSource.WEBHOOK, ac
 
 # ── CSV («Donation Data» export) ────────────────────────────────────────────────
 
-def import_csv(text, campaign, actor=None):
-    """Idempotent on the ID column; columns are found by header name. A known ID only gets its converted amount
-    filled if it had none. Address, phone and custom fields other than a category are never read."""
+REQUIRED_COLUMNS = ("ID", "Email", "Donation")
+
+# What plan_csv decides for each row. NEW: recorded on import; FILL: a known donation without a converted amount
+# gets this row's; EXISTING: already recorded, nothing changes; REPEAT: the same ID earlier in the file; INVALID: not
+# a donation (reason: no_id, bad_amount or no_email).
+NEW, FILL, EXISTING, REPEAT, INVALID = "new", "fill", "existing", "repeat", "invalid"
+
+
+@dataclass
+class PlannedRow:
+    line: int  # the file's line number (the header is line 1)
+    outcome: str
+    donation_id: str = ""
+    reason: str = ""
+    parsed: object = None  # Parsed, for NEW
+    converted: object = None  # for FILL
+    existing: object = None  # the Donation, for FILL and EXISTING
+    first_line: int = 0  # for REPEAT
+
+
+def missing_columns(text):
+    """The required columns this CSV lacks (by header name, any case)."""
+    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
+    headers = {(h or "").strip().lower() for h in (reader.fieldnames or [])}
+    return [name for name in REQUIRED_COLUMNS if name.lower() not in headers]
+
+
+def plan_csv(text, campaign):
+    """What importing this CSV would do to each row, reading the database and writing nothing (the admin panel's
+    preview, and import_csv itself). Raises FundError("csv_columns")."""
     reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
     headers = {(h or "").strip().lower(): h for h in (reader.fieldnames or [])}
 
@@ -278,36 +305,65 @@ def import_csv(text, campaign, actor=None):
                 return row[h].strip()
         return ""
 
-    if "id" not in headers or "email" not in headers or "donation" not in headers:
+    if missing_columns(text):
         raise services.FundError("csv_columns")
     category_headers = [h for key, h in headers.items() if "categor" in key or "فئة" in key or key == "perk answer"]
-    summary = {"created": 0, "existing": 0, "updated": 0, "invalid_rows": []}
+    rows, seen = [], {}
     for number, row in enumerate(reader, start=2):
         currency = (col(row, "currency") or campaign.currency).upper()[:3]
         amount = whole_units_to_minor(col(row, "donation"), currency)
         donation_id = col(row, "id")
         email = col(row, "email")
-        if not donation_id or amount is None or "@" not in email:
-            summary["invalid_rows"].append(number)
+        reason = "no_id" if not donation_id else "bad_amount" if amount is None else "no_email" if "@" not in email else ""
+        if reason:
+            rows.append(PlannedRow(number, INVALID, donation_id, reason=reason))
             continue
+        if donation_id in seen:
+            rows.append(PlannedRow(number, REPEAT, donation_id, first_line=seen[donation_id]))
+            continue
+        seen[donation_id] = number
         converted = whole_units_to_minor(col(row, "converted amount"), campaign.currency)
-        existing = Donation.objects.filter(chuffed_donation_id=donation_id).first()
+        existing = Donation.objects.filter(chuffed_donation_id=donation_id).select_related("campaign").first()
         if existing is not None:
-            if existing.converted_amount is None and converted is not None:
-                existing.converted_amount = converted
-                existing.save(update_fields=["converted_amount"])
-                services.audit(actor, "fund_donation_converted_filled", "Donation", existing.pk, converted=converted)
-                summary["updated"] += 1
-            else:
-                summary["existing"] += 1
+            fill = existing.converted_amount is None and converted is not None
+            rows.append(PlannedRow(number, FILL if fill else EXISTING, donation_id, converted=converted,
+                                   existing=existing))
             continue
         category = next((c for c in (to_category(row.get(h) or "") for h in category_headers) if c), "")
         parsed = Parsed(donation_id=donation_id, campaign_id="", amount=amount, currency=currency,
                         converted_amount=converted,
                         donated_at=to_datetime(col(row, "date (utc)")) or to_datetime(col(row, "date")) or timezone.now(),
                         email=email.lower(), first_name=col(row, "first name")[:100], category=category)
-        _, created = record(parsed, campaign, DonationSource.CSV, actor)
-        summary["created" if created else "existing"] += 1
+        rows.append(PlannedRow(number, NEW, donation_id, parsed=parsed))
+    return rows
+
+
+def import_csv(text, campaign, actor=None):
+    """Idempotent on the ID column; columns are found by header name. A known ID only gets its converted amount
+    filled if it had none. Address, phone and custom fields other than a category are never read. "rows" says what
+    happened to each line: created, updated, existing (or repeat: the same ID earlier in the file), invalid."""
+    summary = {"created": 0, "existing": 0, "updated": 0, "invalid_rows": [], "rows": []}
+    for planned in plan_csv(text, campaign):
+        outcome = planned.outcome
+        if outcome == INVALID:
+            summary["invalid_rows"].append(planned.line)
+        elif outcome == FILL:
+            existing = Donation.objects.get(pk=planned.existing.pk)
+            if existing.converted_amount is None:
+                existing.converted_amount = planned.converted
+                existing.save(update_fields=["converted_amount"])
+                services.audit(actor, "fund_donation_converted_filled", "Donation", existing.pk,
+                               converted=planned.converted)
+                outcome = "updated"
+            else:
+                outcome = EXISTING
+        elif outcome == NEW:
+            _, created = record(planned.parsed, campaign, DonationSource.CSV, actor)
+            outcome = "created" if created else EXISTING  # a webhook may have brought it since the plan
+        if outcome != INVALID:
+            summary[outcome if outcome in ("created", "updated") else "existing"] += 1
+        summary["rows"].append({"line": planned.line, "id": planned.donation_id, "outcome": outcome,
+                                "reason": planned.reason, "first_line": planned.first_line or None})
     services.audit(actor, "fund_csv_imported", "Campaign", campaign.pk, created=summary["created"],
                    existing=summary["existing"], updated=summary["updated"], invalid=len(summary["invalid_rows"]))
     return summary

@@ -1,0 +1,66 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.import_title }}{% endblock %}
+{% block content %}
+<h1>{{ t.import_title }}</h1>
+<p class="meta">{{ t.import_meta }}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+
+{% if preview or report %}
+<div class="card">
+  <h2>{% if report %}{{ t.report_title }}{% else %}{{ t.preview_title }}{% endif %}</h2>
+  <p class="meta">{{ result_meta }}</p>
+  <div class="cards">
+    {% for s in tally %}<div class="card stat"><div class="l">{{ s.label }}</div><div class="v">{{ s.value }}</div></div>{% endfor %}
+  </div>
+  {% if preview %}
+  <div class="actions">
+    {% if writes %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="step" value="commit"><input type="hidden" name="digest" value="{{ digest }}"><button class="btn" type="submit">{{ t.commit }}</button></form>
+    {% else %}<p class="note">{{ t.nothing_new }}</p>{% endif %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="step" value="cancel"><button class="btn ghost" type="submit">{{ t.cancel }}</button></form>
+  </div>
+  {% else %}
+  <div class="actions"><a class="btn ghost" href="{% url 'adminweb:donations-import' %}">{{ t.again }}</a></div>
+  {% endif %}
+</div>
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_line }}</th><th>{{ t.col_id }}</th>{% if preview %}<th>{{ t.col_amount }}</th><th>{{ t.col_date }}</th><th>{{ t.col_email }}</th><th>{{ t.col_category }}</th>{% endif %}<th>{{ t.col_result }}</th><th>{{ t.col_why }}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td>{{ r.line }}</td><td dir="ltr">{{ r.id }}</td>{% if preview %}<td dir="ltr">{{ r.amount }}</td><td>{{ r.date }}</td><td dir="ltr">{{ r.email }}</td><td>{{ r.category }}</td>{% endif %}<td>{% include "adminweb/_outcome.html" with outcome=r.outcome label=r.result %}</td><td class="wrap">{{ r.why }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+{% if not preview and not report %}
+<div class="card">
+  <form method="post" enctype="multipart/form-data" class="filters">{% csrf_token %}
+    <input type="hidden" name="step" value="preview">
+    <label for="campaign">{{ t.campaign }}
+      <select id="campaign" name="campaign" required>
+        <option value="">{{ t.choose_campaign }}</option>
+        {% for c in campaigns %}<option value="{{ c.pk }}"{% if chosen == c.pk|stringformat:"s" %} selected{% endif %}>{% if lang == "ar" %}{{ c.title_ar }}{% else %}{{ c.title_en }}{% endif %} · {{ c.get_status_display }} · {{ c.currency }}</option>{% endfor %}
+      </select>
+    </label>
+    <label for="file">{{ t.file }}<input id="file" type="file" name="file" accept=".csv,text/csv" required></label>
+    <button class="btn" type="submit">{{ t.preview }}</button>
+  </form>
+</div>
+<div class="card">
+  <h2>{{ t.format_title }}</h2>
+  <ul>{% for step in t.format_steps %}<li>{{ step }}</li>{% endfor %}</ul>
+  <div class="frame"><table>
+    <thead><tr><th>{{ t.col_column }}</th><th>{{ t.col_need }}</th><th>{{ t.col_meaning }}</th></tr></thead>
+    <tbody>
+    {% for name, required, about in t.columns %}
+    <tr><td dir="ltr"><b>{{ name }}</b></td><td>{% if required %}<span class="badge dispute">{{ t.format_required }}</span>{% else %}<span class="badge wait">{{ t.format_optional }}</span>{% endif %}</td><td class="wrap">{{ about }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="note">{{ t.format_ignored }}</p>
+  <h2>{{ t.example }}</h2>
+  <pre class="ex" dir="ltr">{{ example }}</pre>
+</div>
+{% endif %}
+{% endblock %}

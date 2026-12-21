@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "reserve",
     "moderation",
     "sms",
+    "adminweb",
 ]
 
 MIDDLEWARE = [
@@ -51,6 +52,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "observers.middleware.ObserverAccessMiddleware",
     "programmes.middleware.InstitutionAccessMiddleware",
+    "adminweb.middleware.AdminWebMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
