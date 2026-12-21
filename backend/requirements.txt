@@ -11,3 +11,5 @@ python-magic==0.4.27
 gunicorn==23.0.0
 google-auth==2.63.1
 requests==2.34.2
+pyotp==2.12.5
+qrcode==8.3.1
