@@ -115,6 +115,7 @@ class CodePurpose(models.TextChoices):
     RESET_PASSWORD = "RESET_PASSWORD", "استعادة كلمة المرور"
     VERIFY_PHONE = "VERIFY_PHONE", "تأكيد الرقم"
     WAGE_WALLET = "WAGE_WALLET", "تغيير محفظة الأجر"
+    ADMIN_WEB = "ADMIN_WEB", "الدخول إلى لوحة الإدارة"
 
 
 class PhoneCode(models.Model):
