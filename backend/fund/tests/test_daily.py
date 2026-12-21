@@ -229,9 +229,9 @@ class PaymentTests(DailyBase):
         r = self.client.patch(f"/api/v1/admin/businesses/{self.b.pk}/programme-profile/",
                               {"support_wallet": "0599777888", "support_wallet_provider": "PALPAY"}, format="json",
                               **self.auth())
-        self.assertEqual((r.status_code, r.data["support_wallet"]), (200, "0599777888"))
-        self.assertNotIn("0599777888", json.dumps(list(AuditEvent.objects.values_list("details", flat=True)),
-                                                  ensure_ascii=False))
+        self.assertEqual((r.status_code, r.data["support_wallet"]), (200, "+970599777888"))  # stored as E.164
+        self.assertNotIn("599777888", json.dumps(list(AuditEvent.objects.values_list("details", flat=True)),
+                                                 ensure_ascii=False))
 
     def test_activation_tells_businesses_they_are_paid_daily(self):
         note = Notification.objects.filter(notification_type=NotificationType.FUND_WEEK_ACTIVATED).first()

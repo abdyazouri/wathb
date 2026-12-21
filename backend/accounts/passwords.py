@@ -27,10 +27,23 @@ def temporary_password():
     return "".join(secrets.choice(TEMP_ALPHABET) for _ in range(TEMP_LENGTH))
 
 
+def end_sessions(user):
+    """Every app session ends at its next request: session_version goes up (an access token already issued is
+    refused at once, accounts.sessions), each refresh token is blacklisted and push registrations are removed. Used
+    by the admin reset and by an admin's phone change (accounts.admin_people)."""
+    from django.db.models import F
+
+    from accounts.deletion import _blacklist_refresh_tokens
+    from accounts.models import User
+    User.objects.filter(pk=user.pk).update(session_version=F("session_version") + 1)
+    user.refresh_from_db(fields=["session_version"])
+    _blacklist_refresh_tokens(user)
+    user.device_tokens.all().delete()
+
+
 def reset_password_by_admin(admin, user, ip_address=None):
     """Returns the temporary password, to be shown once."""
     from audit.models import AuditEvent
-    from accounts.deletion import _blacklist_refresh_tokens
 
     if user.role not in RESETTABLE_ROLES:
         raise ValueError("only workers and businesses")
@@ -39,8 +52,7 @@ def reset_password_by_admin(admin, user, ip_address=None):
         user.set_password(password)
         user.must_change_password = True
         user.save(update_fields=["password", "must_change_password"])
-        _blacklist_refresh_tokens(user)
-        user.device_tokens.all().delete()
+        end_sessions(user)
         AuditEvent.objects.create(actor=admin, action="password_reset_by_admin", model_name="User",
                                   object_id=str(user.pk), details={"role": user.role}, ip_address=ip_address)
     return password

@@ -3,7 +3,7 @@
 {% block content %}
 {% include "adminweb/_people_tabs.html" %}
 <h1>{{ person.name }}</h1>
-<p class="meta">{% if person.verified %}<span class="badge ack">{{ t.verified_yes }}</span>{% else %}<span class="badge wait">{{ t.verified_no }}</span>{% endif %} · <span dir="ltr">{{ person.phone }}</span>{% if person.city %} · {{ person.city }}{% endif %}</p>
+<p class="meta">{% if person.is_test %}<span class="badge other">{{ t.test_badge }}</span> · {% endif %}{% if person.verified %}<span class="badge ack">{{ t.verified_yes }}</span>{% else %}<span class="badge wait">{{ t.verified_no }}</span>{% endif %} · <span dir="ltr">{{ person.phone }}</span>{% if person.city %} · {{ person.city }}{% endif %}</p>
 {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
 {% include "adminweb/_temporary_password.html" %}
 {% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
@@ -14,8 +14,9 @@
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="verify"><button class="btn" type="submit">{{ t.verify }}</button></form>
   {% endif %}
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><button class="btn ghost" type="submit">{{ t.reset_password }}</button></form>
+  <a class="btn ghost" href="{% url 'adminweb:worker-edit' person.pk %}">{{ t.edit_details }}</a>
 </div></div>
-<div class="card">
+<div class="card" id="wallet">
   <h2>{{ t.wallet_title }}</h2>
   <p class="meta">{{ t.wallet_intro }}</p>
   {% for a in payable %}

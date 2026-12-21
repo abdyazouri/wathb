@@ -66,9 +66,11 @@ class PasswordResetTests(APITestCase):
         self.reset()
         self.assertFalse(DeviceToken.objects.filter(user=self.worker).exists())
         self.assertEqual(self.client.post(reverse("auth-token-refresh"), {"refresh": old["refresh"]}).status_code, 401)
-        # The old access token still decodes, but the account now only accepts a new password.
+        # The old access token is refused at once (accounts.sessions): the session that may have been someone
+        # else's cannot even choose the new password.
         self.bearer(old["access"])
-        self.assertEqual(self.client.get(reverse("job-list")).data["error"], "password_change_required")
+        self.assertEqual(self.client.get(reverse("job-list")).status_code, 401)
+        self.assertEqual(self.client.post(reverse("auth-change-password"), {}).status_code, 401)
 
     def test_flagged_user_can_only_choose_a_new_password(self):
         password = self.reset().data["temporary_password"]

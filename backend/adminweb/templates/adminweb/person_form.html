@@ -1,0 +1,49 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+{% include "adminweb/_people_tabs.html" %}
+<h1>{{ title }}</h1>
+{% if creating %}<p class="meta">{{ t.create_password_note }}</p>{% endif %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+<form method="post" class="card">{% csrf_token %}
+  <input type="hidden" name="action" value="save">{% if stamp %}<input type="hidden" name="stamp" value="{{ stamp }}">{% endif %}
+  <div class="two">
+  {% for f in fields %}
+    <div>
+    {% if f.kind == "check" %}
+      <label class="check" for="f-{{ f.name }}"><input id="f-{{ f.name }}" type="checkbox" name="{{ f.name }}" value="1"{% if f.checked %} checked{% endif %}>{{ f.label }}</label>
+    {% else %}
+      <label for="f-{{ f.name }}">{{ f.label }}
+      {% if f.kind == "select" %}
+        <select id="f-{{ f.name }}" name="{{ f.name }}">{% for value, label in f.options %}<option value="{{ value }}"{% if value == f.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% elif f.kind == "textarea" %}
+        <textarea id="f-{{ f.name }}" name="{{ f.name }}" rows="3">{{ f.value }}</textarea>
+      {% elif f.kind == "tel" %}
+        <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" inputmode="tel" dir="ltr" autocomplete="off"{% if f.required %} required{% endif %}>
+      {% elif f.kind == "number" %}
+        <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" inputmode="numeric" dir="ltr">
+      {% else %}
+        <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}>
+      {% endif %}
+      </label>
+    {% endif %}
+    {% if f.help %}<small class="note">{{ f.help }}</small>{% endif %}
+    {% if f.error %}<div class="err" role="alert" id="e-{{ f.name }}">{{ f.error }}</div>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  <div class="actions" style="margin-top:14px">
+    <button class="btn" type="submit">{% if creating %}{{ t.create_account }}{% else %}{{ t.save }}{% endif %}</button>
+    <a class="btn ghost" href="{% if person_url %}{{ person_url }}{% elif kind == 'workers' %}{% url 'adminweb:workers' %}{% else %}{% url 'adminweb:businesses' %}{% endif %}">{{ t.cancel }}</a>
+  </div>
+</form>
+{% if editing %}
+{% if wage_wallet %}<div class="card"><h2>{{ t.wallet_title }}</h2><p>{{ t.wage_wallet_now }} <span dir="auto">{{ wage_wallet }}</span></p>
+  <p class="note">{{ t.wage_wallet_own_path }} <a href="{{ person_url }}#wallet">{{ t.wage_wallet_link }}</a></p></div>{% endif %}
+<div class="card"><h2>{{ t.test_title }}</h2>
+  <p class="note">{% if is_test %}{{ t.test_now_yes }}{% else %}{{ t.test_now_no }}{% endif %} {{ t.test_about }}</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="test"><input type="hidden" name="is_test" value="{% if is_test %}0{% else %}1{% endif %}">
+    <button class="btn ghost" type="submit">{% if is_test %}{{ t.do_unmark_test }}{% else %}{{ t.do_mark_test }}{% endif %}</button></form></div>
+{% endif %}
+{% endblock %}

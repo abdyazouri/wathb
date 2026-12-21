@@ -3,7 +3,7 @@
 {% block content %}
 {% include "adminweb/_people_tabs.html" %}
 <h1>{{ person.name }}</h1>
-<p class="meta">{{ t.col_status }}: {% include "adminweb/_business_status.html" with status=person.status label=person.status_label %}</p>
+<p class="meta">{% if person.is_test %}<span class="badge other">{{ t.test_badge }}</span> · {% endif %}{{ t.col_status }}: {% include "adminweb/_business_status.html" with status=person.status label=person.status_label %}</p>
 {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
 {% include "adminweb/_temporary_password.html" %}
 {% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
@@ -17,5 +17,6 @@
   </form>
 </div>
 {% endif %}
-<div class="card"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><button class="btn ghost" type="submit">{{ t.reset_password }}</button></form></div>
+<div class="card"><div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><button class="btn ghost" type="submit">{{ t.reset_password }}</button></form>
+  <a class="btn ghost" href="{% url 'adminweb:business-edit' person.pk %}">{{ t.edit_details }}</a></div></div>
 {% endblock %}

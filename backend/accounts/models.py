@@ -57,6 +57,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     must_change_password = models.BooleanField(default=False)
     # Set when the user entered a code sent by SMS to this number (sms.codes); cleared when the number changes.
     phone_verified_at = models.DateTimeField(null=True, blank=True)
+    # Raised by accounts.passwords.end_sessions; app tokens carry it (accounts.sessions.SESSION_CLAIM) and one with
+    # an older value is refused at once (accounts.authentication), not only when its 15 minutes run out.
+    session_version = models.PositiveIntegerField(default=0, db_default=0)
 
     USERNAME_FIELD = "phone"
     REQUIRED_FIELDS = ["role"]

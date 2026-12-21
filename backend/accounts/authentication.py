@@ -1,7 +1,9 @@
 from django.urls import Resolver404, resolve
 from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.exceptions import InvalidToken
 
+from accounts import sessions
 from accounts.consent import ConsentRequired, consent_required
 from accounts.models import Role
 from accounts.passwords import PasswordChangeRequired
@@ -41,7 +43,9 @@ class AppJWTAuthentication(JWTAuthentication):
             return None
 
     def get_user(self, validated_token):
-        user = super().get_user(validated_token)
+        user = super().get_user(validated_token)  # the one query: the user record
+        if not sessions.current(validated_token, user):  # sessions ended since it was issued (end_sessions)
+            raise InvalidToken("انتهت الجلسة. سجّل الدخول من جديد.")
         if user.role == Role.OBSERVER:
             raise PermissionDenied("هذا الحساب للقراءة فقط عبر لوحة المتابعة.")
         if user.role == Role.INSTITUTION:

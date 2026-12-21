@@ -19,6 +19,11 @@ def _normalize(phone: str) -> str:
 class PhoneTokenObtainPairSerializer(TokenObtainPairSerializer):
     """JWT login serializer that normalizes the phone before authenticate()."""
 
+    @classmethod
+    def get_token(cls, user):
+        from accounts.sessions import stamp
+        return stamp(super().get_token(user), user)
+
     def validate(self, attrs):
         raw = attrs.get(self.username_field, "")
         if raw:

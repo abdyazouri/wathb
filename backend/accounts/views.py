@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView
 
+from accounts.sessions import app_refresh
 from accounts.models import BusinessProfile, Role, User, WorkerProfile
 from accounts.permissions import IsWorker, IsBusiness, IsAdminRole
 from accounts.serializers import (
@@ -71,7 +72,7 @@ class RegisterView(generics.CreateAPIView):
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():  # the phone_token is used only if the account is created
             user = serializer.save()
-        refresh = RefreshToken.for_user(user)
+        refresh = app_refresh(user)
         return Response(
             {
                 "user": UserSerializer(user).data,

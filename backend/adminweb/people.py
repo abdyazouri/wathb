@@ -168,7 +168,8 @@ def worker(request, admin, ctx, pk):
                 return _done(request, here, t["wallet_done"].format(
                     wallet=f"{wage_wallet.provider_name(provider)} {local_phone(wallet)}"))
 
-    ctx.update(kind="workers", person={"name": name, "verified": profile.user.is_verified,
+    ctx.update(kind="workers", person={"pk": profile.pk, "is_test": profile.is_test, "name": name,
+                                        "verified": profile.user.is_verified,
                                         "phone": local_phone(profile.user.phone), "city": profile.location_city or ""},
                providers=_providers(),
                payable=[{**r, "work_day": fmt.date(datetime.date.fromisoformat(r["work_date"])),
@@ -250,7 +251,8 @@ def business(request, admin, ctx, pk):
               (labels["contact_phone"], local_phone(bp.contact_phone) if bp.contact_phone else ""),
               (labels["verified_at"], fmt.date(bp.verified_at.date()) if bp.verified_at else ""),
               (labels["suspension_reason"], bp.suspension_reason)]
-    ctx.update(kind="businesses", person={"name": name, "status": bp.verification_status,
+    ctx.update(kind="businesses", person={"pk": bp.pk, "is_test": bp.is_test, "name": name,
+                                           "status": bp.verification_status,
                                            "status_label": t["business_status"][bp.verification_status]},
                fields=[(label, value) for label, value in fields if value],
                choices=[{"action": a, "label": t["business_actions"][bp.verification_status if a == "approve" else a],

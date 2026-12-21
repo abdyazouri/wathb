@@ -4,7 +4,6 @@ import datetime
 import hashlib
 import hmac
 import io
-import unicodedata
 import uuid
 
 from django.conf import settings
@@ -14,7 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import Role, User
-from accounts.utils import normalize_phone
+from accounts.utils import normalize_phone, tidy_phone
 from programmes.models import (
     EligibleWorker, Institution, InstitutionMember, Programme, ProgrammeBusiness, assign_pseudonym_and_save,
 )
@@ -29,21 +28,6 @@ def audit(actor, action, model_name, object_id, ip=None, **details):
 
 
 # ── phone fingerprints ───────────────────────────────────────────────────────────
-
-DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
-
-
-def tidy_phone(raw):
-    """A number as people write it, made plain: spaces and dashes dropped, Arabic-Indic (٠١٢…) and Persian (۰۱۲…)
-    digits read as 0-9, and invisible direction marks (spreadsheets add them around numbers in Arabic text)
-    dropped. Nothing else changes: whether the result is a Palestinian mobile is still normalize_phone's call."""
-    out = []
-    for ch in str(raw or ""):
-        if ch.isspace() or ch in DASHES or unicodedata.category(ch) == "Cf":
-            continue
-        out.append(str(unicodedata.decimal(ch, ch)))
-    return "".join(out)
-
 
 def phone_hash(raw_phone):
     """HMAC-SHA256 of the normalised number (+970…) with ELIGIBILITY_HASH_KEY. Raises ValueError for a
@@ -357,24 +341,56 @@ def import_workers(programme, csv_text, actor=None, ip=None):
     return result
 
 
-def match_new_worker(user):
-    """A worker who registers with a number on a programme list is linked to it (programmes.signals)."""
+def unmatched_listings(user, phone):
+    """The eligible-list rows waiting for this number (not linked to anyone yet), in programmes the worker is not
+    already on, oldest programme first."""
     if user.role != Role.WORKER or not settings.ELIGIBILITY_HASH_KEY:
-        return 0
+        return []
     try:
-        fingerprint = phone_hash(user.phone)
+        fingerprint = phone_hash(phone)
     except (ValueError, ImproperlyConfigured):
-        return 0
+        return []
+    rows = (EligibleWorker.objects.filter(phone_hash=fingerprint, worker__isnull=True)
+            .exclude(programme__eligible_workers__worker=user)
+            .select_related("programme__institution").order_by("programme__start_date", "pk"))
+    seen, out = set(), []
+    for eligible in rows:
+        if eligible.programme_id not in seen:  # one row per programme
+            seen.add(eligible.programme_id)
+            out.append(eligible)
+    return out
+
+
+def _link(eligible, user):
+    eligible.worker = user
+    eligible.matched_at = timezone.now()
+    eligible.save(update_fields=["worker", "matched_at"])
+
+
+def match_new_worker(user):
+    """A worker who registers with a number on a programme list is linked to it (programmes.signals): the worker
+    typed the number themself."""
     matched = 0
-    for eligible in EligibleWorker.objects.filter(phone_hash=fingerprint, worker__isnull=True):
-        if EligibleWorker.objects.filter(programme_id=eligible.programme_id, worker=user).exists():
-            continue
-        eligible.worker = user
-        eligible.matched_at = timezone.now()
-        eligible.save(update_fields=["worker", "matched_at"])
+    for eligible in unmatched_listings(user, user.phone):
+        _link(eligible, user)
         audit(None, "eligible_worker_matched", "EligibleWorker", eligible.pk, programme_id=eligible.programme_id)
         matched += 1
     return matched
+
+
+def link_listings_by_admin(admin, user, eligible_ids, ip=None):
+    """After an admin changed the worker's number: link the rows the admin ticked, and only those still waiting for
+    the worker's (new) number. Never automatic: an admin typed the number, so each link is the admin's own choice,
+    audited as its own event. Returns the rows linked."""
+    wanted = {int(i) for i in eligible_ids if str(i).isdigit()}
+    linked = []
+    for eligible in unmatched_listings(user, user.phone):
+        if eligible.pk in wanted:
+            _link(eligible, user)
+            audit(admin, "eligible_worker_linked_by_admin", "EligibleWorker", eligible.pk, ip=ip,
+                  programme_id=eligible.programme_id, worker_id=str(user.pk))
+            linked.append(eligible)
+    return linked
 
 
 def programmes_for_member(member):

@@ -1,0 +1,7 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ reset_for }}{% endblock %}
+{% block content %}
+{% include "adminweb/_people_tabs.html" %}
+{% include "adminweb/_temporary_password.html" %}
+<div class="actions"><a class="btn" href="{{ created_url }}">{{ t.open_account }}</a></div>
+{% endblock %}
