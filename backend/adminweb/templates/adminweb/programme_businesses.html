@@ -1,0 +1,28 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.programme_businesses }}: {{ programme.name }}{% endblock %}
+{% block content %}
+{% include "adminweb/_fund_tabs.html" %}
+<h1>{{ programme.name }}</h1>
+{% include "adminweb/_programme_subnav.html" %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+{% if started %}<p class="note">{{ cap_note }}</p>{% endif %}
+{% if memberships %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_name }}</th><th>{{ t.joined }}</th><th>{{ t.left }}</th><th>{{ t.weekly_cap }}</th><th>{{ t.set_left_on }}</th><th></th></tr></thead>
+  <tbody>{% for m in memberships %}<tr>
+    <td>{{ m.name }}</td><td>{{ m.joined }}</td><td>{{ m.left|default:"—" }}</td>
+    <td><form method="post" class="actions">{% csrf_token %}<input type="hidden" name="action" value="cap"><input type="hidden" name="membership" value="{{ m.pk }}"><label class="sr" for="cap-{{ m.pk }}">{{ t.weekly_cap }}</label><input id="cap-{{ m.pk }}" name="weekly_cap" value="{{ m.cap }}" inputmode="numeric" dir="ltr" style="width:6em"><button class="btn ghost" type="submit">{{ t.save }}</button></form></td>
+    <td>{% if not m.left %}<form method="post" class="actions">{% csrf_token %}<input type="hidden" name="action" value="leave"><input type="hidden" name="membership" value="{{ m.pk }}"><label class="sr" for="left-{{ m.pk }}">{{ t.set_left_on }}</label><input id="left-{{ m.pk }}" type="date" name="left_on" value="{{ today }}"><button class="btn ghost" type="submit">{{ t.do_leave }}</button></form>{% endif %}</td>
+    <td>{% if m.removable %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="membership" value="{{ m.pk }}"><button class="btn ghost danger-text" type="submit">{{ t.do_remove_business }}</button></form>{% else %}<small class="note">{{ t.remove_use_left_on }}</small>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="card"><p class="note">{{ t.no_people }}</p></div>{% endif %}
+<div class="card" style="margin-top:16px"><h2>{{ t.add_business }}</h2>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="add">
+    <label for="business">{{ t.col_name }}<select id="business" name="business"><option value="">—</option>{% for pk, name in candidates %}<option value="{{ pk }}"{% if values.business == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>{% if errors.business %}<span class="err" role="alert">{{ errors.business }}</span>{% endif %}</label>
+    <label for="joined_on">{{ t.joined }}<input id="joined_on" type="date" name="joined_on" value="{{ values.joined_on|default:start }}">{% if errors.joined_on %}<span class="err" role="alert">{{ errors.joined_on }}</span>{% endif %}</label>
+    <label for="weekly_cap">{{ t.weekly_cap_own }}<input id="weekly_cap" name="weekly_cap" value="{{ values.weekly_cap }}" inputmode="numeric" dir="ltr">{% if errors.weekly_cap %}<span class="err" role="alert">{{ errors.weekly_cap }}</span>{% endif %}</label>
+    <button class="btn" type="submit">{{ t.add }}</button>
+  </form></div>
+{% endblock %}

@@ -5,22 +5,44 @@
 <h1>{{ institution.name }}</h1>
 <p class="meta">{{ institution.kind }}{% if institution.notes %} · {{ institution.notes }}{% endif %}</p>
 {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
 {% include "adminweb/_link.html" %}
+
+<div class="card"><h2>{{ t.institution_edit }}</h2>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="edit"><input type="hidden" name="stamp" value="{{ institution.stamp }}">
+    <label for="i-name">{{ t.col_name }}<input id="i-name" name="name" value="{{ edit_values.name }}" maxlength="200" required>{% if edit_errors.name %}<span class="err" role="alert">{{ edit_errors.name }}</span>{% endif %}</label>
+    <label for="i-kind">{{ t.col_kind }}{% if institution.kind_locked %}<input type="hidden" name="kind" value="{{ institution.kind_value }}"><span class="note"><b>{{ institution.kind }}</b> · {{ t.kind_locked }}</span>{% else %}<select id="i-kind" name="kind">{% for value, label in kinds %}<option value="{{ value }}"{% if edit_values.kind == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endif %}{% if edit_errors.kind %}<span class="err" role="alert">{{ edit_errors.kind }}</span>{% endif %}</label>
+    <label for="i-notes">{{ t.pools_note }}<input id="i-notes" name="notes" value="{{ edit_values.notes }}"></label>
+    <button class="btn" type="submit">{{ t.save }}</button>
+  </form>
+  {% if delete_blocked %}<p class="note">{{ delete_blocked }}</p>
+  {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn ghost danger-text" type="submit">{{ t.do_delete_institution }}</button></form>{% endif %}
+</div>
+
 <div class="card"><h2>{{ t.members_title }}</h2>
 {% if members %}<div class="frame"><table>
   <thead><tr><th>{{ t.col_name }}</th><th>{{ t.donation_fields.email }}</th><th>{{ t.member_role }}</th><th>{{ t.member_language }}</th><th>{{ t.col_status }}</th><th></th></tr></thead>
-  <tbody>{% for m in members %}<tr><td>{{ m.name }}</td><td dir="ltr">{{ m.email }}</td><td>{{ m.role }}</td><td>{{ m.language }}</td>
+  <tbody>{% for m in members %}<tr>
+    <td colspan="1"><form method="post" class="actions" id="mf-{{ m.pk }}">{% csrf_token %}<input type="hidden" name="action" value="member_edit"><input type="hidden" name="member" value="{{ m.pk }}"><input type="hidden" name="stamp" value="{{ m.stamp }}">
+      <label class="sr" for="dn-{{ m.pk }}">{{ t.col_name }}</label><input id="dn-{{ m.pk }}" name="display_name" value="{{ m.name }}" maxlength="200">{% if m.errors.display_name %}<span class="err" role="alert">{{ m.errors.display_name }}</span>{% endif %}</form></td>
+    <td dir="ltr">{{ m.email }}</td>
+    <td><label class="sr" for="r-{{ m.pk }}">{{ t.member_role }}</label><select id="r-{{ m.pk }}" name="role" form="mf-{{ m.pk }}">{% for value, label in roles %}<option value="{{ value }}"{% if value == m.role_value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+    <td><label class="sr" for="l-{{ m.pk }}">{{ t.member_language }}</label><select id="l-{{ m.pk }}" name="language" form="mf-{{ m.pk }}">{% for value, label in languages %}<option value="{{ value }}"{% if value == m.language_value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
     <td>{% if not m.active %}<span class="badge dispute">{{ t.inactive_badge }}</span>{% elif m.has_password %}<span class="badge ack">{{ t.has_password }}</span>{% else %}<span class="badge other">{{ t.no_password }}</span>{% endif %}</td>
-    <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="link"><input type="hidden" name="member" value="{{ m.pk }}"><button class="btn ghost" type="submit">{{ t.new_link }}</button></form></td></tr>{% endfor %}</tbody>
+    <td class="actions"><button class="btn ghost" type="submit" form="mf-{{ m.pk }}">{{ t.save }}</button>
+      {% if m.active %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="link"><input type="hidden" name="member" value="{{ m.pk }}"><button class="btn ghost" type="submit">{{ t.new_link }}</button></form>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="member_remove"><input type="hidden" name="member" value="{{ m.pk }}"><button class="btn ghost danger-text" type="submit">{{ t.do_remove_member }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
 </table></div>{% else %}<p class="note">{{ t.no_members }}</p>{% endif %}
   <h2 style="margin-top:12px">{{ t.add_member }}</h2>
   <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="member">
-    <label>{{ t.col_name }}<input name="name" required value="{{ values.name }}"></label>
-    <label>{{ t.donation_fields.email }}<input type="email" name="email" required dir="ltr" value="{{ values.email }}"></label>
-    <label>{{ t.member_role }}<select name="role">{% for value, label in roles %}<option value="{{ value }}"{% if values.role == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>{{ t.col_name }}<input name="display_name" value="{{ values.display_name }}">{% if errors.display_name %}<span class="err" role="alert">{{ errors.display_name }}</span>{% endif %}</label>
+    <label>{{ t.donation_fields.email }}<input type="email" name="email" dir="ltr" value="{{ values.email }}">{% if errors.email %}<span class="err" role="alert">{{ errors.email }}</span>{% endif %}</label>
+    <label>{{ t.member_role }}<select name="role"><option value="">—</option>{% for value, label in roles %}<option value="{{ value }}"{% if values.role == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% if errors.role %}<span class="err" role="alert">{{ errors.role }}</span>{% endif %}</label>
     <label>{{ t.member_language }}<select name="language">{% for value, label in languages %}<option value="{{ value }}"{% if values.language == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <button class="btn" type="submit">{{ t.add }}</button>
   </form></div>
+
 <div class="card"><h2>{{ t.nav.programmes }}</h2>
-{% if programmes %}<ul>{% for p in programmes %}<li><a href="{{ p.url }}">{{ p.name }}</a> · {{ p.dates }}</li>{% endfor %}</ul>{% else %}<p class="note">{{ t.no_programmes }}</p>{% endif %}</div>
+{% if programmes %}<ul>{% for p in programmes %}<li><a href="{{ p.url }}">{{ p.name }}</a> · {{ p.dates }}</li>{% endfor %}</ul>{% else %}<p class="note">{{ t.no_programmes }}</p>{% endif %}
+<a class="btn ghost" href="{{ new_programme_url }}">{{ t.programme_new }}</a></div>
 {% endblock %}

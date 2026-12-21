@@ -1,0 +1,47 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{% if programme %}{{ programme.name }}{% else %}{{ t.programme_new }}{% endif %}{% endblock %}
+{% block content %}
+{% include "adminweb/_fund_tabs.html" %}
+<h1>{% if programme %}{{ t.programme_edit }}: {{ programme.name }}{% else %}{{ t.programme_new }}{% endif %}</h1>
+<p class="meta">{{ t.money_in_shekels }}</p>
+{% if stale %}<div class="warnbox" role="alert">{{ t.stale_form }}</div>{% endif %}
+{% if form_error %}<div class="err" role="alert">{{ form_error }}</div>{% endif %}
+{% if cancelled %}<div class="warnbox">{{ t.programme_cancelled_locked }}</div>
+{% elif locked_any %}<div class="warnbox">{% if started %}{{ t.locked_started }}{% else %}{{ t.locked_payer }}{% endif %}</div>{% endif %}
+<form method="post" class="card">{% csrf_token %}
+  {% if stamp %}<input type="hidden" name="stamp" value="{{ stamp }}">{% endif %}
+  <div class="two">
+  {% for f in fields %}
+    <div>
+    {% if f.kind == "check" %}
+      {% if f.locked %}<p><b>{{ f.label }}:</b> {{ f.shown }}</p>
+      {% else %}<label class="check" for="f-{{ f.name }}"><input id="f-{{ f.name }}" type="checkbox" name="{{ f.name }}" value="1"{% if f.checked %} checked{% endif %}>{{ f.label }}</label>{% endif %}
+    {% else %}
+      <label for="f-{{ f.name }}">{{ f.label }}
+      {% if f.locked %}<span class="note" dir="auto"><b>{{ f.shown|default:"—" }}</b></span>
+      {% elif f.kind == "select" %}
+        <select id="f-{{ f.name }}" name="{{ f.name }}">{% if f.name == "institution" or f.name == "category" %}<option value="">—</option>{% endif %}{% for value, label in f.options %}<option value="{{ value }}"{% if value|stringformat:"s" == f.value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% elif f.kind == "textarea" %}
+        <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" maxlength="300">
+      {% elif f.kind == "date" %}
+        <input id="f-{{ f.name }}" type="date" name="{{ f.name }}" value="{{ f.value }}">
+      {% elif f.kind == "money" %}
+        <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" inputmode="decimal" dir="ltr" placeholder="0.00">
+      {% elif f.kind == "number" %}
+        <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" inputmode="numeric" dir="ltr">
+      {% else %}
+        <input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}"{% if f.name == "name" %} maxlength="200"{% endif %}>
+      {% endif %}
+      </label>
+    {% endif %}
+    {% if f.help %}<small class="note">{{ f.help }}</small>{% endif %}
+    {% if f.error %}<div class="err" role="alert" id="e-{{ f.name }}">{{ f.error }}</div>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  <div class="actions" style="margin-top:14px">
+    {% if not cancelled %}<button class="btn" type="submit">{{ t.save }}</button>{% endif %}
+    <a class="btn ghost" href="{% if programme %}{% url 'adminweb:programme' programme.pk %}{% else %}{% url 'adminweb:programmes' %}{% endif %}">{{ t.cancel }}</a>
+  </div>
+</form>
+{% endblock %}

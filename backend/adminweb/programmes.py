@@ -119,7 +119,7 @@ def programme(request, admin, ctx, pk):
               (labels["eligibility"], p.get_eligibility_display()), (labels["share"], p.share_payment_method),
               (labels["cancelled"], fmt.date(p.cancelled_on) if p.cancelled_on else "")]
     ctx.update(
-        programme={"name": p.name, "can_cancel": services.can_cancel(p), "cancel_title": t["cancel_programme"]},
+        programme={"pk": p.pk, "name": p.name, "can_cancel": services.can_cancel(p), "cancel_title": t["cancel_programme"]},
         fields=[(k, v) for k, v in fields if v],
         numbers=[(t["summary_labels"]["verified"], fmt.n(s["days"]["verified"])),
                  (t["summary_labels"]["pending"], fmt.n(s["days"]["pending"])),

@@ -13,6 +13,7 @@ from django.urls import reverse
 
 from accounts.models import BusinessProfile
 from adminweb.confirm import ask, confirmed, done
+from adminweb.forms import FieldErrors, version
 from adminweb.views import panel_page
 from observers import admin_actions as observer_actions
 from observers.api import ObserverCreateSerializer, ObserverUpdateSerializer
@@ -60,49 +61,151 @@ def institutions(request, admin, ctx):
                   status=400 if ctx["error"] else 200)
 
 
+def _institution_stamp(inst):
+    return version({"name": inst.name, "kind": inst.kind, "notes": inst.notes})
+
+
+def _member_stamp(m):
+    return version({"role": m.role, "display_name": m.display_name, "language": m.language,
+                    "active": m.user.is_active})
+
+
+def _member_values(post, t, errors):
+    values = {"display_name": post.get("display_name", "").strip()[:200], "role": post.get("role", ""),
+              "language": post.get("language") or ObserverLanguage.ARABIC}
+    if not values["display_name"]:
+        errors.add("display_name", t["field_errors"]["required"])
+    if values["role"] not in MemberRole.values:
+        errors.add("role", t["field_errors"]["choice"])
+    if values["language"] not in ObserverLanguage.values:
+        errors.add("language", t["field_errors"]["choice"])
+    return values
+
+
 @panel_page("institution", section="institutions")
 def institution(request, admin, ctx, pk):
     t, fmt = ctx["t"], ctx["fmt"]
     inst = Institution.objects.filter(pk=pk).first()
     if inst is None:
         raise Http404
-    ctx.update(error=None, link=None, values={})
+    here = reverse("adminweb:institution", args=[pk])
+    ctx.update(error=None, link=None, values={}, errors=FieldErrors(), edit_values=None, edit_errors=FieldErrors(),
+               ask=None, member_errors={})
     action = request.POST.get("action") if request.method == "POST" else None
-    if action == "member":
-        name = request.POST.get("name", "").strip()
-        email = request.POST.get("email", "").strip().lower()
-        role, language = request.POST.get("role", ""), request.POST.get("language") or ObserverLanguage.ARABIC
-        ctx["values"] = request.POST
-        if not name or "@" not in email or role not in MemberRole.values or language not in ObserverLanguage.values:
-            ctx["error"] = t["member_fields_required"]
-        else:
-            try:
-                member, link = services.create_member(institution=inst, name=name[:200], email=email, role=role,
-                                                      language=language, actor=admin)
-            except ValueError:
-                ctx["error"] = t["email_taken"]
-            else:  # shown on this answer only
-                ctx["link"] = {"for": member.display_name, "url": link, "hours": fmt.n(LINK_VALID_HOURS)}
-                ctx["values"] = {}
-    if action == "link":
+    member = None
+    if action in ("link", "member_edit", "member_remove"):
         member = InstitutionMember.objects.select_related("user").filter(pk=request.POST.get("member") or 0,
                                                                          institution=inst).first() \
             if str(request.POST.get("member", "")).isdigit() else None
         if member is None:
             raise Http404
+
+    if action == "member":
+        ctx["values"] = request.POST
+        errors = ctx["errors"]
+        values = _member_values(request.POST, t, errors)
+        email = request.POST.get("email", "").strip().lower()
+        if "@" not in email:
+            errors.add("email", t["field_errors"]["email"])
+        if not errors:
+            try:
+                member, link = services.create_member(institution=inst, name=values["display_name"], email=email,
+                                                      role=values["role"], language=values["language"], actor=admin)
+            except ValueError:
+                errors.add("email", t["email_taken"])
+            else:  # shown on this answer only
+                ctx["link"] = {"for": member.display_name, "url": link, "hours": fmt.n(LINK_VALID_HOURS)}
+                ctx["values"] = {}
+
+    if action == "link" and not member.user.is_active:
+        ctx["error"] = t["member_inactive_no_link"]
+    elif action == "link":
         link = services.issue_member_link(member, admin, ip=client_ip(request))
         ctx["link"] = {"for": member.display_name, "url": link, "hours": fmt.n(LINK_VALID_HOURS)}
+
+    if action == "member_edit":
+        errors = FieldErrors()
+        if request.POST.get("stamp") != _member_stamp(member):
+            ctx["error"] = t["stale_form"]
+        else:
+            values = _member_values(request.POST, t, errors)
+            if errors:
+                ctx["member_errors"] = {member.pk: errors}
+            else:
+                changes = services.update_member(member, values, actor=admin, ip=client_ip(request))
+                return done(request, here, t["member_saved"].format(name=member.display_name) if changes
+                            else t["nothing_changed"], "ok" if changes else "warn")
+
+    if action == "member_remove":
+        what = f"member:{member.pk}:remove"
+        if not member.user.is_active:
+            return done(request, here, t["status_changed"], "warn")
+        if request.POST.get("confirm") != "1":
+            ctx["ask"] = {"action": "member_remove", "token": ask(request, what), "button": t["do_remove_member"],
+                          "fields": {"member": member.pk},
+                          "question": t["ask_remove_member"].format(name=member.display_name, institution=inst.name)}
+        elif not confirmed(request, what):
+            return done(request, here, t["already_done"], "warn")
+        else:
+            services.remove_member(member, actor=admin, ip=client_ip(request))
+            return done(request, here, t["member_removed"].format(name=member.display_name))
+
+    if action == "edit":
+        errors = ctx["edit_errors"]
+        ctx["edit_values"] = request.POST
+        if request.POST.get("stamp") != _institution_stamp(inst):
+            ctx["error"] = t["stale_form"]
+            ctx["edit_values"] = None
+        else:
+            values = {"name": request.POST.get("name", "").strip(), "kind": request.POST.get("kind", ""),
+                      "notes": request.POST.get("notes", "")[:2000]}
+            if not values["name"] or len(values["name"]) > 200:
+                errors.add("name", t["institution_name_required"])
+            if values["kind"] not in InstitutionKind.values:
+                errors.add("kind", t["institution_kind_unknown"])
+            if not errors:
+                try:
+                    changes = services.update_institution(inst, values, actor=admin, ip=client_ip(request))
+                except ValueError:
+                    errors.add("kind", t["kind_locked"])
+                else:
+                    return done(request, here, t["institution_saved"].format(name=inst.name) if changes
+                                else t["nothing_changed"], "ok" if changes else "warn")
+
+    if action == "delete":
+        blocker = services.institution_delete_blocker(inst)
+        what = f"institution:{inst.pk}:delete"
+        if blocker:
+            ctx["error"] = t["delete_blocked"][blocker]
+        elif request.POST.get("confirm") != "1":
+            ctx["ask"] = {"action": "delete", "token": ask(request, what), "button": t["do_delete_institution"],
+                          "question": t["ask_delete_institution"].format(name=inst.name)}
+        elif not confirmed(request, what):
+            return done(request, here, t["already_done"], "warn")
+        else:
+            name = inst.name
+            services.delete_institution(inst, actor=admin, ip=client_ip(request))
+            return done(request, reverse("adminweb:institutions"), t["institution_deleted"].format(name=name))
+
     members = inst.members.select_related("user").order_by("role", "display_name")
-    ctx.update(institution={"name": inst.name, "kind": inst.get_kind_display(), "notes": inst.notes},
+    blocker = services.institution_delete_blocker(inst)
+    ctx.update(institution={"pk": inst.pk, "name": inst.name, "kind": inst.get_kind_display(), "notes": inst.notes,
+                            "kind_value": inst.kind, "stamp": _institution_stamp(inst),
+                            "kind_locked": inst.programmes.exists()},
+               edit_values=ctx["edit_values"] or {"name": inst.name, "kind": inst.kind, "notes": inst.notes},
+               kinds=InstitutionKind.choices, delete_blocked=t["delete_blocked"][blocker] if blocker else "",
                roles=MemberRole.choices, languages=ObserverLanguage.choices,
                members=[{"pk": m.pk, "name": m.display_name, "email": m.user.email, "role": m.get_role_display(),
-                         "language": m.get_language_display(), "active": m.user.is_active,
-                         "has_password": m.user.has_usable_password()} for m in members],
+                         "role_value": m.role, "language": m.get_language_display(), "language_value": m.language,
+                         "active": m.user.is_active, "has_password": m.user.has_usable_password(),
+                         "stamp": _member_stamp(m), "errors": ctx["member_errors"].get(m.pk, {})}
+                        for m in members],
                programmes=[{"url": reverse("adminweb:programme", args=[p.pk]), "name": p.name,
                             "dates": fmt.period(p.start_date, p.end_date)}
-                           for p in inst.programmes.order_by("-start_date", "name")])
-    return render(request, "adminweb/institution.html", _tabs(ctx, "institutions"),
-                  status=400 if ctx["error"] else 200)
+                           for p in inst.programmes.order_by("-start_date", "name")],
+               new_programme_url=reverse("adminweb:programme-new") + f"?institution={inst.pk}")
+    bad = ctx["error"] or ctx["errors"] or ctx["edit_errors"] or ctx["member_errors"]
+    return render(request, "adminweb/institution.html", _tabs(ctx, "institutions"), status=400 if bad else 200)
 
 
 # ── observers ───────────────────────────────────────────────────────────────────
