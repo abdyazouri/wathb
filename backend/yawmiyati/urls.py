@@ -6,6 +6,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from fund import views as fund_views
 from sms import views as sms_views
+from yawmiyati import cycle_view
 
 urlpatterns = [
     path("api/v1/", include("yawmiyati.api_urls")),
@@ -14,6 +15,8 @@ urlpatterns = [
     path("ops/", include("adminweb.urls")),  # the admin web panel (adminweb); not /admin/, the most scanned path
     path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
     path("hooks/hotsms/dlr/", sms_views.hotsms_dlr, name="hotsms-dlr"),
+    # The scheduler's call (yawmiyati/cycle_view.py): 404 without the shared secret; not part of the API.
+    path("internal/cycle/", cycle_view.run_scheduled, name="internal-cycle"),
     path("donor/", include("fund.donor_urls")),
 ]
 

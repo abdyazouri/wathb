@@ -270,6 +270,10 @@ EMAIL_TIMEOUT = config("EMAIL_TIMEOUT", default=8, cast=int)  # the Chuffed webh
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="")  # e.g. "Wathb Fund <fund@wathb.quotefather.com>"
 FUND_REPLY_TO = config("FUND_REPLY_TO", default="")
 
+# The scheduler's call to POST /internal/cycle/ (yawmiyati/cycle_view.py), in the X-Cycle-Secret header. At least 32
+# characters; unset or shorter, the endpoint answers 404 to everyone. The same value on the web service and the cron.
+CYCLE_SECRET = config("CYCLE_SECRET", default="")
+
 # SMS through HotSMS (sms app, REST API v2). Nothing is sent unless SMS_SENDING_ENABLED is true. HOTSMS_API_TOKEN is
 # the static API token from the HotSMS portal (Settings > Security); HOTSMS_SENDER the approved sender name.
 # HOTSMS_DLR_KEY guards the delivery-report webhook (/hooks/hotsms/dlr/): HotSMS does not sign its requests.
