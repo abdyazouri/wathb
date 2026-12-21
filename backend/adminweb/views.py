@@ -166,6 +166,36 @@ def logout_view(request):
 
 # ── overview ────────────────────────────────────────────────────────────────────
 
+SCHEDULER_GRACE = datetime.timedelta(minutes=30)  # the scheduler runs every 15 minutes
+
+
+def scheduler_status(t, fmt):
+    """When the scheduler (manage.py run_cycle) last ran the fund's weekly check, and whether it ran the one now due.
+    The panel never runs that work itself, so this is where a stopped scheduler shows: the latest check time has
+    passed for more than SCHEDULER_GRACE and no check ran, or one ran but not by the scheduler (app/config's backup
+    or the admin). Reads only."""
+    from fund import weekly
+    from fund.models import CheckTrigger, WeeklyCheck
+    moment, target = weekly.check_moment()
+    last = WeeklyCheck.objects.filter(trigger=CheckTrigger.SCHEDULE).order_by("-run_at").first()
+    current = WeeklyCheck.objects.filter(target_week=target).first()
+
+    def when(dt):
+        local = timezone.localtime(dt)
+        return f"{fmt.date(local.date())} {fmt.n(local.strftime('%H:%M'))}"
+
+    if current and current.trigger == CheckTrigger.SCHEDULE:
+        state, line = "ok", t["scheduler_ok"]
+    elif current:
+        state, line = "warn", t["scheduler_other"].format(trigger=current.get_trigger_display())
+    elif timezone.now() - moment > SCHEDULER_GRACE:
+        state, line = "alarm", t["scheduler_missed"].format(moment=when(moment))
+    else:
+        state, line = "ok", t["scheduler_soon"].format(moment=when(moment))
+    return {"state": state, "line": line,
+            "last": t["scheduler_last"].format(when=when(last.run_at)) if last else t["scheduler_never"]}
+
+
 @panel_page("overview")
 def overview(request, admin, ctx):
     t, fmt = ctx["t"], ctx["fmt"]
@@ -178,6 +208,7 @@ def overview(request, admin, ctx):
         ("audit_day", AuditEvent.objects.filter(timestamp__gte=timezone.now() - datetime.timedelta(days=1)).count()),
     ]
     ctx.update(
+        scheduler=scheduler_status(t, fmt),
         counts=[{"label": t["counts"][key], "value": fmt.n(value)} for key, value in counts],
         last_donation=t["last_donation"].format(when=fmt.date(timezone.localtime(latest).date())) if latest else "",
         sections=[{"name": name, "label": t["nav"][name], "about": t["sections"][name], "url": reverse(url)}
