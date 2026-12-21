@@ -105,7 +105,9 @@ TEXT = {
         },
         # pilot summary
         "pilot_title": "ملخص التجربة",
-        "pilot_meta": "البيانات الحقيقية فقط: حسابات الاختبار وسجلاتها خارج الأرقام. كما في التطبيق.",
+        "pilot_meta": "البيانات الحقيقية فقط: حسابات الاختبار وسجلاتها خارج الأرقام. هذه الصفحة تقرأ فقط ولا تغيّر شيئًا. "
+                     "أيام العمل التي مضت ٢٤ ساعة على تسجيلها يؤكدها الخادم في دورته المجدولة وحين تُفتح التطبيقات، "
+                     "فقد يعدّ التطبيق أيامًا مؤكَّدة أكثر حتى تمرّ الدورة.",
         "export_csv": "تنزيل CSV",
         "metric": "المؤشر", "value": "القيمة",
         "metrics": {
@@ -238,7 +240,9 @@ TEXT = {
             "expired": "The preview has expired or changed. Upload the file again.",
         },
         "pilot_title": "Pilot summary",
-        "pilot_meta": "Real data only: test accounts and their records are left out. As in the app.",
+        "pilot_meta": "Real data only: test accounts and their records are left out. This page only reads and changes "
+                     "nothing. Work days 24 hours past their record are confirmed by the server's scheduled cycle and "
+                     "when the apps open, so the app may count a few more confirmed days until the cycle runs.",
         "export_csv": "Download CSV",
         "metric": "Metric", "value": "Value",
         "metrics": {

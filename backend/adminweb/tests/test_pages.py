@@ -139,6 +139,20 @@ class ImportTests(PageBase):
 
 
 class PilotSummaryTests(PageBase):
+    def test_opening_or_refreshing_it_confirms_nothing(self):
+        from unittest import mock
+        with mock.patch("assignments.views._auto_confirm_pending") as confirm, \
+                mock.patch("assignments.supported_days.auto_confirm_all") as confirm_all:
+            for _ in range(2):  # a refresh
+                self.assertEqual(self.client.get("/admin/reports/pilot-summary/").status_code, 200)
+            self.client.get("/admin/reports/pilot-summary/export/")
+        confirm.assert_not_called()
+        confirm_all.assert_not_called()
+        written = set(AuditEvent.objects.exclude(action__startswith="admin_web_")
+                      .exclude(action__startswith="phone_code_").values_list("action", flat=True))
+        self.assertEqual(written, set())
+        self.assertContains(self.client.get("/admin/reports/pilot-summary/"), "هذه الصفحة تقرأ فقط ولا تغيّر شيئًا")
+
     def test_the_numbers_and_the_csv(self):
         r = self.client.get("/admin/reports/pilot-summary/")
         self.assertEqual(r.status_code, 200)

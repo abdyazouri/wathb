@@ -325,8 +325,9 @@ def _commit(request, admin, ctx):
 
 @panel_page("pilot")
 def pilot_summary(request, admin, ctx):
-    from reporting.views import _auto_confirm_all_pending, _compute_pilot_summary
-    _auto_confirm_all_pending()  # as the app's GET does, so both show the same numbers
+    """Reads only: opening or refreshing it confirms nothing. The 24-hour auto-confirm of work days runs in the
+    scheduled cycle (yawmiyati.cycle) and when the apps load, not here."""
+    from reporting.views import _compute_pilot_summary
     t, fmt = ctx["t"], ctx["fmt"]
     data = _compute_pilot_summary()
     ctx["rows"] = [(t["metrics"].get(key, key),
