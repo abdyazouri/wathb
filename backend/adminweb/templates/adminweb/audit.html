@@ -1,0 +1,33 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.audit_title }}{% endblock %}
+{% block content %}
+<h1>{{ t.audit_title }}</h1>
+<p class="meta">{{ t.audit_meta }}</p>
+<form method="get" class="filters">
+  <label for="f-action">{{ t.f_action }}<input id="f-action" name="action" value="{{ f.action }}" dir="ltr"></label>
+  <label for="f-model">{{ t.f_model }}<input id="f-model" name="model" value="{{ f.model }}" dir="ltr"></label>
+  <label for="f-object">{{ t.f_object }}<input id="f-object" name="object" value="{{ f.object }}" dir="ltr"></label>
+  <label for="f-actor">{{ t.f_actor }}<input id="f-actor" name="actor" value="{{ f.actor }}" dir="ltr" inputmode="tel"></label>
+  <label for="f-from">{{ t.f_from }}<input id="f-from" type="date" name="from" value="{{ f.from }}"></label>
+  <label for="f-to">{{ t.f_to }}<input id="f-to" type="date" name="to" value="{{ f.to }}"></label>
+  <label class="check" for="f-hide"><input id="f-hide" type="checkbox" name="hide_views" value="1"{% if f.hide_views %} checked{% endif %}>{{ t.f_hide_views }}</label>
+  <button class="btn" type="submit">{{ t.filter }}</button>
+  <a class="btn ghost" href="{% url 'adminweb:audit-log' %}">{{ t.clear }}</a>
+</form>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if events %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_time }}</th><th>{{ t.col_actor }}</th><th>{{ t.col_action }}</th><th>{{ t.col_object }}</th><th>{{ t.col_ip }}</th><th>{{ t.col_details }}</th></tr></thead>
+  <tbody>
+  {% for e in events %}
+  <tr><td>{{ e.time }}</td><td dir="ltr">{{ e.actor }}</td><td dir="ltr">{{ e.action }}</td><td dir="ltr">{{ e.object }}</td><td dir="ltr">{{ e.ip }}</td><td class="wrap"><code class="d" dir="ltr">{{ e.details }}</code></td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<div class="card"><p class="note">{{ t.no_events }}</p></div>{% endif %}
+<div class="pager">
+  {% if prev_url %}<a class="btn ghost" href="{{ prev_url }}">{{ t.prev }}</a>{% else %}<span></span>{% endif %}
+  <span class="note">{{ page_line }}</span>
+  {% if next_url %}<a class="btn ghost" href="{{ next_url }}">{{ t.next_page }}</a>{% else %}<span></span>{% endif %}
+</div>
+{% endblock %}

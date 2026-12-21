@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/v1/", include("yawmiyati.api_urls")),
     path("observer/", include("observers.urls")),
     path("org/", include("programmes.urls")),
+    path("admin/", include("adminweb.urls")),  # the admin web panel (adminweb); Django's admin is /django-admin/
     path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
     path("hooks/hotsms/dlr/", sms_views.hotsms_dlr, name="hotsms-dlr"),
     path("donor/", include("fund.donor_urls")),

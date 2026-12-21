@@ -1,0 +1,11 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.pilot_title }}{% endblock %}
+{% block content %}
+<h1>{{ t.pilot_title }}</h1>
+<p class="meta">{{ t.pilot_meta }}</p>
+<div class="actions" style="margin-bottom:12px"><a class="btn ghost" href="{% url 'adminweb:pilot-summary-export' %}">{{ t.export_csv }}</a></div>
+<div class="frame"><table>
+  <thead><tr><th>{{ t.metric }}</th><th>{{ t.value }}</th></tr></thead>
+  <tbody>{% for label, value in rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}
