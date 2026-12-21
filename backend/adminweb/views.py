@@ -172,11 +172,12 @@ SCHEDULER_GRACE = datetime.timedelta(minutes=30)  # the scheduler runs every 15 
 
 
 def scheduler_status(t, fmt):
-    """Whether the scheduler (manage.py run_cycle) is running, from its heartbeat (yawmiyati.cycle, written at the
-    start and the end of every run), and the fund's weekly check. The panel never runs that work itself, so a stopped
-    scheduler shows here within about SCHEDULER_GRACE: no heartbeat for longer, a run that started and never finished,
-    or none yet. Also an alarm when the check now due has not run past the grace while the scheduler beats. Reads
-    only."""
+    """Whether the cycle (yawmiyati.cycle) runs, from its heartbeats, one per trigger: the newest run of any kind, when
+    and how (scheduled by manage.py run_cycle, or on demand from app/config), and whether anything ran in the last
+    SCHEDULER_GRACE. The panel never runs that work itself, so this is where a stopped cycle shows: no run of any kind
+    for longer, a run that started and never finished, or none yet. The last scheduled run is shown apart, so scheduled
+    runs stay distinct from on-demand ones. Also an alarm when the fund's check now due has not run past the grace.
+    Reads only."""
     from fund import weekly
     from fund.models import CheckTrigger, WeeklyCheck
     from yawmiyati import cycle
@@ -186,32 +187,37 @@ def scheduler_status(t, fmt):
         local = timezone.localtime(dt)
         return f"{fmt.date(local.date())} {fmt.n(local.strftime('%H:%M'))}"
 
-    beat = cycle.heartbeat()
+    beats = cycle.heartbeats()
+    beat = max(beats.values(), key=lambda b: b.started_at, default=None)
     if beat is None:
         state, beat_line = "alarm", t["hb_never"]
-    elif beat.finished_at is None and now - beat.started_at > SCHEDULER_GRACE:
-        state, beat_line = "alarm", t["hb_stuck"].format(when=when(beat.started_at))
-    elif now - (beat.finished_at or beat.started_at) > SCHEDULER_GRACE:
-        state, beat_line = "alarm", t["hb_stale"].format(when=when(beat.finished_at or beat.started_at))
-    elif beat.steps_failed:
-        state, beat_line = "warn", t["hb_failed_steps"].format(when=when(beat.finished_at or beat.started_at),
-                                                               n=fmt.n(beat.steps_failed))
     else:
-        state, beat_line = "ok", t["hb_ok"].format(when=when(beat.finished_at or beat.started_at))
+        how = t["hb_how"][beat.name]
+        if beat.finished_at is None and now - beat.started_at > SCHEDULER_GRACE:
+            state, beat_line = "alarm", t["hb_stuck"].format(when=when(beat.started_at), how=how)
+        elif now - (beat.finished_at or beat.started_at) > SCHEDULER_GRACE:
+            state, beat_line = "alarm", t["hb_stale"].format(when=when(beat.finished_at or beat.started_at), how=how)
+        elif beat.steps_failed:
+            state, beat_line = "warn", t["hb_failed_steps"].format(when=when(beat.finished_at or beat.started_at),
+                                                                   how=how, n=fmt.n(beat.steps_failed))
+        else:
+            state, beat_line = "ok", t["hb_ok"].format(when=when(beat.finished_at or beat.started_at), how=how)
+    scheduled = beats.get(cycle.SCHEDULED)
+    scheduled_line = t["hb_scheduled_last"].format(when=when(scheduled.started_at)) if scheduled \
+        else t["hb_scheduled_never"]
 
     moment, target = weekly.check_moment(now)
     current = WeeklyCheck.objects.filter(target_week=target).first()
-    if current and current.trigger == CheckTrigger.SCHEDULE:
-        check_line = t["scheduler_ok"]
-    elif current:  # the app's backup or the admin ran it first; the heartbeat says whether the scheduler lives
-        check_line = t["scheduler_other"].format(trigger=current.get_trigger_display())
+    if current:
+        check_line = t["check_ran"].format(trigger=current.get_trigger_display())
     elif now - moment > SCHEDULER_GRACE:
         state, check_line = "alarm", t["scheduler_missed"].format(moment=when(moment))
     else:
         check_line = t["scheduler_soon"].format(moment=when(moment))
-    last = WeeklyCheck.objects.filter(trigger=CheckTrigger.SCHEDULE).order_by("-run_at").first()
-    return {"state": state, "lines": [beat_line, check_line],
-            "last": t["scheduler_last"].format(when=when(last.run_at)) if last else t["scheduler_never"]}
+    last = WeeklyCheck.objects.order_by("-run_at").first()
+    return {"state": state, "lines": [beat_line, check_line, scheduled_line],
+            "last": t["check_last"].format(when=when(last.run_at), trigger=last.get_trigger_display()) if last
+            else t["scheduler_never"]}
 
 
 @panel_page("overview")

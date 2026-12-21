@@ -1,6 +1,7 @@
-"""The overview's scheduler line: whether the scheduler runs, from its heartbeat (a stopped one shows within about half
-an hour: no beat for longer, a run that never finished, none yet, or failed steps), and the fund's weekly check (an
-alarm when the check now due has not run past the grace). The panel never runs that work itself."""
+"""The overview's cycle line: the newest run of any kind, when and how (scheduled by run_cycle, or on demand from
+app/config), red only when nothing of any kind has run for more than half an hour (or a run never finished, or none
+yet), amber when steps failed; the last scheduled run kept apart; and the fund's weekly check, with its alarm when the
+check now due has not run past the grace. The panel never runs that work itself."""
 import datetime
 from unittest import mock
 
@@ -14,43 +15,68 @@ from fund.models import CheckTrigger, WeeklyCheck
 MIN = datetime.timedelta(minutes=1)
 
 
-class SchedulerLineTests(PanelBase):
+def beat(name, ago, finished=True, failed=0, now=None):
+    now = now or timezone.now()
+    SchedulerHeartbeat.objects.update_or_create(name=name, defaults={
+        "started_at": now - ago - MIN, "finished_at": now - ago if finished else None, "steps_failed": failed})
+
+
+class CycleLineTests(PanelBase):
     def setUp(self):
         super().setUp()
         self.sign_in()
-        self.moment, self.target = weekly.check_moment()
-        WeeklyCheck.objects.create(target_week=self.target, trigger=CheckTrigger.SCHEDULE)  # the check is not the topic
-
-    def beat(self, ago, finished=True, failed=0):
-        now = timezone.now()
-        SchedulerHeartbeat.objects.update_or_create(name="run_cycle", defaults={
-            "started_at": now - ago - MIN, "finished_at": now - ago if finished else None, "steps_failed": failed})
+        WeeklyCheck.objects.create(target_week=weekly.check_moment()[1], trigger=CheckTrigger.LAZY)  # not the topic
 
     def line(self):
         return self.client.get("/ops/").context["scheduler"]
 
-    def test_a_fresh_beat_is_ok(self):
-        self.beat(10 * MIN)
+    def test_on_demand_runs_every_15_minutes_are_green(self):
+        beat("app_config", 10 * MIN)
         s = self.line()
         self.assertEqual(s["state"], "ok")
-        self.assertIn("آخر دورة للمُجدول", s["lines"][0])
-        self.assertContains(self.client.get("/ops/"), "آخر دورة للمُجدول")
+        self.assertIn("عند الطلب: app/config", s["lines"][0])
+        self.assertEqual(s["lines"][2], "لم تجرِ دورة مجدولة (run_cycle) بعد؛ الدورات كلها عند الطلب.")
+        self.assertContains(self.client.get("/ops/"), "آخر دورة:")
 
-    def test_a_stopped_scheduler_shows_within_half_an_hour(self):
-        self.beat(31 * MIN)
+    def test_a_scheduled_run_shows_how_and_stays_apart(self):
+        beat("app_config", 40 * MIN)
+        beat("run_cycle", 5 * MIN)
+        s = self.line()
+        self.assertEqual(s["state"], "ok")
+        self.assertIn("مجدولة: run_cycle", s["lines"][0])
+        self.assertIn("آخر دورة مجدولة (run_cycle)", s["lines"][2])
+
+    def test_red_only_when_nothing_of_any_kind_ran_for_half_an_hour(self):
+        beat("run_cycle", 3 * 60 * MIN)  # the scheduled path is long silent
+        beat("app_config", 20 * MIN)  # but the cycle runs
+        self.assertEqual(self.line()["state"], "ok")
+        beat("app_config", 31 * MIN)
         s = self.line()
         self.assertEqual(s["state"], "alarm")
-        self.assertIn("run_cycle", s["lines"][0])
-        self.assertIn("نصف ساعة", s["lines"][0])
+        self.assertIn("ولم تجرِ دورة من أي نوع منذ ذلك", s["lines"][0])
 
-    def test_no_beat_yet_a_stuck_run_and_failed_steps(self):
-        self.assertEqual(self.line()["state"], "alarm")  # none yet
-        self.beat(35 * MIN, finished=False)
-        self.assertIn("ولم تنتهِ", self.line()["lines"][0])
-        self.beat(5 * MIN, failed=2)
+    def test_none_yet_is_red(self):
+        s = self.line()
+        self.assertEqual(s["state"], "alarm")
+        self.assertIn("لم تجرِ دورة بعد", s["lines"][0])
+
+    def test_a_run_that_never_finished_is_red(self):
+        beat("app_config", 35 * MIN, finished=False)
+        s = self.line()
+        self.assertEqual(s["state"], "alarm")
+        self.assertIn("ولم تنتهِ", s["lines"][0])
+        beat("app_config", 5 * MIN, finished=False)  # still under way: not yet
+        self.assertEqual(self.line()["state"], "ok")
+
+    def test_failed_steps_are_amber(self):
+        beat("app_config", 5 * MIN, failed=2)
         s = self.line()
         self.assertEqual(s["state"], "warn")
         self.assertIn("٢", s["lines"][0])
+
+    def test_english(self):
+        beat("app_config", 5 * MIN)
+        self.assertIn("on demand: app/config", self.client.get("/ops/?lang=en").context["scheduler"]["lines"][0])
 
 
 class WeeklyCheckLineTests(PanelBase):
@@ -61,25 +87,20 @@ class WeeklyCheckLineTests(PanelBase):
 
     def line(self, after=datetime.timedelta(hours=2)):
         now = self.moment + after
-        SchedulerHeartbeat.objects.update_or_create(name="run_cycle", defaults={
-            "started_at": now - 2 * MIN, "finished_at": now - MIN, "steps_failed": 0})
+        beat("app_config", MIN, now=now)
         with mock.patch("django.utils.timezone.now", return_value=now):
             return self.client.get("/ops/").context["scheduler"]
 
-    def test_a_missed_check_alarms_even_while_the_scheduler_beats(self):
+    def test_a_missed_check_alarms_even_while_the_cycle_runs(self):
         s = self.line()
         self.assertEqual(s["state"], "alarm")
-        self.assertIn("run_cycle", s["lines"][1])
-        self.assertEqual(s["last"], "لم يُجرِ فحصًا أسبوعيًا بعد.")
+        self.assertIn("ولم يجرِ", s["lines"][1])
+        self.assertEqual(s["last"], "لم يجرِ فحص أسبوعي للصندوق بعد.")
         self.assertEqual(self.line(10 * MIN)["state"], "ok")  # within the grace
 
-    def test_run_by_the_scheduler_or_before_it(self):
-        check = WeeklyCheck.objects.create(target_week=self.target, trigger=CheckTrigger.SCHEDULE)
-        s = self.line()
-        self.assertEqual(s["state"], "ok")
-        self.assertIn("آخر فحص أسبوعي أجراه", s["last"])
-        check.delete()
+    def test_a_check_that_ran_on_demand_is_fine(self):
         WeeklyCheck.objects.create(target_week=self.target, trigger=CheckTrigger.LAZY)
         s = self.line()
-        self.assertEqual(s["state"], "ok")  # the backup ran it first; the heartbeat says the scheduler lives
-        self.assertIn("قبل المُجدول", s["lines"][1])
+        self.assertEqual(s["state"], "ok")
+        self.assertIn("جرى فحص الصندوق لهذا الأسبوع", s["lines"][1])
+        self.assertIn("آخر فحص أسبوعي للصندوق", s["last"])
