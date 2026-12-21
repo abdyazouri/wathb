@@ -4,7 +4,7 @@
 <h1>{{ t.overview_title }}</h1>
 <p class="meta">{{ t.overview_meta }}</p>
 <div class="{% if scheduler.state == 'ok' %}ok{% elif scheduler.state == 'warn' %}warnbox{% else %}err{% endif %}" role="status">
-  <b>{{ t.scheduler_title }}</b> {{ scheduler.last }}<br>{{ scheduler.line }}
+  <b>{{ t.scheduler_title }}</b>{% for line in scheduler.lines %} {{ line }}<br>{% endfor %}{{ scheduler.last }}
 </div>
 <div class="cards">
   {% for c in counts %}<div class="card stat"><div class="l">{{ c.label }}</div><div class="v">{{ c.value }}</div></div>{% endfor %}
