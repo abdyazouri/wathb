@@ -8,7 +8,8 @@
 - Weeks run Saturday to Friday (Gaza time); a day belongs to the week of its work date.
 - Due per business per week = verified days (after the weekly cap, if any) × min(share, cap per day). The weekly
   cap is the business's own (ProgrammeBusiness.weekly_cap = capacity × operating days) when set, otherwise
-  the programme-wide one.
+  the programme-wide one. A cap changed after the start counts from the next week only (ProgrammeCapChange): each
+  week uses the cap in force for it, so days already worked are never recounted under a new cap.
 - A line is live until finance records a payment; then it is frozen (StatementLine). Days of that week
   verified later go, as an adjustment, onto the business's next open week.
 All amounts are integers in agorot.
@@ -21,8 +22,8 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from programmes.models import (
-    BusinessConfirmation, EligibleWorker, ProgrammeBusiness, StatementAdjustment, StatementLine, SupportPayment,
-    WeeklyStatement,
+    BusinessConfirmation, EligibleWorker, ProgrammeBusiness, ProgrammeCapChange, StatementAdjustment, StatementLine,
+    SupportPayment, WeeklyStatement,
 )
 
 SATURDAY = 5
@@ -195,10 +196,27 @@ class Ledger:
         self.cap = programme.weekly_days_cap_per_business
         self.business_caps = dict(ProgrammeBusiness.objects.filter(programme=programme, weekly_cap__isnull=False)
                                   .values_list("business_id", "weekly_cap"))
+        self.cap_changes = list(ProgrammeCapChange.objects.filter(programme=programme))
         self._build()
 
-    def _capped(self, n, business_id):
-        cap = self.business_caps.get(business_id, self.cap)
+    @staticmethod
+    def _in_force(rows, week):
+        """The cap of the last change that counts in this week (the earliest one for an earlier week)."""
+        counting = [r for r in rows if r.effective_from <= week]
+        return (counting[-1] if counting else rows[0]).cap
+
+    def cap_for(self, business_id, week):
+        """The weekly cap that counts for this business in this week: its own, else the programme-wide one, each as
+        it was in force for the week (ProgrammeCapChange), or as set now when it never changed after the start."""
+        own_rows = [c for c in self.cap_changes if c.business_id == business_id]
+        own = self._in_force(own_rows, week) if own_rows else self.business_caps.get(business_id)
+        if own is not None:
+            return own
+        wide_rows = [c for c in self.cap_changes if c.business_id is None]
+        return self._in_force(wide_rows, week) if wide_rows else self.cap
+
+    def _capped(self, n, business_id, week):
+        cap = self.cap_for(business_id, week)
         return min(n, cap) if cap is not None else n
 
     def _build(self):
@@ -228,7 +246,7 @@ class Ledger:
                                 stored.rate, stored.amount_due, frozen=stored,
                                 payment=getattr(stored, "payment", None))
                 else:
-                    capped = self._capped(c.verified, business_id)
+                    capped = self._capped(c.verified, business_id, week)
                     line = Line(self.programme.pk, week, business_id, names[business_id], c.verified, capped,
                                 c.other_proof, c.pending, 0, 0, self.rate, capped * self.rate)
                 self.lines[(week, business_id)] = line
@@ -239,7 +257,7 @@ class Ledger:
             if line.frozen is None:
                 continue
             settled = line.frozen.verified_days + sum(a.days for a in line.frozen.adjustments_out.all())
-            late = self._capped(line.verified_raw, business_id) - settled
+            late = self._capped(line.verified_raw, business_id, week) - settled
             if late <= 0:
                 continue
             target = next((self.lines[(w, business_id)] for w in self.weeks

@@ -6,8 +6,6 @@ it and is never written to a log or to the audit trail.
 """
 import datetime
 
-from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -20,43 +18,29 @@ from accounts.permissions import IsAdminRole
 from jobs import categories
 from observers.audit import client_ip
 from observers.models import ObserverLanguage
-from programmes import services
+from programmes import editing, services
 from programmes.models import (
     Eligibility, FundingPath, Institution, InstitutionKind, InstitutionMember, MemberRole, Payer, Programme,
-    ProgrammeBusiness, ProgrammeMoney, Stage,
+    ProgrammeBusiness, Stage,
 )
 from programmes.summary import money, summary
 
 NOT_FOUND = {"detail": "غير موجود."}
 LINK_VALID_HOURS = 48
-# Used when the admin leaves share_payment_method empty; a programme that has a text keeps it.
-DEFAULT_SHARE_METHOD = {
-    FundingPath.FUND: "يدفع صندوق وَثْب حصة الدعم لكل منشأة أسبوعيًا من حساب الحملات المخصص، بعد كشف الأيام الموثّقة.",
-    FundingPath.INSTITUTION_INDIRECT: "تدفع المؤسسة حصتها لكل منشأة أسبوعيًا من تمويل مانحها، بعد كشف الأيام الموثّقة.",
-    FundingPath.INSTITUTION_DIRECT: "تدفع المؤسسة حصتها لكل منشأة أسبوعيًا من ميزانيتها، بعد كشف الأيام الموثّقة.",
-}
-WATHB_SHARE_METHOD = ("يدفع وَثْب حصة المؤسسة لكل منشأة يوميًا من رصيد البرنامج الذي حوّلته المؤسسة إليه، بعد أن "
-                      "يؤكد العمال استلام أجورهم.")
-PAYER_DISABLED = "«وَثْب يدفع عنكم» غير متاح بعد."
-CANCELLED_LOCKED = "أُلغي البرنامج قبل بدايته، فلا يُعدَّل ولا تُضاف إليه منشآت."
-
-
-def default_share_method(funding_path, payer):
-    return WATHB_SHARE_METHOD if payer == Payer.WATHB else DEFAULT_SHARE_METHOD[funding_path]
-# Fields the admin sets on a simple programme. Before the start date any of them may change; after it,
-# only a later end_date and a higher support_budget.
-EDITABLE = ("name", "institution", "funding_path", "payer", "category", "start_date", "end_date", "reference_daily_wage",
-            "support_per_day", "operating_days_per_week", "support_budget", "eligibility", "share_payment_method")
-AFTER_START = ("end_date", "support_budget")
+# The create and edit rule lives in programmes.editing (shared with the admin web panel).
+DEFAULT_SHARE_METHOD, WATHB_SHARE_METHOD = editing.DEFAULT_SHARE_METHOD, editing.WATHB_SHARE_METHOD
+PAYER_DISABLED, CANCELLED_LOCKED = editing.PAYER_DISABLED, editing.CANCELLED_LOCKED
+EDITABLE, AFTER_START = editing.EDITABLE, editing.AFTER_START
+default_share_method = editing.default_share_method
 
 
 def _audit(request, action, model, pk, **details):
     services.audit(request.user, action, model, pk, ip=client_ip(request), **details)
 
 
-def _errors(exc):
-    return {"detail": "تحقق من البيانات.", "errors": exc.message_dict if hasattr(exc, "message_dict") else
-            {"non_field_errors": exc.messages}}
+def _invalid(exc):
+    """An EditError("invalid") as the API always answered a ValidationError."""
+    return {"detail": "تحقق من البيانات.", "errors": exc.errors}
 
 
 # ── JSON ─────────────────────────────────────────────────────────────────────────
@@ -255,6 +239,21 @@ def _parse(field, value):
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             raise ValueError(field)
         return value
+    if field == "weekly_days_cap_per_business":
+        if value is None:
+            return None
+        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+            raise ValueError(field)
+        return value
+    if field in ("mou_signed", "data_sharing_signed"):
+        if not isinstance(value, bool):
+            raise ValueError(field)
+        return value
+    if field == "worker_visibility":
+        from observers.models import ObserverLevel
+        if value not in ObserverLevel.values:
+            raise ValueError(field)
+        return value
     if field == "institution":
         institution = Institution.objects.filter(pk=value).first()
         if institution is None:
@@ -281,19 +280,10 @@ def _parsed(data, fields):
     return values, bad
 
 
-def _check_memberships(programme):
-    """The existing rule: a business is in at most one programme for overlapping dates."""
-    for m in programme.memberships.select_related("business"):
-        clash = services.overlapping_membership(m.business, m.first_day, m.last_day, exclude_pk=m.pk)
-        if clash:
-            raise ValidationError({"businesses": f"«{m.business.legal_name}» في «{clash.programme.name}» في الفترة نفسها."})
-
-
 class ProgrammeListView(APIView):
     """GET /api/v1/admin/programmes/ (?institution=<id>) and POST a simple programme."""
     permission_classes = [IsAdminRole]
-    REQUIRED = ("name", "institution", "category", "start_date", "end_date", "reference_daily_wage",
-                "support_per_day", "support_budget")
+    REQUIRED = editing.REQUIRED
 
     def get(self, request):
         rows = Programme.objects.select_related("institution").order_by("-start_date", "name")
@@ -307,21 +297,12 @@ class ProgrammeListView(APIView):
         if missing or bad:
             return Response({"detail": "تحقق من البيانات.", "missing": missing, "invalid": bad},
                             status=status.HTTP_400_BAD_REQUEST)
-        institution = values["institution"]
-        values.setdefault("funding_path", FundingPath.FUND if institution.kind == InstitutionKind.WATHB_FUND
-                          else FundingPath.INSTITUTION_INDIRECT)
-        values.setdefault("eligibility", Eligibility.OPEN)
-        values.setdefault("operating_days_per_week", 6)
-        values.setdefault("payer", Payer.INSTITUTION)
-        if values["payer"] == Payer.WATHB and not settings.WATHB_PAYS_ENABLED:
-            return Response({"error": "payer", "detail": PAYER_DISABLED}, status=status.HTTP_400_BAD_REQUEST)
-        values["share_payment_method"] = values.get("share_payment_method") or default_share_method(
-            values["funding_path"], values["payer"])
         try:
-            programme = services.create_programme(actor=request.user, support_cap_per_day=values["support_per_day"],
-                                                  **values)
-        except ValidationError as exc:
-            return Response(_errors(exc), status=status.HTTP_400_BAD_REQUEST)
+            programme = editing.create_programme(values, actor=request.user)
+        except editing.EditError as exc:
+            if exc.code == "payer_disabled":
+                return Response({"error": "payer", "detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(_invalid(exc), status=status.HTTP_400_BAD_REQUEST)
         return Response(programme_json(programme, with_businesses=True, user=request.user),
                         status=status.HTTP_201_CREATED)
 
@@ -349,50 +330,19 @@ class ProgrammeDetailView(APIView):
             if bad or unknown:
                 return Response({"detail": "تحقق من البيانات.", "invalid": bad + unknown},
                                 status=status.HTTP_400_BAD_REQUEST)
-            started = programme.stage != Stage.BEFORE_START
-            if values.get("payer") == Payer.WATHB and programme.payer != Payer.WATHB \
-                    and not settings.WATHB_PAYS_ENABLED:
-                return Response({"error": "payer", "detail": PAYER_DISABLED}, status=status.HTTP_400_BAD_REQUEST)
-            if "payer" in values and values["payer"] != programme.payer and (
-                    started or ProgrammeMoney.objects.filter(programme=programme).exists()):
-                return Response({"error": "payer", "detail": "لا يتغيّر الدافع بعد بداية البرنامج أو بعد تسجيل أي تحويل.",
-                                 "locked_fields": ["payer"]}, status=status.HTTP_400_BAD_REQUEST)
-            if started:
-                locked = [k for k in values if k not in AFTER_START]
-                if "end_date" in values and values["end_date"] <= programme.end_date:
-                    locked.append("end_date")
-                if "support_budget" in values and values["support_budget"] <= programme.support_budget:
-                    locked.append("support_budget")
-                if locked:
-                    return Response({"detail": "بدأ البرنامج: يمكن فقط تأخير تاريخ النهاية أو زيادة الميزانية.",
-                                     "locked_fields": locked}, status=status.HTTP_400_BAD_REQUEST)
-            changes = {k: [str(getattr(programme, k + "_id" if k == "institution" else k)),
-                           str(v.pk if k == "institution" else v)] for k, v in values.items()
-                       if getattr(programme, k) != v}
-            for k, v in values.items():
-                setattr(programme, k, v)
-            if not programme.share_payment_method:  # emptied by the admin: the path's default text
-                programme.share_payment_method = default_share_method(programme.funding_path, programme.payer)
-            elif "payer" in changes and programme.share_payment_method in (
-                    WATHB_SHARE_METHOD, *DEFAULT_SHARE_METHOD.values()):
-                programme.share_payment_method = default_share_method(programme.funding_path, programme.payer)
-            programme.support_cap_per_day = programme.support_per_day
             try:
-                programme.full_clean()
-                programme.save()
-                _check_memberships(programme)
-            except ValidationError as exc:
+                editing.update_programme(programme, values, actor=request.user, ip=client_ip(request))
+            except editing.EditError as exc:
                 transaction.set_rollback(True)
-                return Response(_errors(exc), status=status.HTTP_400_BAD_REQUEST)
-            if not started and ({"start_date", "end_date"} & set(changes)):
-                for m in programme.memberships.select_related("business"):
-                    services.relink_open_jobs(m.business, request.user, reason="programme_dates_changed")
-            if "operating_days_per_week" in changes:
-                for m in programme.memberships.select_related("business").filter(business__capacity__isnull=False):
-                    m.weekly_cap = m.business.capacity * programme.operating_days_per_week
-                    m.save(update_fields=["weekly_cap"])
-            if changes:
-                _audit(request, "programme_updated", "Programme", programme.pk, changes=changes)
+                if exc.code == "payer_disabled":
+                    return Response({"error": "payer", "detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+                if exc.code == "payer":
+                    return Response({"error": "payer", "detail": exc.detail, "locked_fields": exc.locked_fields},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                if exc.code == "started":
+                    return Response({"detail": exc.detail, "locked_fields": exc.locked_fields},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                return Response(_invalid(exc), status=status.HTTP_400_BAD_REQUEST)
         return Response(programme_json(_programme(pk), with_businesses=True, user=request.user))
 
 
