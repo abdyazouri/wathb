@@ -55,3 +55,11 @@ class PanelBase(TestCase):
 
 
 __all__ = ["OTP", "NO_SMS", "PHONE", "E164", "PASSWORD", "PanelBase", "make_admin", "PhoneCode", "codes"]
+
+
+def password_sign_in(test, phone, password):
+    """Off production without SMS the password alone signs in (adminweb.auth): for test classes built on other apps'
+    fixtures. The SMS path itself is covered in test_signin."""
+    with override_settings(SMS_OTP_ENABLED=False, IS_PRODUCTION=False):
+        r = test.client.post("/ops/login/", {"phone": phone, "password": password})
+    test.assertEqual(r["Location"], "/ops/")

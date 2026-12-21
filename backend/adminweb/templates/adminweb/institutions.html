@@ -1,0 +1,20 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.institution_tabs.institutions }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.institutions }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if rows %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_name }}</th><th>{{ t.col_kind }}</th><th>{{ t.members_title }}</th><th>{{ t.nav.programmes }}</th></tr></thead>
+  <tbody>{% for i in rows %}<tr><td><a href="{{ i.url }}">{{ i.name }}</a></td><td>{{ i.kind }}</td><td>{{ i.members }}</td><td>{{ i.programmes }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="card"><p class="note">{{ t.no_institutions }}</p></div>{% endif %}
+<div class="card" style="margin-top:16px"><h2>{{ t.add_institution }}</h2>
+  <form method="post" class="filters">{% csrf_token %}
+    <label for="name">{{ t.col_name }}<input id="name" name="name" maxlength="200" required value="{{ values.name }}"></label>
+    <label for="kind">{{ t.col_kind }}<select id="kind" name="kind">{% for value, label in kinds %}<option value="{{ value }}"{% if values.kind == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label for="notes">{{ t.pools_note }}<input id="notes" name="notes" value="{{ values.notes }}"></label>
+    <button class="btn" type="submit">{{ t.add }}</button>
+  </form></div>
+{% endblock %}

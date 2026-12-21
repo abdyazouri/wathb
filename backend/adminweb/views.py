@@ -35,6 +35,8 @@ PAGES = [
     ("overview", "adminweb:overview"),
     ("people", "adminweb:workers"),
     ("fund", "adminweb:fund-campaigns"),
+    ("programmes", "adminweb:programmes"),
+    ("institutions", "adminweb:institutions"),
     ("pilot", "adminweb:pilot-summary"),
     ("audit", "adminweb:audit-log"),
 ]

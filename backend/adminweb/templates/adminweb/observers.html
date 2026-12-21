@@ -1,0 +1,39 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.institution_tabs.observers }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.institutions }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+<p class="meta">{{ t.observers_about }}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% include "adminweb/_link.html" %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+{% for o in rows %}
+<div class="card">
+  <div class="actions" style="justify-content:space-between"><b>{{ o.name }} · {{ o.organisation }}</b>
+    {% if not o.active %}<span class="badge dispute">{{ t.inactive_badge }}</span>{% elif o.usable %}<span class="badge ack">{{ t.observer_usable }}</span>{% else %}<span class="badge wait">{{ t.observer_expired }}</span>{% endif %}</div>
+  <p class="note" style="margin:4px 0"><span dir="ltr">{{ o.email }}</span> · {{ o.level_label }} · {{ o.language }} · {{ t.observer_until }} {{ o.expires }} · {{ o.scope }}{% if o.period %} · {{ o.period }}{% endif %}</p>
+  <div class="actions">
+    <form method="post" class="actions">{% csrf_token %}<input type="hidden" name="action" value="update"><input type="hidden" name="observer" value="{{ o.pk }}">
+      <label class="sr" for="exp-{{ o.pk }}">{{ t.observer_until }}</label><input id="exp-{{ o.pk }}" type="date" name="expires_at" value="{{ o.expires_iso }}">
+      <label class="sr" for="lvl-{{ o.pk }}">{{ t.observer_level }}</label><select id="lvl-{{ o.pk }}" name="level">{% for value, label in levels %}<option value="{{ value }}"{% if value == o.level %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button class="btn ghost" type="submit">{{ t.save }}</button></form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="link"><input type="hidden" name="observer" value="{{ o.pk }}"><button class="btn ghost" type="submit">{{ t.new_link }}</button></form>
+    {% if o.active %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="deactivate"><input type="hidden" name="observer" value="{{ o.pk }}"><button class="btn ghost danger-text" type="submit">{{ t.do_deactivate }}</button></form>
+    {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="activate"><input type="hidden" name="observer" value="{{ o.pk }}"><button class="btn ghost" type="submit">{{ t.do_activate }}</button></form>{% endif %}
+  </div>
+</div>
+{% empty %}<div class="card"><p class="note">{{ t.no_observers }}</p></div>{% endfor %}
+<div class="card"><h2>{{ t.add_observer }}</h2>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="create">
+    <label>{{ t.col_name }}<input name="name" required value="{{ values.name }}"></label>
+    <label>{{ t.observer_organisation }}<input name="organisation" required value="{{ values.organisation }}"></label>
+    <label>{{ t.donation_fields.email }}<input type="email" name="email" required dir="ltr" value="{{ values.email }}"></label>
+    <label>{{ t.observer_level }}<select name="level">{% for value, label in levels %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>{{ t.member_language }}<select name="language">{% for value, label in languages %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>{{ t.observer_until }}<input type="date" name="expires_at" required value="{{ values.expires_at }}"></label>
+    <label>{{ t.f_from }}<input type="date" name="start_date" value="{{ values.start_date }}"></label>
+    <label>{{ t.f_to }}<input type="date" name="end_date" value="{{ values.end_date }}"></label>
+    <label>{{ t.observer_businesses }}<select name="business_ids" multiple size="5">{% for pk, name in businesses %}<option value="{{ pk }}">{{ name }}</option>{% endfor %}</select><small>{{ t.observer_businesses_hint }}</small></label>
+    <button class="btn" type="submit">{{ t.add }}</button>
+  </form></div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ programme.name }}{% endblock %}
+{% block content %}
+{% include "adminweb/_fund_tabs.html" %}
+<h1>{{ programme.name }}</h1>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+<div class="card"><dl class="fields">{% for label, value in fields %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></div>
+<div class="cards">{% for label, value in numbers %}<div class="card stat"><div class="l">{{ label }}</div><div class="v">{{ value }}</div></div>{% endfor %}</div>
+{% if fund %}
+<div class="card"><h2>{{ t.fund_weeks_title }}: {{ fund.state }}</h2><p class="note">{{ t.fund_weeks_about }}</p>
+{% if fund.weeks %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.week_col }}</th><th>{{ t.col_status }}</th><th>{{ t.wk_reserved }}</th><th>{{ t.wk_held }}</th><th>{{ t.wk_due }}</th><th>{{ t.wk_paid }}</th><th>{{ t.wk_released }}</th><th>{{ t.wk_settles }}</th></tr></thead>
+  <tbody>{% for w in fund.weeks %}<tr><td>{{ w.dates }}</td><td>{{ w.status }}</td><td>{{ w.reserved }}</td><td>{{ w.held }}</td><td>{{ w.due }}</td><td>{{ w.paid }}</td><td>{{ w.released }}</td><td>{{ w.settles }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="note">{{ t.no_fund_weeks }}</p>{% endif %}
+</div>
+{% endif %}
+<div class="card"><h2>{{ t.weeks_title }}</h2>
+{% if weeks %}<div class="frame"><table><thead><tr><th>{{ t.week_col }}</th><th></th><th>{{ t.summary_labels.verified }}</th></tr></thead>
+<tbody>{% for w in weeks %}<tr><td>{{ w.number }}</td><td>{{ w.dates }}</td><td>{{ w.verified }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="note">{{ t.no_weeks }}</p>{% endif %}</div>
+<div class="card"><h2>{{ t.programme_businesses }}</h2>
+{% if businesses %}<div class="frame"><table><thead><tr><th>{{ t.col_name }}</th><th>{{ t.joined }}</th><th>{{ t.left }}</th><th>{{ t.capacity }}</th></tr></thead>
+<tbody>{% for b in businesses %}<tr><td>{{ b.name }}</td><td>{{ b.joined }}</td><td>{{ b.left|default:"—" }}</td><td>{{ b.capacity }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="note">{{ t.no_people }}</p>{% endif %}</div>
+{% if programme.can_cancel and not ask %}
+<div class="card"><h2>{{ programme.cancel_title }}</h2>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="cancel">
+    <label for="note">{{ t.cancel_note }}<input id="note" name="note" maxlength="500"></label>
+    <button class="btn ghost danger-text" type="submit">{{ t.do_cancel_programme }}</button>
+  </form></div>
+{% endif %}
+{% endblock %}
