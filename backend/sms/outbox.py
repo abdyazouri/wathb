@@ -24,7 +24,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from sms import hotsms
+from sms import breaker, hotsms
 from sms.models import SmsMessage, SmsPurpose, SmsState
 
 logger = logging.getLogger(__name__)
@@ -36,6 +36,7 @@ RETRY_DELAYS = [datetime.timedelta(minutes=m) for m in (5, 15, 30, 60)]
 # A claim older than this belongs to a run that stopped mid-request (the read timeout is 15 seconds).
 STALE_CLAIM = datetime.timedelta(minutes=5)
 INTERRUPTED = "انقطع الإرسال قبل معرفة النتيجة: ربما وصلت الرسالة، فلم تُعَد."
+PAUSED = "أُوقف الاتصال بـHotSMS مؤقتًا بعد أعطال متتالية؛ ستُرسل لاحقًا."
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sms")
 _running = threading.Lock()
@@ -182,20 +183,29 @@ def _truthy(value):
     return bool(value)
 
 
+def _why(answer):
+    """Why HotSMS refused, with its own HTTP status and code (sms.hotsms.explain does not always say them)."""
+    text = hotsms.explain(answer)
+    if "HTTP" not in text:
+        text = f"{text} (HTTP {answer.http_status}، رمز {answer.code or '—'})"
+    return text[:200]
+
+
 def _record(message, answer):
-    """Apply HotSMS's answer to a send."""
+    """Apply HotSMS's answer to a send: its HTTP status and code are kept on the message, success or not."""
+    message.provider_http_status = answer.http_status
     message.provider_code, message.provider_message = answer.code, answer.message
     response = answer.data.get("provider_response")
     response = response if isinstance(response, dict) else {}
     if answer.payload is None or answer.http_status >= 500:
-        message.state, message.last_error = SmsState.UNKNOWN, hotsms.explain(answer)
+        message.state, message.last_error = SmsState.UNKNOWN, _why(answer)
         return
     if not answer.ok:
         if answer.http_status < 300 and answer.status is not False:
             message.state = SmsState.UNKNOWN  # a 2xx we do not understand: it may have gone out
         else:
             message.state = SmsState.FAILED
-        message.last_error = hotsms.explain(answer)
+        message.last_error = _why(answer)
         return
     request_id = str(response.get("request_id") or "")[:32]
     if answer.data.get("provider") != "queue_sms" or not request_id:
@@ -234,9 +244,17 @@ def _attempt(message, text=None):
     """One HotSMS request for a claimed message (text: what is sent when the stored body is masked). Never raises."""
     pk = message.pk
     try:
+        if not breaker.acquire():  # HotSMS keeps failing: not called now; the message waits, its attempt not spent
+            message.attempts = max(message.attempts - 1, 0)
+            message.claimed_at, message.last_error = None, PAUSED
+            message.next_attempt_at = breaker.reopens_at()
+            message.save()
+            logger.info("SMS %s: not sent, the HotSMS breaker is open", message.pk)
+            return message
         try:
             answer = hotsms.send(provider_mobile(message.phone), text or message.body)
         except hotsms.NotReached:
+            breaker.failure()
             if message.attempts >= MAX_ATTEMPTS:
                 message.state = SmsState.FAILED
                 message.last_error = f"تعذّر الوصول إلى HotSMS بعد {message.attempts} محاولات."
@@ -245,12 +263,15 @@ def _attempt(message, text=None):
                 message.last_error = "تعذّر الوصول إلى HotSMS؛ ستُعاد المحاولة."
                 message.next_attempt_at = timezone.now() + RETRY_DELAYS[message.attempts - 1]
         except hotsms.Unsure as exc:
+            breaker.failure()
             message.state = SmsState.UNKNOWN
             message.last_error = f"لم يصل ردّ HotSMS ({exc}): ربما أُرسلت، فلم تُعَد."
         except hotsms.NotConfigured:
+            breaker.release()
             message.attempts -= 1
             message.last_error = "HOTSMS_API_TOKEN غير مضبوط."
         else:
+            (breaker.failure if breaker.provider_failed(answer) else breaker.success)()
             _record(message, answer)
         message.claimed_at = None
         message.save()
@@ -277,7 +298,7 @@ def send_immediately(phone, purpose, masked_body, text, dedupe_key, user=None):
     message = _attempt(message, text) or SmsMessage.objects.get(pk=message.pk)
     if message.state == SmsState.QUEUED:
         message.state, message.next_attempt_at = SmsState.FAILED, None
-        message.last_error = "تعذّر الوصول إلى HotSMS."
+        message.last_error = message.last_error or "تعذّر الوصول إلى HotSMS."
         message.save(update_fields=["state", "next_attempt_at", "last_error", "updated_at"])
     return message
 
