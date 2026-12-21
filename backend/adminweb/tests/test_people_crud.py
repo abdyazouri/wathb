@@ -360,3 +360,67 @@ class PhoneListingAndSessionTests(Base):
         self.assertEqual(r.status_code, 401)
         self.assertFalse(DeviceToken.objects.filter(user=self.worker).exists())
         self.assertTrue(self.event("phone_changed_by_admin").details["sessions_ended"])
+
+
+class CheckSupportWalletsTests(Base):
+    def test_it_lists_what_the_rule_refuses_masked_and_changes_nothing(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        rows = [("+970599111222", "PALPAY"), ("0599111333", ""), ("PS92PALS000000000400123456702", "BANK_OF_PALESTINE"),
+                ("0599111444", "WESTERN_UNION"), ("", "")]
+        made = []
+        for n, (wallet, provider) in enumerate(rows):
+            _, bp = make_business(f"+97059930020{n}", name=f"منشأة {n}")
+            BusinessProfile.objects.filter(pk=bp.pk).update(support_wallet=wallet, support_wallet_provider=provider)
+            made.append(bp.pk)
+        before = list(BusinessProfile.objects.order_by("pk").values_list("support_wallet", "support_wallet_provider"))
+        out = StringIO()
+        call_command("check_support_wallets", stdout=out)
+        text = out.getvalue()
+        self.assertIn("Refused by the new rule: 3 (saves blocked in the apps and the panel: 1; provider to choose: 2).",
+                      text)
+        self.assertIn(f"#{made[2]}  منشأة 2  wallet …6702  provider BANK_OF_PALESTINE  reason wallet", text)
+        self.assertIn(f"#{made[1]}  منشأة 1  wallet …1333  provider —  reason provider_required", text)
+        self.assertIn(f"#{made[3]}  منشأة 3  wallet …1444  provider WESTERN_UNION  reason provider", text)
+        for whole in ("599111333", "400123456702", "599111444"):
+            self.assertNotIn(whole, text)
+        self.assertEqual(list(BusinessProfile.objects.order_by("pk").values_list("support_wallet",
+                                                                                "support_wallet_provider")), before)
+
+
+class SessionVersionTests(Base):
+    """A phone change (or an admin reset) stops an access token already issued at once, not after its lifetime."""
+    def login_app(self, phone):
+        r = self.client.post("/api/v1/auth/login/", {"phone": phone, "password": "P@ss1234"},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()
+
+    def me(self, access):
+        return self.client.get("/api/v1/auth/me/", HTTP_AUTHORIZATION=f"Bearer {access}").status_code
+
+    def test_an_open_app_stops_at_its_next_request_after_a_phone_change(self):
+        worker = make_worker("+970599300300", name="سلمى")
+        tokens = self.login_app("0599300300")
+        self.assertEqual(self.me(tokens["access"]), 200)
+        url = f"/ops/people/workers/{worker.worker_profile.pk}/edit/"
+        self.confirm(url, self.save(url, phone="0599300309").context["ask"])
+        self.assertEqual(self.me(tokens["access"]), 401)  # within its 15 minutes, refused now
+        r = self.client.post("/api/v1/auth/token/refresh/", {"refresh": tokens["refresh"]},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 401)
+        fresh = self.login_app("0599300309")  # the new number signs in, and its tokens work
+        self.assertEqual(self.me(fresh["access"]), 200)
+        r = self.client.post("/api/v1/auth/token/refresh/", {"refresh": fresh["refresh"]},
+                             content_type="application/json")
+        self.assertEqual(self.me(r.json()["access"]), 200)  # a refreshed access token keeps the claim
+
+    def test_a_token_from_before_this_change_still_works_until_sessions_end(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+        worker = make_worker("+970599300310")
+        legacy = RefreshToken.for_user(worker)  # no session claim: counts as version 0
+        self.assertEqual(self.me(str(legacy.access_token)), 200)
+        from accounts.passwords import end_sessions
+        end_sessions(worker)
+        self.assertEqual(self.me(str(legacy.access_token)), 401)
