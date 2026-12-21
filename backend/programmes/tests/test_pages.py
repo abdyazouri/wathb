@@ -145,14 +145,16 @@ class OrgPagesTests(TestCase):
 
     def test_only_the_manager_uploads_the_list_and_no_phone_comes_back(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
-        csv_file = lambda: SimpleUploadedFile("list.csv", "phone,ref\n0599777001,N-1\nbad,N-2\n".encode(), "text/csv")
+        csv_file = lambda: SimpleUploadedFile("list.csv", "phone,ref\n0599777001,N-1\nbad,N-2\n٠٥٩٩-٧٧٧-٠٠٢,N-3\n".encode(), "text/csv")
         self.sign_in(MemberRole.ME)
         self.assertEqual(self.client.post(reverse("programmes:workers"), {"file": csv_file()}).status_code, 403)
         self.client.logout()
         self.sign_in(MemberRole.MANAGER)
         r = self.client.post(reverse("programmes:workers"), {"file": csv_file()})
         self.assertContains(r, "غير مسجّل بعد")
+        self.assertContains(r, "أرقام نُظّفت قبل المطابقة (حُذفت مسافات أو شرطات، أو قُرئت أرقام عربية): ١")
         self.assertNotContains(r, "0599777001")
+        self.assertNotContains(r, "0599777002")
         self.assertNotIn("0599777001", str(list(AuditEvent.objects.values_list("details", flat=True))))
 
     def test_sign_in_lockout_and_other_accounts(self):

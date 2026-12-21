@@ -235,6 +235,26 @@ class ProgrammeBusiness(models.Model):
             raise ValidationError("This business is already in another programme in that period.")
 
 
+class ProgrammeCapChange(models.Model):
+    """A weekly cap on supported days changed after the programme started takes effect from the next week (a Saturday),
+    so days already worked keep the cap they were counted under (programmes.ledger reads the cap in force for each
+    week). business empty: the programme-wide cap (Programme.weekly_days_cap_per_business); set: that business's own
+    (ProgrammeBusiness.weekly_cap). cap empty: no cap. The first change also records the value in force before it,
+    from the programme's first week (programmes.editing.change_cap)."""
+
+    programme = models.ForeignKey(Programme, on_delete=models.PROTECT, related_name="cap_changes")
+    business = models.ForeignKey("accounts.BusinessProfile", on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name="+")
+    cap = models.PositiveIntegerField(null=True, blank=True)
+    effective_from = models.DateField(help_text="A Saturday: the first week this cap counts in.")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["effective_from", "pk"]
+
+
 class EligibleWorker(models.Model):
     """A worker on the institution's list. Registered: linked to the user. Not registered yet: only an
     HMAC-SHA256 fingerprint of the phone (key ELIGIBILITY_HASH_KEY) is kept, never the number, and the

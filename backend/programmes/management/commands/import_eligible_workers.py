@@ -30,4 +30,5 @@ class Command(BaseCommand):
             raise CommandError(str(exc))
         s = result.summary
         self.stdout.write(f"Matched {s['matched']}, not registered yet {s['not_registered_yet']}, "
-                          f"already listed {s['already_listed']}, invalid rows {s['invalid_rows'] or 'none'}.")
+                          f"already listed {s['already_listed']}, invalid rows {s['invalid_rows'] or 'none'}, "
+                          f"numbers cleaned up (spaces, dashes, Arabic digits) {s['cleaned']}.")

@@ -28,7 +28,7 @@ class WorkerListTests(TestCase):
     def test_import_matches_registered_and_keeps_only_a_fingerprint(self):
         result = services.import_workers(self.programme, CSV)
         self.assertEqual(result.summary, {"matched": 1, "not_registered_yet": 2, "already_listed": 1,
-                                          "invalid_rows": [5]})
+                                          "invalid_rows": [5], "cleaned": 0})
         rows = list(EligibleWorker.objects.filter(programme=self.programme))
         self.assertEqual(len(rows), 3)
         self.assertEqual({r.reference for r in rows}, {"R-1", "R-2", "R-4"})

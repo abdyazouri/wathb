@@ -4,6 +4,7 @@ import datetime
 import hashlib
 import hmac
 import io
+import unicodedata
 import uuid
 
 from django.conf import settings
@@ -28,6 +29,21 @@ def audit(actor, action, model_name, object_id, ip=None, **details):
 
 
 # ── phone fingerprints ───────────────────────────────────────────────────────────
+
+DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+
+
+def tidy_phone(raw):
+    """A number as people write it, made plain: spaces and dashes dropped, Arabic-Indic (٠١٢…) and Persian (۰۱۲…)
+    digits read as 0-9, and invisible direction marks (spreadsheets add them around numbers in Arabic text)
+    dropped. Nothing else changes: whether the result is a Palestinian mobile is still normalize_phone's call."""
+    out = []
+    for ch in str(raw or ""):
+        if ch.isspace() or ch in DASHES or unicodedata.category(ch) == "Cf":
+            continue
+        out.append(str(unicodedata.decimal(ch, ch)))
+    return "".join(out)
+
 
 def phone_hash(raw_phone):
     """HMAC-SHA256 of the normalised number (+970…) with ELIGIBILITY_HASH_KEY. Raises ValueError for a
@@ -287,17 +303,20 @@ class ImportResult:
         self.added_unregistered = 0
         self.already_listed = 0
         self.invalid_rows = []  # row numbers only: a phone is never echoed back
+        self.cleaned = 0  # accepted rows whose number needed tidy_phone (spaces, dashes, Arabic digits)
 
     @property
     def summary(self):
         return {"matched": self.added_matched, "not_registered_yet": self.added_unregistered,
-                "already_listed": self.already_listed, "invalid_rows": self.invalid_rows}
+                "already_listed": self.already_listed, "invalid_rows": self.invalid_rows, "cleaned": self.cleaned}
 
 
 @transaction.atomic
 def import_workers(programme, csv_text, actor=None, ip=None):
     """CSV with the columns phone and ref. Each number is matched to a registered worker or kept only as
-    its HMAC fingerprint. Phones are never stored, logged or returned."""
+    its HMAC fingerprint. Phones are never stored, logged or returned. A number written with spaces, dashes or
+    Arabic digits is read through tidy_phone and counted (cleaned); one still not a Palestinian mobile after
+    that is refused by its row number."""
     result = ImportResult()
     reader = csv.DictReader(io.StringIO(csv_text.lstrip("﻿")))
     fields = {(f or "").strip().lower() for f in (reader.fieldnames or [])}
@@ -305,12 +324,16 @@ def import_workers(programme, csv_text, actor=None, ip=None):
         raise ValueError("The CSV needs a «phone» column (and optionally «ref»).")
     for number, row in enumerate(reader, start=2):
         row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        written = row.get("phone", "")
+        plain = tidy_phone(written)
         try:
-            fingerprint = phone_hash(row.get("phone", ""))
-            phone = normalize_phone(row.get("phone", ""))
+            fingerprint = phone_hash(plain)
+            phone = normalize_phone(plain)
         except ValueError:
             result.invalid_rows.append(number)
             continue
+        if plain != written:
+            result.cleaned += 1
         worker = User.objects.filter(phone=phone, role=Role.WORKER, deleted_at__isnull=True).first()
         existing = EligibleWorker.objects.filter(Q(phone_hash=fingerprint) | Q(worker=worker) if worker else
                                                  Q(phone_hash=fingerprint), programme=programme).first()
@@ -373,3 +396,106 @@ def supported_note(job):
     if programme is None or programme.eligibility != Eligibility.OPEN:
         return None
     return f"هذه الفرصة مدعومة من {programme.institution.name}."
+
+
+# ── changing institutions, members and eligible workers (the admin web panel) ────
+
+INSTITUTION_FIELDS = ("name", "kind", "notes")
+MEMBER_FIELDS = ("role", "display_name", "language")
+
+
+def _changes(obj, values):
+    return {k: [str(getattr(obj, k)), str(v)] for k, v in values.items() if getattr(obj, k) != v}
+
+
+def update_institution(institution, values, actor=None, ip=None):
+    """name, kind, notes. The kind does not change once the institution has a programme (a fund programme's path
+    follows it). Returns the changes; raises ValueError("kind_locked")."""
+    if "kind" in values and values["kind"] != institution.kind and institution.programmes.exists():
+        raise ValueError("kind_locked")
+    changes = _changes(institution, values)
+    for k, v in values.items():
+        setattr(institution, k, v)
+    institution.save()
+    if changes:
+        audit(actor, "institution_updated", "Institution", institution.pk, ip=ip, changes=changes)
+    return changes
+
+
+def institution_delete_blocker(institution):
+    """Why the institution cannot be deleted (the database protects these), or None."""
+    if institution.programmes.exists():
+        return "programmes"
+    if institution.members.exists():
+        return "members"
+    if institution.campaigns.exists():
+        return "campaigns"
+    return None
+
+
+def delete_institution(institution, actor=None, ip=None):
+    blocker = institution_delete_blocker(institution)
+    if blocker:
+        raise ValueError(blocker)
+    pk, name = institution.pk, institution.name
+    institution.delete()
+    audit(actor, "institution_deleted", "Institution", pk, ip=ip, name=name)
+
+
+def update_member(member, values, actor=None, ip=None):
+    """role, display_name, language. Returns the changes."""
+    changes = _changes(member, values)
+    for k, v in values.items():
+        setattr(member, k, v)
+    member.save(update_fields=list(values) or None)
+    if changes:
+        audit(actor, "institution_member_updated", "InstitutionMember", member.pk, ip=ip,
+              institution_id=member.institution_id, changes=changes)
+    return changes
+
+
+def remove_member(member, actor=None, ip=None):
+    """The member's account stops working at once (signed out on the next request; no new link opens it). The
+    record stays, so the audit trail still names who did what."""
+    member.user.is_active = False
+    member.user.save(update_fields=["is_active"])
+    audit(actor, "institution_member_removed", "InstitutionMember", member.pk, ip=ip,
+          institution_id=member.institution_id)
+
+
+class _Rollback(Exception):
+    pass
+
+
+def preview_import(programme, csv_text):
+    """What import_workers would do with this CSV, computed by running it and rolling everything back: the same
+    hashing, matching and counting, nothing kept. Raises ValueError as import_workers does."""
+    holder = {}
+    try:
+        with transaction.atomic():
+            holder["result"] = import_workers(programme, csv_text)
+            raise _Rollback
+    except _Rollback:
+        pass
+    return holder["result"]
+
+
+def add_eligible_worker(programme, phone, reference="", actor=None, ip=None):
+    """One worker by phone: import_workers with one row, so the number is tidied, hashed and matched exactly as an
+    import does. Returns the ImportResult (its invalid_rows non-empty when the number is not a Palestinian mobile)."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["phone", "ref"])
+    writer.writerow([phone, reference])
+    return import_workers(programme, out.getvalue(), actor=actor, ip=ip)
+
+
+def remove_eligible_worker(eligible, actor=None, ip=None):
+    """Only one not matched to a registered worker yet (and not given a pseudonym by a task). Raises
+    ValueError("matched")."""
+    if eligible.worker_id is not None or eligible.via_task:
+        raise ValueError("matched")
+    pk, programme_id, reference = eligible.pk, eligible.programme_id, eligible.reference
+    eligible.delete()
+    audit(actor, "eligible_worker_removed", "EligibleWorker", pk, ip=ip, programme_id=programme_id,
+          reference=reference)

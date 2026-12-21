@@ -6,6 +6,7 @@
 <form method="get" class="filters">
   <label for="institution">{{ t.programme_fields.institution }}<select id="institution" name="institution"><option value="">{{ t.all }}</option>{% for pk, name in institutions %}<option value="{{ pk }}"{% if institution == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
   <button class="btn" type="submit">{{ t.filter }}</button>
+  <a class="btn ghost" href="{% url 'adminweb:programme-new' %}">{{ t.programme_new }}</a>
 </form>
 {% if rows %}
 <div class="frame"><table>

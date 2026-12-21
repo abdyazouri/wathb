@@ -1,0 +1,48 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.eligible_title }}: {{ programme.name }}{% endblock %}
+{% block content %}
+{% include "adminweb/_fund_tabs.html" %}
+<h1>{{ programme.name }}</h1>
+{% include "adminweb/_programme_subnav.html" %}
+<p class="meta">{{ t.eligible_about }}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+{% if preview %}
+<div class="card"><h2>{{ t.import_preview }}</h2>
+  <div class="cards">
+    <div class="card stat"><div class="l">{{ t.will_add }}</div><div class="v">{{ preview.added }}</div><div class="s">{{ t.of_them_matched }}: {{ preview.matched }}</div></div>
+    <div class="card stat"><div class="l">{{ t.numbers_cleaned }}</div><div class="v">{{ preview.cleaned }}</div><div class="s">{{ t.numbers_cleaned_about }}</div></div>
+    <div class="card stat"><div class="l">{{ t.will_skip }}</div><div class="v">{{ preview.skipped }}</div><div class="s">{{ t.already_listed_n }}: {{ preview.already }}{% if preview.invalid_rows %} · {{ t.invalid_rows }}: {{ preview.invalid_rows|join:"، " }}{% endif %}</div></div>
+  </div>
+  <div class="actions">
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="import"><input type="hidden" name="digest" value="{{ preview.digest }}"><button class="btn" type="submit">{{ t.do_import }}</button></form>
+    <a class="btn ghost" href="{{ request.path }}">{{ t.cancel }}</a>
+  </div></div>
+{% endif %}
+{% if report %}
+<div class="ok" role="status">{{ t.import_done }} {{ t.added_n }}: {{ report.added }} ({{ t.of_them_matched }}: {{ report.matched }}) · {{ t.skipped_n }}: {{ report.skipped }}{% if report.any_cleaned %} · {{ t.numbers_cleaned }}: {{ report.cleaned }}{% endif %}{% if report.invalid_rows %} · {{ t.invalid_rows }}: {{ report.invalid_rows|join:"، " }}{% endif %}</div>
+{% endif %}
+<div class="two">
+  <div class="card"><h2>{{ t.add_one_worker }}</h2>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="add">
+      <label for="phone">{{ t.phone }}<input id="phone" name="phone" value="{{ values.phone }}" inputmode="tel" dir="ltr" autocomplete="off">{% if errors.phone %}<span class="err" role="alert">{{ errors.phone }}</span>{% endif %}</label>
+      <label for="ref">{{ t.institution_ref }}<input id="ref" name="ref" value="{{ values.ref }}" maxlength="100"></label>
+      <button class="btn" type="submit">{{ t.add }}</button>
+    </form></div>
+  <div class="card"><h2>{{ t.import_csv }}</h2><p class="note">{{ t.import_csv_about }} {{ t.import_csv_tidy }}</p>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="preview">
+      <label for="file">{{ t.file }}<input id="file" type="file" name="file" accept=".csv,text/csv" required></label>
+      <button class="btn ghost" type="submit">{{ t.preview }}</button>
+    </form></div>
+</div>
+<h2>{{ t.eligible_title }} ({{ total }})</h2>
+{% if rows %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_name }}</th><th>{{ t.institution_ref }}</th><th>{{ t.col_status }}</th><th>{{ t.col_date }}</th><th></th></tr></thead>
+  <tbody>{% for e in rows %}<tr><td>{{ e.name }}</td><td dir="auto">{{ e.ref|default:"—" }}</td>
+    <td>{% if e.status == "matched" %}<span class="badge ack">{{ t.eligible_matched }}</span>{% elif e.status == "via_task" %}<span class="badge wait">{{ t.eligible_via_task }}</span>{% else %}<span class="badge other">{{ t.eligible_waiting }}</span>{% endif %}</td>
+    <td>{{ e.added }}</td>
+    <td>{% if e.status == "waiting" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="eligible" value="{{ e.pk }}"><button class="btn ghost danger-text" type="submit">{{ t.do_remove_eligible }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="card"><p class="note">{{ t.no_people }}</p></div>{% endif %}
+{% endblock %}

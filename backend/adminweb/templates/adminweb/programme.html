@@ -3,6 +3,7 @@
 {% block content %}
 {% include "adminweb/_fund_tabs.html" %}
 <h1>{{ programme.name }}</h1>
+{% include "adminweb/_programme_subnav.html" %}
 {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
 {% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
 <div class="card"><dl class="fields">{% for label, value in fields %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></div>

@@ -41,14 +41,14 @@ class InstitutionTests(Base):
     def test_a_member_and_a_new_link_shown_once(self):
         inst = Institution.objects.create(name="جمعية", kind="ASSOCIATION")
         url = f"/ops/institutions/{inst.pk}/"
-        r = self.client.post(url, {"action": "member", "name": "هدى", "email": "huda@example.org", "role": "MANAGER",
+        r = self.client.post(url, {"action": "member", "display_name": "هدى", "email": "huda@example.org", "role": "MANAGER",
                                    "language": "ar"})
         link = r.context["link"]["url"]
         self.assertContains(r, link)
         self.assertNotIn(link, str(dict(self.client.session)))
         self.assertNotContains(self.client.get(url), link)
         member = InstitutionMember.objects.get()
-        self.assertContains(self.client.post(url, {"action": "member", "name": "هدى", "email": "huda@example.org",
+        self.assertContains(self.client.post(url, {"action": "member", "display_name": "هدى", "email": "huda@example.org",
                                                    "role": "MANAGER"}), "يوجد حساب بهذا البريد", status_code=400)
         r = self.client.post(url, {"action": "link", "member": member.pk})
         self.assertNotEqual(r.context["link"]["url"], link)

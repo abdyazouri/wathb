@@ -439,7 +439,8 @@ def _upload(request, member, programme, t, fmt):
     s = result.summary
     return {"result": t["upload_result"].format(matched=fmt.n(s["matched"]), unregistered=fmt.n(s["not_registered_yet"]),
                                                 already=fmt.n(s["already_listed"])),
-            "invalid": t["upload_invalid"].format(rows=", ".join(fmt.n(r) for r in s["invalid_rows"])) if s["invalid_rows"] else ""}
+            "invalid": t["upload_invalid"].format(rows=", ".join(fmt.n(r) for r in s["invalid_rows"])) if s["invalid_rows"] else "",
+            "cleaned": t["upload_cleaned"].format(n=fmt.n(s["cleaned"])) if s["cleaned"] else ""}
 
 
 # ── 4. سجل الأيام ────────────────────────────────────────────────────────────────

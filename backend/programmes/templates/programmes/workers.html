@@ -4,7 +4,7 @@
 <h1>{{ t.nav.workers }}</h1>
 <p class="meta">{{ workers_line }}</p>
 {% if upload.error %}<div class="err" role="alert">{{ upload.error }}</div>{% endif %}
-{% if upload.result %}<div class="ok" role="status">{{ upload.result }}{% if upload.invalid %}<br>{{ upload.invalid }}{% endif %}</div>{% endif %}
+{% if upload.result %}<div class="ok" role="status">{{ upload.result }}{% if upload.cleaned %}<br>{{ upload.cleaned }}{% endif %}{% if upload.invalid %}<br>{{ upload.invalid }}{% endif %}</div>{% endif %}
 <div class="two" style="margin-bottom:16px">
   <section class="card"><h2>{{ t.names_hidden_title }}</h2><p class="note">{{ t.names_hidden }}</p>
     <button class="btn" type="button" disabled aria-disabled="true">{{ t.show_names }}</button></section>
