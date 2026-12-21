@@ -1,0 +1,29 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.fund_tabs.check }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.fund }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+<div class="card">
+  <h2>{{ t.check_preview }}: {{ preview.week }}</h2>
+  <p class="meta">{{ preview.schedule }} {{ t.check_about }}</p>
+  {% for c in preview.categories %}
+  <h2>{{ c.label }}</h2>
+  <p class="note">{{ t.check_balance }}: {{ c.balance }} · {{ t.check_reserve }}: {{ c.reserve }} · {{ t.check_after }}: {{ c.after }}</p>
+  <div class="frame"><table>
+    <thead><tr><th>{{ t.check_programme }}</th><th>{{ t.check_institution }}</th><th>{{ t.check_quorum }}</th><th>{{ t.check_waited }}</th><th>{{ t.check_coverage }}</th><th>{{ t.check_result }}</th></tr></thead>
+    <tbody>{% for w in c.waiting %}<tr><td>{{ w.name }}</td><td>{{ w.institution }}</td><td>{{ w.quorum }}</td><td>{{ w.waited }}</td><td>{{ w.coverage }}٪</td><td>{% if w.chosen %}<span class="badge ack">{{ t.check_activates }}</span>{% else %}<span class="badge wait">{{ t.check_waits }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% empty %}<p class="note">{{ t.check_nothing_waiting }}</p>{% endfor %}
+  {% if preview.can_run and not ask %}
+  <form method="post" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="run"><input type="hidden" name="fingerprint" value="{{ preview.fingerprint }}"><button class="btn" type="submit">{{ t.check_run }} ({{ preview.reserve }})</button></form>
+  {% elif not preview.can_run %}<p class="note">{{ t.check_not_now }}</p>{% endif %}
+</div>
+<h2>{{ t.check_history }}</h2>
+{% for h in history %}
+<div class="card"><b>{{ h.week }}</b> · {{ h.trigger }} · {{ h.run_at }} · {{ t.check_reserve }}: {{ h.reserved }} · {{ t.check_activated }}: {{ h.activated }}
+  {% if h.categories %}<ul>{% for c in h.categories %}<li>{{ c.label }}: {{ c.before }} − {{ c.reserved }} = {{ c.after }}{% if c.chosen %} · {{ c.chosen|join:"، " }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% empty %}<div class="card"><p class="note">{{ t.check_no_history }}</p></div>{% endfor %}
+{% endblock %}

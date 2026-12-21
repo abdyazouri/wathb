@@ -5,6 +5,7 @@
     <form method="post">{% csrf_token %}
       <input type="hidden" name="action" value="{{ ask.action }}"><input type="hidden" name="confirm" value="1"><input type="hidden" name="token" value="{{ ask.token }}">
       {% for k, v in ask.fields.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      {% for k, values in ask.multi.items %}{% for v in values %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endfor %}
       <button class="btn danger" type="submit">{{ ask.button }}</button>
     </form>
     <a class="btn ghost" href="{{ request.path }}">{{ t.cancel }}</a>

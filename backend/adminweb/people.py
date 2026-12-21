@@ -13,13 +13,12 @@ as the app's API, so each writes the same audit event with the same fields.
   or a second press does nothing. Other actions post, then redirect.
 """
 import datetime
-import secrets
 
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 from django.urls import reverse
 
 from accounts import wage_wallet
@@ -28,11 +27,11 @@ from accounts.passwords import reset_password_by_admin
 from accounts.utils import normalize_phone
 from accounts.views import BUSINESS_ACTIONS, suspend_worker, verify_worker
 from accounts.wage_wallet_api import PayeeWalletError, change_payee_wallet, payable_assignments
-from adminweb.views import FLASH, panel_page
+from adminweb.confirm import ask as _ask, confirmed as _confirmed, done as _done
+from adminweb.views import panel_page
 from yawmiyati.request_ip import client_ip
 
 PER_PAGE = 25
-CONFIRMS = "adminweb_confirm"
 # As the app (android AdminBusinessActions.forStatus): an approved business can only be suspended.
 BUSINESS_CHOICES = {
     VerificationStatus.APPROVED: ["suspend"],
@@ -66,34 +65,6 @@ def _links(request, page, keep):
         return "?" + urlencode({**keep, "page": n})
     return (link(page.previous_page_number()) if page.has_previous() else None,
             link(page.next_page_number()) if page.has_next() else None)
-
-
-# ── the one-time confirmation token ─────────────────────────────────────────────
-
-def _ask(request, what):
-    """A token for one confirmation of `what` ("worker:12:suspend"); the last 20 are kept."""
-    held = request.session.get(CONFIRMS, {})
-    token = secrets.token_urlsafe(16)
-    held = dict(list(held.items())[-19:])
-    held[token] = what
-    request.session[CONFIRMS] = held
-    return token
-
-
-def _confirmed(request, what):
-    """True once for a token issued for `what`."""
-    held = dict(request.session.get(CONFIRMS, {}))
-    token = request.POST.get("token", "")
-    if held.get(token) != what:
-        return False
-    del held[token]
-    request.session[CONFIRMS] = held
-    return True
-
-
-def _done(request, url, text, kind="ok"):
-    request.session[FLASH] = {"kind": kind, "text": text}
-    return redirect(url)
 
 
 # ── workers ─────────────────────────────────────────────────────────────────────

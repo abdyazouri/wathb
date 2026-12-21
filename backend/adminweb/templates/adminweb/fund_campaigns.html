@@ -1,0 +1,19 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.fund_tabs.campaigns }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.fund }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+{% if rows %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_campaign }}</th><th>{{ t.col_kind }}</th><th>{{ t.col_status }}</th><th>{{ t.col_donations }}</th><th>{{ t.col_raised }}</th><th>{{ t.col_target }}</th><th>{{ t.col_dates }}</th><th>{{ t.col_change }}</th></tr></thead>
+  <tbody>{% for c in rows %}<tr>
+    <td>{{ c.title }}</td><td>{{ c.kind }}</td><td><span class="badge {% if c.status == 'LIVE' %}ack{% elif c.status == 'DRAFT' %}other{% else %}wait{% endif %}">{{ c.status_label }}</span></td>
+    <td>{{ c.count }}</td><td dir="ltr">{{ c.raised }}</td><td dir="ltr">{{ c.target }}</td><td>{{ c.dates|default:"—" }}</td>
+    <td><form method="post" class="actions">{% csrf_token %}<input type="hidden" name="campaign" value="{{ c.pk }}">
+      <label class="sr" for="st-{{ c.pk }}">{{ t.col_status }}</label>
+      <select id="st-{{ c.pk }}" name="status">{% for value, label in statuses %}<option value="{{ value }}"{% if value == c.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button class="btn ghost" type="submit">{{ t.save }}</button></form></td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="card"><p class="note">{{ t.no_campaigns }}</p></div>{% endif %}
+{% endblock %}

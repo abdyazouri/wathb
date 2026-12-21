@@ -1,6 +1,7 @@
 {% extends "adminweb/base.html" %}
 {% block title %}{{ t.import_title }}{% endblock %}
 {% block content %}
+{% if tabs %}{% include "adminweb/_fund_tabs.html" %}{% endif %}
 <h1>{{ t.import_title }}</h1>
 <p class="meta">{{ t.import_meta }}</p>
 {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}

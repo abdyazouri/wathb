@@ -1,0 +1,16 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.fund_tabs.settings }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.fund }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% else %}
+<div class="card"><form method="post" class="filters">{% csrf_token %}
+  <label for="fee_percent">{{ t.settings_labels.fee_percent }}<input id="fee_percent" name="fee_percent" value="{{ values.fee_percent }}" inputmode="numeric" dir="ltr"></label>
+  <label for="fallback_hours">{{ t.settings_labels.fallback_hours }}<input id="fallback_hours" name="fallback_hours" value="{{ values.fallback_hours }}" inputmode="numeric" dir="ltr"></label>
+  <label for="estimated_rate_agorot">{{ t.settings_labels.estimated_rate_agorot }}<input id="estimated_rate_agorot" name="estimated_rate_agorot" value="{{ values.estimated_rate_agorot }}" inputmode="numeric" dir="ltr"></label>
+  <button class="btn" type="submit">{{ t.save }}</button>
+</form>
+<p class="note">{{ t.settings_fixed }} {{ fixed.check }} · {{ t.settings_priority }}: {{ fixed.priority }}</p></div>
+{% endif %}
+{% endblock %}
