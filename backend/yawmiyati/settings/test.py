@@ -46,3 +46,6 @@ HOTSMS_DLR_KEY = "test-dlr-key"
 SMS_WAGE_REMINDERS_ENABLED = False
 SMS_OTP_ENABLED = False
 SMS_PHONE_VERIFICATION_REQUIRED = False
+
+# Resets in-memory state (the HotSMS circuit breaker) before every test.
+TEST_RUNNER = "yawmiyati.test_runner.Runner"

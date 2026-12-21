@@ -9,6 +9,7 @@
   HotSMS again before the gap is over. A code whose SMS certainly did not go out (FAILED: the request never reached
   HotSMS or HotSMS refused it, as sms.outbox classifies it; or SKIPPED_TEST) does not count toward the hourly and
   daily per-phone limits; one that went out or is UNKNOWN does. The per-IP limit counts every code.
+- While HotSMS keeps failing (sms.breaker open), a request is answered «busy» at once: no code row, no call.
 - A global cap over all phones (SMS_OTP_HOURLY_CAP, SMS_OTP_DAILY_CAP, rolling), counted like the per-phone limits
   (a silent reset code sends nothing and does not count): reached, the answer is 503 «busy», HotSMS is not called,
   and the admins get one notification a day.
@@ -33,7 +34,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from sms import outbox, texts
+from sms import breaker, outbox, texts
 from sms.models import CodePurpose, PhoneCode, SmsPurpose, SmsState
 
 logger = logging.getLogger(__name__)
@@ -173,6 +174,8 @@ def issue(phone, purpose, ip=None, user=None, send=True, background=False):
     answer's timing does not tell whether one was sent. Raises CodeError."""
     now = timezone.now()
     code = new_code()
+    if send and breaker.blocked(now):  # HotSMS keeps failing: «busy» at once, no code row, no call
+        raise CodeError("busy")
     try:
         with transaction.atomic():
             _lock()

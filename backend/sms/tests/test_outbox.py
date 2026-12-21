@@ -10,7 +10,7 @@ from django.utils import timezone
 from urllib3.exceptions import MaxRetryError, NameResolutionError, NewConnectionError, ProtocolError
 
 from accounts.models import User
-from sms import hotsms, outbox
+from sms import breaker, hotsms, outbox
 from sms.models import SmsMessage, SmsPurpose, SmsState
 from sms.tests.helpers import ON, TOKEN, FakeHotSMS, FakeResponse, sent
 
@@ -87,7 +87,9 @@ class OutboxTests(TestCase):
         for n in range(2, 6):
             later = timezone.now() + datetime.timedelta(days=n)
             fake = FakeHotSMS({"POST /messages/send": no_dns()})
-            with mock.patch("sms.hotsms.requests.request", side_effect=fake):
+            # Retries come minutes or days apart: the breaker's 3 minutes are over each time (one test request).
+            with mock.patch("sms.hotsms.requests.request", side_effect=fake), \
+                    mock.patch("django.utils.timezone.now", return_value=later):
                 outbox.run_due(now=later)
         m.refresh_from_db()
         self.assertEqual((m.state, m.attempts), (SmsState.FAILED, 5))
@@ -101,6 +103,7 @@ class OutboxTests(TestCase):
             "no-request-id": sent(request_id=""),
         }
         for key, answer in cases.items():
+            breaker.reset()  # each answer on its own; three in a row would open the breaker (test_breaker)
             m = make(key)
             self.run_with({"POST /messages/send": answer})
             m.refresh_from_db()
