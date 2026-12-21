@@ -8,6 +8,9 @@ most once a minute, as a backup. Steps, each one isolated (a failure is logged a
 2. assignments.supported_days.open_completions: a supported day's completion opens when the day ends;
 3. assignments.supported_days.auto_confirm_all: the 24-hour auto-confirm of attendance and completion;
 4. audit.client_errors.purge: the apps' unreadable-answer reports older than 30 days are deleted.
+
+A scheduled run writes its heartbeat (audit.SchedulerHeartbeat "run_cycle") at its start and its end, whether or not it
+did anything: the admin web panel's overview reads it, so a stopped scheduler shows within about half an hour.
 """
 import logging
 
@@ -16,20 +19,49 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 LOCK = "yawmiyati-cycle"
+HEARTBEAT = "run_cycle"
 
 
 def run(now=None, scheduled=False):
-    """scheduled: from manage.py run_cycle (the check recorded as SCHEDULE; the SMS sent here, not on a thread)."""
+    """scheduled: from manage.py run_cycle (the check recorded as SCHEDULE; the SMS sent here, not on a thread; the
+    heartbeat written)."""
     from assignments import supported_days
+    from audit import client_errors
     from fund import weekly
     now = now or timezone.now()
-    weekly.lazy(now, scheduled=scheduled)
-    from audit import client_errors
-    for step in (supported_days.open_completions, supported_days.auto_confirm_all, client_errors.purge):
+    if scheduled:
+        _beat(started_at=now, finished_at=None)
+
+    def fund_lazy(when):
+        weekly.lazy(when, scheduled=scheduled)
+
+    failed = 0
+    for step in (fund_lazy, supported_days.open_completions, supported_days.auto_confirm_all, client_errors.purge):
         try:
             step(now)
         except Exception:
-            logger.exception("Cycle step %s failed; retried on the next run", step.__name__)
+            failed += 1
+            logger.exception("Cycle step %s failed; retried on the next run", getattr(step, "__name__", step))
+    if scheduled:
+        _beat(finished_at=timezone.now(), steps_failed=failed)
+
+
+def _beat(**fields):
+    """The scheduler's heartbeat; never breaks the run."""
+    try:
+        from audit.models import SchedulerHeartbeat
+        if "started_at" in fields:
+            SchedulerHeartbeat.objects.update_or_create(name=HEARTBEAT, defaults=fields)
+        else:
+            SchedulerHeartbeat.objects.filter(name=HEARTBEAT).update(**fields)
+    except Exception:
+        logger.exception("The scheduler's heartbeat could not be written")
+
+
+def heartbeat():
+    """The scheduler's last heartbeat (audit.SchedulerHeartbeat), or None before its first run."""
+    from audit.models import SchedulerHeartbeat
+    return SchedulerHeartbeat.objects.filter(name=HEARTBEAT).first()
 
 
 def run_throttled():
