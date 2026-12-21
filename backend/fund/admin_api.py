@@ -13,10 +13,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminRole
-from fund import chuffed, mailer, services
+from fund import admin_actions, chuffed, mailer, services
 from fund.models import (
     FEE_ACCOUNT, ProgrammeWeek, ShortfallAlert, WeeklyCheck, WeekStatus, Campaign, CampaignKind, CampaignStatus, CategorySource, Donation, DonationSource, EntryKind,
-    OutboxEmail, OutboxStatus, PoolEntry, TransferBatch,
+    OutboxEmail, PoolEntry, TransferBatch,
 )
 from django.utils import timezone
 
@@ -202,12 +202,10 @@ class CampaignStatusView(FundAdminView):
         campaign = Campaign.objects.filter(pk=pk).first()
         if campaign is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
-        new = request.data.get("status")
-        if new not in CampaignStatus.values:
+        try:
+            admin_actions.set_campaign_status(campaign, request.data.get("status"), request.user)
+        except services.FundError:
             return Response({"detail": "الحالة: DRAFT أو LIVE أو CLOSED."}, status=status.HTTP_400_BAD_REQUEST)
-        old, campaign.status = campaign.status, new
-        campaign.save(update_fields=["status"])
-        services.audit(request.user, "fund_campaign_status", "Campaign", campaign.pk, before=old, after=new)
         return Response(campaign_json(campaign))
 
 
@@ -403,7 +401,7 @@ def outbox_json(e):
             "donation_id": e.donation_id, "created_at": e.created_at.isoformat(), "status": e.status,
             "status_display": e.get_status_display(), "attempts": e.attempts,
             "sent_at": e.sent_at.isoformat() if e.sent_at else None, "last_error": e.last_error,
-            "can_resend": e.status == OutboxStatus.FAILED and e.last_error != mailer.SUPERSEDED}
+            "can_resend": admin_actions.can_resend(e)}
 
 
 class OutboxView(FundAdminView):
@@ -427,13 +425,12 @@ class OutboxResendView(FundAdminView):
         email = OutboxEmail.objects.filter(pk=pk).first()
         if email is None:
             return Response(NOT_FOUND, status=404)
-        if not outbox_json(email)["can_resend"]:
-            return Response({"detail": "تُعاد فقط رسالة تعذّر إرسالها."}, status=400)
         try:
-            email = mailer.resend(email)
+            email = admin_actions.resend_email(email, request.user)
+        except services.FundError:
+            return Response({"detail": "تُعاد فقط رسالة تعذّر إرسالها."}, status=400)
         except mailer.NotConfigured as exc:
             return Response({"detail": str(exc)}, status=400)
-        services.audit(request.user, "fund_email_resent", "OutboxEmail", email.pk, status=email.status)
         return Response(outbox_json(email))
 
 
@@ -443,44 +440,28 @@ class OutboxTestView(FundAdminView):
 
     def post(self, request):
         from django.core.exceptions import ValidationError
-        from django.core.validators import validate_email
-        to = str(request.data.get("to") or "").strip()
         try:
-            validate_email(to)
+            ok, message, answer = admin_actions.send_test_email(str(request.data.get("to") or "").strip(), request.user)
         except ValidationError:
             return Response({"detail": "اكتب عنوان بريد صحيحًا."}, status=400)
-        ok, message, answer = mailer.send_test(to)
-        services.audit(request.user, "fund_test_email", "OutboxEmail", "", ok=ok)
         return Response({"ok": ok, "message": message, "provider_answer": answer})
 
 
 class FundSettingsView(FundAdminView):
     """GET/PATCH settings/ {"fee_percent" (0–50), "fallback_hours" (1–168), "estimated_rate_agorot" (0–100000)}."""
-    FIELDS = (("fee_percent", 0, 50), ("fallback_hours", 1, 168), ("estimated_rate_agorot", 0, 100_000))
-
-    @classmethod
-    def values(cls, s):
-        return {field: getattr(s, field) for field, _, _ in cls.FIELDS}
-
     def get(self, request):
         s = services.fund_settings()
-        return Response({**self.values(s), "check_weekday": s.check_weekday,
+        return Response({**admin_actions.settings_values(s), "check_weekday": s.check_weekday,
                          "check_time": s.check_time.strftime("%H:%M"), "priority_after_checks": s.priority_after_checks})
 
     def patch(self, request):
-        s = services.fund_settings()
-        before = self.values(s)
-        for field, low, high in self.FIELDS:
-            if field in request.data:
-                value = request.data[field]
-                if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
-                    return Response({"detail": f"{field} من {low} إلى {high}."}, status=400)
-                setattr(s, field, value)
-        s.save()
-        after = self.values(s)
-        services.audit(request.user, "fund_settings_changed", "FundSettings", s.pk, before=before, after=after)
-        return Response({**after, "check_weekday": s.check_weekday, "check_time": s.check_time.strftime("%H:%M"),
-                         "priority_after_checks": s.priority_after_checks})
+        values = {field: request.data[field] for field, _, _ in admin_actions.SETTINGS_FIELDS if field in request.data}
+        try:
+            s = admin_actions.change_settings(values, request.user)
+        except admin_actions.SettingsError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response({**admin_actions.settings_values(s), "check_weekday": s.check_weekday,
+                         "check_time": s.check_time.strftime("%H:%M"), "priority_after_checks": s.priority_after_checks})
 
 
 # ── demo ────────────────────────────────────────────────────────────────────────
