@@ -1,4 +1,4 @@
-"""The admin web panel (/admin/): server-rendered pages onto features the server already has, Arabic RTL by default and
+"""The admin web panel (/ops/): server-rendered pages onto features the server already has, Arabic RTL by default and
 English available, in the look of the institution portal (programmes/views.py).
 
 Sign-in is in adminweb/auth.py. Every request to a panel page, a view or a download, is written to the audit log

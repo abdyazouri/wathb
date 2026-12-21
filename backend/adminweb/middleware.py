@@ -1,8 +1,8 @@
-PREFIX = "/admin/"
+PREFIX = "/ops/"
 
 
 class AdminWebMiddleware:
-    """Every /admin/ answer: never indexed, never cached (every worker, business and shekel is on these pages), never
+    """Every /ops/ answer: never indexed, never cached (every worker, business and shekel is on these pages), never
     framed, no referrer to other sites. Who may open a page is checked in the views (adminweb.views.panel_page)."""
 
     def __init__(self, get_response):

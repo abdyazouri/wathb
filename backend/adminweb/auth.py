@@ -1,4 +1,4 @@
-"""Signing in to the admin web panel (/admin/).
+"""Signing in to the admin web panel (/ops/).
 
 - The admin role only, with the phone and password of the app, then a six-digit code by SMS to the admin's registered
   number (sms.codes, purpose ADMIN_WEB: its expiry, wrong-attempt and sending limits).

@@ -40,19 +40,19 @@ class OverviewTests(PageBase):
     def test_the_sections_and_the_cheap_counts(self):
         user = User.objects.create_user("+970599900050", "x-Pass-2026-long", role=Role.BUSINESS)
         BusinessProfile.objects.create(user=user, legal_name="منشأة", verification_status=VerificationStatus.PENDING)
-        r = self.client.get("/admin/")
+        r = self.client.get("/ops/")
         self.assertEqual(r.status_code, 200)
-        for text in ("منشآت تنتظر التوثيق", "حملات جارية", "/admin/fund/donations/import/",
-                     "/admin/reports/pilot-summary/", "/admin/audit-log/", "aria-current=\"page\""):
+        for text in ("منشآت تنتظر التوثيق", "حملات جارية", "/ops/fund/donations/import/",
+                     "/ops/reports/pilot-summary/", "/ops/audit-log/", "aria-current=\"page\""):
             self.assertContains(r, text)
         counts = {c["label"]: c["value"] for c in r.context["counts"]}
         self.assertEqual((counts["منشآت تنتظر التوثيق"], counts["حملات جارية"], counts["تبرعات مسجّلة"]),
                          ("١", "١", "٠"))
-        self.assertContains(self.client.get("/admin/?lang=en"), "Businesses awaiting verification")
+        self.assertContains(self.client.get("/ops/?lang=en"), "Businesses awaiting verification")
 
 
 class ImportTests(PageBase):
-    URL = "/admin/fund/donations/import/"
+    URL = "/ops/fund/donations/import/"
 
     def upload(self, body=CSV, campaign=None, name="donations.csv", encoding="utf-8"):
         data = body.encode(encoding) if isinstance(body, str) else body
@@ -144,23 +144,23 @@ class PilotSummaryTests(PageBase):
         with mock.patch("assignments.views._auto_confirm_pending") as confirm, \
                 mock.patch("assignments.supported_days.auto_confirm_all") as confirm_all:
             for _ in range(2):  # a refresh
-                self.assertEqual(self.client.get("/admin/reports/pilot-summary/").status_code, 200)
-            self.client.get("/admin/reports/pilot-summary/export/")
+                self.assertEqual(self.client.get("/ops/reports/pilot-summary/").status_code, 200)
+            self.client.get("/ops/reports/pilot-summary/export/")
         confirm.assert_not_called()
         confirm_all.assert_not_called()
         written = set(AuditEvent.objects.exclude(action__startswith="admin_web_")
                       .exclude(action__startswith="phone_code_").values_list("action", flat=True))
         self.assertEqual(written, set())
-        self.assertContains(self.client.get("/admin/reports/pilot-summary/"), "هذه الصفحة تقرأ فقط ولا تغيّر شيئًا")
+        self.assertContains(self.client.get("/ops/reports/pilot-summary/"), "هذه الصفحة تقرأ فقط ولا تغيّر شيئًا")
 
     def test_the_numbers_and_the_csv(self):
-        r = self.client.get("/admin/reports/pilot-summary/")
+        r = self.client.get("/ops/reports/pilot-summary/")
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "المنشآت الموثّقة")
         self.assertContains(r, "مجموع الأجور المؤكَّد استلامها")
         self.assertContains(r, "٠ ₪")
-        self.assertContains(self.client.get("/admin/reports/pilot-summary/?lang=en"), "Verified businesses")
-        r = self.client.get("/admin/reports/pilot-summary/export/")
+        self.assertContains(self.client.get("/ops/reports/pilot-summary/?lang=en"), "Verified businesses")
+        r = self.client.get("/ops/reports/pilot-summary/export/")
         self.assertEqual(r["Content-Type"], "text/csv")
         lines = r.content.decode().splitlines()
         self.assertEqual(lines[0], "Metric,Value")
@@ -169,7 +169,7 @@ class PilotSummaryTests(PageBase):
 
 
 class AuditLogTests(PageBase):
-    URL = "/admin/audit-log/"
+    URL = "/ops/audit-log/"
 
     def event(self, action, model="Donation", object_id="1", actor=None, when=None):
         e = AuditEvent.objects.create(action=action, model_name=model, object_id=object_id, actor=actor,

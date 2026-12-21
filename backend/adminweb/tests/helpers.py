@@ -36,10 +36,10 @@ class PanelBase(TestCase):
         return mock.patch("django.utils.timezone.now", return_value=self.now + datetime.timedelta(**delta))
 
     def login(self, phone=PHONE, password=PASSWORD, ip="10.0.0.1"):
-        return self.client.post("/admin/login/", {"phone": phone, "password": password}, HTTP_X_FORWARDED_FOR=ip)
+        return self.client.post("/ops/login/", {"phone": phone, "password": password}, HTTP_X_FORWARDED_FOR=ip)
 
     def enter(self, code, ip="10.0.0.1"):
-        return self.client.post("/admin/login/code/", {"code": code}, HTTP_X_FORWARDED_FOR=ip)
+        return self.client.post("/ops/login/code/", {"code": code}, HTTP_X_FORWARDED_FOR=ip)
 
     def sms_texts(self):
         return [c["json"]["message"] for c in self.fake.calls if c["path"] == "/messages/send"]
@@ -51,7 +51,7 @@ class PanelBase(TestCase):
         """Password and the SMS code, as on production."""
         with override_settings(**OTP):
             self.assertEqual(self.login().status_code, 302)
-            self.assertEqual(self.enter(self.last_code())["Location"], "/admin/")
+            self.assertEqual(self.enter(self.last_code())["Location"], "/ops/")
 
 
 __all__ = ["OTP", "NO_SMS", "PHONE", "E164", "PASSWORD", "PanelBase", "make_admin", "PhoneCode", "codes"]
