@@ -1,0 +1,49 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.nav.security }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.security }}</h1>
+<p class="meta">{{ t.security_about }}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% include "adminweb/_recovery_codes.html" %}
+
+{% if totp_on %}
+<div class="ok" role="status">{{ t.totp_on }}{% if confirmed_at %} · {{ t.totp_since }} {{ confirmed_at }}{% endif %} · {{ t.recovery_left }}: {{ remaining }}</div>
+  {% if page_mode == "recovery" %}
+  <div class="card"><h2>{{ t.new_recovery_codes }}</h2><p class="note">{{ t.new_recovery_codes_about }}</p>
+    <form method="post" class="filters">{% csrf_token %}
+      <label for="password">{{ t.current_password }}<input id="password" type="password" name="password" autocomplete="current-password" required dir="ltr"></label>
+      <button class="btn" type="submit">{{ t.new_recovery_codes }}</button>
+    </form></div>
+  {% elif page_mode == "disable" %}
+  <div class="card"><h2>{{ t.totp_disable }}</h2><p class="note">{{ t.totp_disable_about }}</p>
+    <form method="post" class="filters">{% csrf_token %}
+      <label for="password">{{ t.current_password }}<input id="password" type="password" name="password" autocomplete="current-password" required dir="ltr"></label>
+      <label for="code">{{ t.code }}<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="12" dir="ltr"></label>
+      <label for="recovery_code">{{ t.or_recovery_code }}<input id="recovery_code" name="recovery_code" autocomplete="off" dir="ltr"></label>
+      <button class="btn ghost danger-text" type="submit">{{ t.totp_disable }}</button>
+    </form></div>
+  {% else %}
+  <div class="card actions">
+    <a class="btn ghost" href="{% url 'adminweb:security-recovery-codes' %}">{{ t.new_recovery_codes }}</a>
+    <a class="btn ghost danger-text" href="{% url 'adminweb:security-disable' %}">{{ t.totp_disable }}</a>
+  </div>
+  {% endif %}
+{% elif enrolling %}
+<div class="card">
+  <h2>{{ t.totp_enrol }}</h2>
+  <ol>
+    <li>{{ t.enrol_step_app }}</li>
+    <li>{{ t.enrol_step_scan }}</li>
+    <li>{{ t.enrol_step_code }}</li>
+  </ol>
+  <img src="{{ enrolling.qr }}" alt="{{ t.qr_alt }}" width="220" height="220" style="background:#fff;border-radius:12px;padding:6px">
+  <p class="note">{{ t.secret_text }}</p>
+  <p dir="ltr" style="font-family:ui-monospace,Menlo,monospace;font-size:17px;letter-spacing:1px"><code>{{ enrolling.secret }}</code></p>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="confirm">
+    <label for="code">{{ t.code }}<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="12" required dir="ltr"></label>
+    <button class="btn" type="submit">{{ t.totp_confirm }}</button>
+  </form>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="restart"><button class="btn ghost" type="submit">{{ t.totp_restart }}</button></form>
+</div>
+{% endif %}
+{% endblock %}

@@ -10,7 +10,6 @@ import json
 import time
 from functools import wraps
 
-from django.conf import settings
 from django.core.paginator import Paginator
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
@@ -19,15 +18,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import BusinessProfile, VerificationStatus
-from adminweb import auth
+from adminweb import auth, totp
 from adminweb.i18n import text
 from audit.models import AuditEvent
 from disputes.models import Dispute, DisputeStatus
 from fund import chuffed, services as fund_services
 from fund.models import Campaign, CampaignStatus, Donation
 from programmes.views import Fmt
-from sms import codes
-from sms.models import CodePurpose
 from yawmiyati import csv_safe
 from yawmiyati.request_ip import client_ip
 
@@ -37,6 +34,7 @@ PAGES = [
     ("fund", "adminweb:fund-campaigns"),
     ("programmes", "adminweb:programmes"),
     ("institutions", "adminweb:institutions"),
+    ("security", "adminweb:security"),
     ("pilot", "adminweb:pilot-summary"),
     ("audit", "adminweb:audit-log"),
 ]
@@ -90,6 +88,12 @@ def _refused(request, ctx, state, phone):
     return render(request, "adminweb/login.html", ctx, status=429)
 
 
+def _signed_in(request, user, second_step):
+    auth.sign_in(request, user)
+    auth.audit(request, "admin_web_login", actor=user, object_id=user.pk, second_step=second_step)
+    return redirect("adminweb:overview")
+
+
 def login_view(request):
     ctx = _base(request)
     ctx["error"] = None
@@ -107,54 +111,42 @@ def login_view(request):
         auth.audit(request, auth.FAILED, phone=phone, stage="password")
         ctx["error"] = t["login_failed"]
         return render(request, "adminweb/login.html", ctx, status=401)
-    if not codes.available():
-        if settings.IS_PRODUCTION:
-            auth.audit(request, "admin_web_login_refused", actor=user, object_id=user.pk, reason="sms_unavailable")
-            ctx["error"] = t["no_sms"]
-            return render(request, "adminweb/login.html", ctx, status=503)
-        auth.sign_in(request, user)  # off production only (a developer's machine, the tests)
-        auth.audit(request, "admin_web_login", actor=user, object_id=user.pk, sms=False)
-        return redirect("adminweb:overview")
-    try:
-        codes.issue(user.phone, CodePurpose.ADMIN_WEB, ip=ip, user=user)
-    except codes.CodeError as exc:
-        auth.audit(request, "admin_web_code_not_sent", actor=user, object_id=user.pk, error=exc.code)
-        ctx["error"] = t["code_errors"].get(exc.code, t["code_errors"]["send_failed"])
-        return render(request, "adminweb/login.html", ctx, status=exc.status)
+    if totp.confirmed_totp(user) is None:
+        return _signed_in(request, user, "none")
     auth.start_pending(request, user)
-    return redirect("adminweb:code")
+    return redirect("adminweb:totp")
 
 
-def code_view(request):
+def totp_view(request):
+    """The second step for an admin with a confirmed authenticator: its 6-digit code, or one recovery code."""
     user = auth.pending_user(request)
     if user is None:
         return redirect("adminweb:login")
     ctx = _base(request)
     t, ip = ctx["t"], client_ip(request)
-    ctx.update(error=None, notice=None, code_sent=t["code_sent"].format(tail=ctx["fmt"].n(user.phone[-3:])))
+    ctx.update(error=None, recovery=request.GET.get("recovery") == "1" or bool(request.POST.get("recovery_code")))
     if request.method != "POST":
-        return render(request, "adminweb/code.html", ctx)
+        return render(request, "adminweb/totp.html", ctx)
     state = auth.blocked(user.phone, ip)
     if state:
         auth.sign_out(request)
         return _refused(request, ctx, state, user.phone)
-    if request.POST.get("resend"):
-        try:
-            codes.issue(user.phone, CodePurpose.ADMIN_WEB, ip=ip, user=user)
-            ctx["notice"] = t["resent"]
-        except codes.CodeError as exc:
-            auth.audit(request, "admin_web_code_not_sent", actor=user, object_id=user.pk, error=exc.code)
-            ctx["error"] = t["code_errors"].get(exc.code, t["code_errors"]["send_failed"])
-        return render(request, "adminweb/code.html", ctx)
-    try:
-        codes.verify(user.phone, CodePurpose.ADMIN_WEB, request.POST.get("code"), user=user, ip=ip)
-    except codes.CodeError as exc:
-        auth.audit(request, auth.FAILED, actor=user, phone=user.phone, stage="code", error=exc.code)
-        ctx["error"] = t["code_errors"].get(exc.code, t["code_errors"]["wrong"])
-        return render(request, "adminweb/code.html", ctx, status=400)
-    auth.sign_in(request, user)
-    auth.audit(request, "admin_web_login", actor=user, object_id=user.pk, sms=True)
-    return redirect("adminweb:overview")
+    row = totp.confirmed_totp(user)
+    if row is None:  # turned off meanwhile: the password was enough
+        return _signed_in(request, user, "none")
+    if request.POST.get("recovery_code"):
+        left = totp.use_recovery_code(user, request.POST["recovery_code"])
+        if left is None:
+            auth.audit(request, auth.TOTP_FAILED, actor=user, object_id=user.pk, phone=user.phone, stage="recovery_code")
+            ctx["error"] = t["recovery_wrong"]
+            return render(request, "adminweb/totp.html", ctx, status=400)
+        auth.audit(request, "admin_web_recovery_code_used", actor=user, object_id=user.pk, remaining=left)
+        return _signed_in(request, user, "recovery_code")
+    if not totp.verify(row, request.POST.get("code")):
+        auth.audit(request, auth.TOTP_FAILED, actor=user, object_id=user.pk, phone=user.phone, stage="sign_in")
+        ctx["error"] = t["totp_wrong"]
+        return render(request, "adminweb/totp.html", ctx, status=400)
+    return _signed_in(request, user, "totp")
 
 
 @require_POST

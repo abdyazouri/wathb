@@ -1,0 +1,7 @@
+{% if recovery_codes %}
+<div class="card" role="status">
+  <h2>{{ t.recovery_codes_title }}</h2>
+  <p class="warnbox">{{ t.recovery_codes_once }}</p>
+  <ol dir="ltr" style="font-family:ui-monospace,Menlo,monospace;font-size:17px;columns:2;max-width:420px">{% for c in recovery_codes %}<li>{{ c }}</li>{% endfor %}</ol>
+</div>
+{% endif %}

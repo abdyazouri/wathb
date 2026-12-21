@@ -2,14 +2,17 @@ from django.urls import path
 
 from django.views.generic import RedirectView
 
-from adminweb import fund, institutions, people, programmes, views
+from adminweb import fund, institutions, people, programmes, security, views
 
 app_name = "adminweb"
 
 urlpatterns = [
     path("", views.overview, name="overview"),
     path("login/", views.login_view, name="login"),
-    path("login/code/", views.code_view, name="code"),
+    path("login/totp/", views.totp_view, name="totp"),
+    path("security/", security.security, name="security"),
+    path("security/recovery-codes/", security.recovery_codes, name="security-recovery-codes"),
+    path("security/disable/", security.disable, name="security-disable"),
     path("logout/", views.logout_view, name="logout"),
     path("people/", RedirectView.as_view(pattern_name="adminweb:workers"), name="people"),
     path("people/workers/", people.workers, name="workers"),
