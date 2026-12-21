@@ -341,6 +341,32 @@ class EligibleTests(Base):
         self.assertContains(again, "انتهت المعاينة", status_code=400)
         self.assertEqual(EligibleWorker.objects.count(), 2)
 
+    def test_a_messy_csv_is_cleaned_up_counted_and_hashed_as_a_plain_number(self):
+        csv = ("phone,ref\n"
+               "0599800060,plain\n"            # row 2: nothing to clean
+               "0599 800 061,spaces\n"         # row 3
+               "٠٥٩٩-٨٠٠-٠٦٢,arabic\n"         # row 4: Arabic digits and dashes
+               "\u200e0599800063\u200f,marks\n"  # row 5: invisible direction marks from a spreadsheet
+               "0599 800,short\n"              # row 6: still not a mobile after cleaning
+               "٠٥٩٩ ٨٠٠ ٠٦١,again\n")         # row 7: row 3's number again
+        preview = self.client.post(self.url, {"action": "preview", "file": self.csv_file(csv)}).context["preview"]
+        self.assertEqual((preview["added"], preview["cleaned"], preview["skipped"], preview["invalid_rows"]),
+                         ("٤", "٤", "٢", ["٦"]))
+        self.assertFalse(EligibleWorker.objects.exists())
+        report = self.client.post(self.url, {"action": "import", "digest": preview["digest"]}).context["report"]
+        self.assertEqual((report["added"], report["cleaned"]), ("٤", "٤"))
+        hashes = set(EligibleWorker.objects.values_list("phone_hash", flat=True))
+        self.assertEqual(hashes, {services.phone_hash(f"059980006{n}") for n in range(4)})
+        self.assertEqual(self.event("eligible_workers_imported").details["cleaned"], 4)
+        # The single-add form reads a number exactly as the CSV does.
+        r = self.client.post(self.url, {"action": "add", "phone": "٠٥٩٩-٨٠٠-٠٦٢"})
+        self.assertIn("phone", r.context["errors"])  # already listed: the same fingerprint as row 4
+
+    def test_tidy_phone_only_drops_spaces_dashes_and_marks(self):
+        self.assertEqual(services.tidy_phone(" ٠٥٩٩ ۸۰۰–٠٦٢ "), "0599800062")
+        self.assertEqual(services.tidy_phone("+970 599-800-062"), "+970599800062")
+        self.assertEqual(services.tidy_phone("(0599)800062"), "(0599)800062")  # anything else is left for the check
+
     def test_remove_only_one_not_matched(self):
         self.client.post(self.url, {"action": "add", "phone": "0599800050", "ref": "X"})
         e = EligibleWorker.objects.get()

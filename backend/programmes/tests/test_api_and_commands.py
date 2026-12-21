@@ -135,10 +135,11 @@ class CommandTests(APITestCase):
         self.cmd("add_programme_business", "--programme", str(programme.pk), "--business", str(business.pk))
         self.assertTrue(ProgrammeBusiness.objects.filter(programme=programme, business=business).exists())
         with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as f:
-            f.write("phone,ref\n0599410002,R1\n")
+            f.write("phone,ref\n0599410002,R1\n0599 410 003,R2\n")
         out = self.cmd("import_eligible_workers", "--programme", str(programme.pk), "--csv", f.name)
         self.assertNotIn("0599410002", out)
-        self.assertEqual(EligibleWorker.objects.count(), 1)
+        self.assertIn("numbers cleaned up (spaces, dashes, Arabic digits) 1.", out)
+        self.assertEqual(EligibleWorker.objects.count(), 2)
         actions = set(AuditEvent.objects.values_list("action", flat=True))
         self.assertTrue({"institution_created", "programme_created", "institution_member_created",
                          "programme_business_added", "eligible_workers_imported"} <= actions)

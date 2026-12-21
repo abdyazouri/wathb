@@ -4,6 +4,7 @@ import datetime
 import hashlib
 import hmac
 import io
+import unicodedata
 import uuid
 
 from django.conf import settings
@@ -28,6 +29,21 @@ def audit(actor, action, model_name, object_id, ip=None, **details):
 
 
 # ── phone fingerprints ───────────────────────────────────────────────────────────
+
+DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+
+
+def tidy_phone(raw):
+    """A number as people write it, made plain: spaces and dashes dropped, Arabic-Indic (٠١٢…) and Persian (۰۱۲…)
+    digits read as 0-9, and invisible direction marks (spreadsheets add them around numbers in Arabic text)
+    dropped. Nothing else changes: whether the result is a Palestinian mobile is still normalize_phone's call."""
+    out = []
+    for ch in str(raw or ""):
+        if ch.isspace() or ch in DASHES or unicodedata.category(ch) == "Cf":
+            continue
+        out.append(str(unicodedata.decimal(ch, ch)))
+    return "".join(out)
+
 
 def phone_hash(raw_phone):
     """HMAC-SHA256 of the normalised number (+970…) with ELIGIBILITY_HASH_KEY. Raises ValueError for a
@@ -287,17 +303,20 @@ class ImportResult:
         self.added_unregistered = 0
         self.already_listed = 0
         self.invalid_rows = []  # row numbers only: a phone is never echoed back
+        self.cleaned = 0  # accepted rows whose number needed tidy_phone (spaces, dashes, Arabic digits)
 
     @property
     def summary(self):
         return {"matched": self.added_matched, "not_registered_yet": self.added_unregistered,
-                "already_listed": self.already_listed, "invalid_rows": self.invalid_rows}
+                "already_listed": self.already_listed, "invalid_rows": self.invalid_rows, "cleaned": self.cleaned}
 
 
 @transaction.atomic
 def import_workers(programme, csv_text, actor=None, ip=None):
     """CSV with the columns phone and ref. Each number is matched to a registered worker or kept only as
-    its HMAC fingerprint. Phones are never stored, logged or returned."""
+    its HMAC fingerprint. Phones are never stored, logged or returned. A number written with spaces, dashes or
+    Arabic digits is read through tidy_phone and counted (cleaned); one still not a Palestinian mobile after
+    that is refused by its row number."""
     result = ImportResult()
     reader = csv.DictReader(io.StringIO(csv_text.lstrip("﻿")))
     fields = {(f or "").strip().lower() for f in (reader.fieldnames or [])}
@@ -305,12 +324,16 @@ def import_workers(programme, csv_text, actor=None, ip=None):
         raise ValueError("The CSV needs a «phone» column (and optionally «ref»).")
     for number, row in enumerate(reader, start=2):
         row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        written = row.get("phone", "")
+        plain = tidy_phone(written)
         try:
-            fingerprint = phone_hash(row.get("phone", ""))
-            phone = normalize_phone(row.get("phone", ""))
+            fingerprint = phone_hash(plain)
+            phone = normalize_phone(plain)
         except ValueError:
             result.invalid_rows.append(number)
             continue
+        if plain != written:
+            result.cleaned += 1
         worker = User.objects.filter(phone=phone, role=Role.WORKER, deleted_at__isnull=True).first()
         existing = EligibleWorker.objects.filter(Q(phone_hash=fingerprint) | Q(worker=worker) if worker else
                                                  Q(phone_hash=fingerprint), programme=programme).first()
@@ -458,8 +481,8 @@ def preview_import(programme, csv_text):
 
 
 def add_eligible_worker(programme, phone, reference="", actor=None, ip=None):
-    """One worker by phone: import_workers with one row, so the number is hashed and matched exactly as an import
-    does. Returns the ImportResult (its invalid_rows non-empty when the number is not a Palestinian mobile)."""
+    """One worker by phone: import_workers with one row, so the number is tidied, hashed and matched exactly as an
+    import does. Returns the ImportResult (its invalid_rows non-empty when the number is not a Palestinian mobile)."""
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["phone", "ref"])

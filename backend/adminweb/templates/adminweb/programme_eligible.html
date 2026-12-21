@@ -11,6 +11,7 @@
 <div class="card"><h2>{{ t.import_preview }}</h2>
   <div class="cards">
     <div class="card stat"><div class="l">{{ t.will_add }}</div><div class="v">{{ preview.added }}</div><div class="s">{{ t.of_them_matched }}: {{ preview.matched }}</div></div>
+    <div class="card stat"><div class="l">{{ t.numbers_cleaned }}</div><div class="v">{{ preview.cleaned }}</div><div class="s">{{ t.numbers_cleaned_about }}</div></div>
     <div class="card stat"><div class="l">{{ t.will_skip }}</div><div class="v">{{ preview.skipped }}</div><div class="s">{{ t.already_listed_n }}: {{ preview.already }}{% if preview.invalid_rows %} · {{ t.invalid_rows }}: {{ preview.invalid_rows|join:"، " }}{% endif %}</div></div>
   </div>
   <div class="actions">
@@ -19,7 +20,7 @@
   </div></div>
 {% endif %}
 {% if report %}
-<div class="ok" role="status">{{ t.import_done }} {{ t.added_n }}: {{ report.added }} ({{ t.of_them_matched }}: {{ report.matched }}) · {{ t.skipped_n }}: {{ report.skipped }}{% if report.invalid_rows %} · {{ t.invalid_rows }}: {{ report.invalid_rows|join:"، " }}{% endif %}</div>
+<div class="ok" role="status">{{ t.import_done }} {{ t.added_n }}: {{ report.added }} ({{ t.of_them_matched }}: {{ report.matched }}) · {{ t.skipped_n }}: {{ report.skipped }}{% if report.any_cleaned %} · {{ t.numbers_cleaned }}: {{ report.cleaned }}{% endif %}{% if report.invalid_rows %} · {{ t.invalid_rows }}: {{ report.invalid_rows|join:"، " }}{% endif %}</div>
 {% endif %}
 <div class="two">
   <div class="card"><h2>{{ t.add_one_worker }}</h2>
@@ -28,7 +29,7 @@
       <label for="ref">{{ t.institution_ref }}<input id="ref" name="ref" value="{{ values.ref }}" maxlength="100"></label>
       <button class="btn" type="submit">{{ t.add }}</button>
     </form></div>
-  <div class="card"><h2>{{ t.import_csv }}</h2><p class="note">{{ t.import_csv_about }}</p>
+  <div class="card"><h2>{{ t.import_csv }}</h2><p class="note">{{ t.import_csv_about }} {{ t.import_csv_tidy }}</p>
     <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="preview">
       <label for="file">{{ t.file }}<input id="file" type="file" name="file" accept=".csv,text/csv" required></label>
       <button class="btn ghost" type="submit">{{ t.preview }}</button>

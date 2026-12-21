@@ -11,7 +11,6 @@ management commands use (programmes.services, programmes.editing).
 """
 import hashlib
 import time
-import unicodedata
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
@@ -174,7 +173,8 @@ def _counts(fmt, result):
     s = result.summary
     return {"added": fmt.n(s["matched"] + s["not_registered_yet"]), "matched": fmt.n(s["matched"]),
             "skipped": fmt.n(s["already_listed"] + len(s["invalid_rows"])),
-            "already": fmt.n(s["already_listed"]), "invalid_rows": [fmt.n(n) for n in s["invalid_rows"]]}
+            "already": fmt.n(s["already_listed"]), "invalid_rows": [fmt.n(n) for n in s["invalid_rows"]],
+            "cleaned": fmt.n(s["cleaned"]), "any_cleaned": bool(s["cleaned"])}
 
 
 @panel_page("programme_eligible", section="programmes")
@@ -187,10 +187,7 @@ def eligible(request, admin, ctx, pk):
 
     if action == "add":
         ctx["values"] = request.POST
-        # Spaces and dashes typed by hand are dropped (and Arabic digits read): the number is then normalised and
-        # hashed by import_workers itself, so the fingerprint is the one an import of the same number makes.
-        phone = "".join(str(unicodedata.decimal(ch, ch)) for ch in request.POST.get("phone", "")
-                        if ch not in " -\u00a0")
+        phone = request.POST.get("phone", "").strip()  # tidied by import_workers, as in a CSV
         if not phone:
             ctx["errors"].add("phone", t["field_errors"]["required"])
         else:
