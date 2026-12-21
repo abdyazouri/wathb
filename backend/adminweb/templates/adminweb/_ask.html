@@ -1,0 +1,12 @@
+<div class="card" role="alertdialog" aria-labelledby="ask-q">
+  <h2>{{ t.confirm_title }}</h2>
+  <p id="ask-q">{{ ask.question }}</p>
+  <div class="actions">
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="{{ ask.action }}"><input type="hidden" name="confirm" value="1"><input type="hidden" name="token" value="{{ ask.token }}">
+      {% for k, v in ask.fields.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <button class="btn danger" type="submit">{{ ask.button }}</button>
+    </form>
+    <a class="btn ghost" href="{{ request.path }}">{{ t.cancel }}</a>
+  </div>
+</div>

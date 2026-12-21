@@ -33,6 +33,7 @@ from yawmiyati.request_ip import client_ip
 
 PAGES = [
     ("overview", "adminweb:overview"),
+    ("people", "adminweb:workers"),
     ("import", "adminweb:donations-import"),
     ("pilot", "adminweb:pilot-summary"),
     ("audit", "adminweb:audit-log"),
@@ -43,6 +44,7 @@ IMPORT_HELD_SECONDS = 30 * 60
 AUDIT_PER_PAGE = 50
 AUDIT_FILTERS = ("action", "model", "object", "actor", "from", "to", "hide_views")
 VIEW = "admin_web_view"
+FLASH = "adminweb_flash"  # one message for the next page, after an action (post, redirect, get)
 
 
 def _lang(request):
@@ -58,8 +60,9 @@ def _base(request):
     return {"t": t, "lang": lang, "dir": t["dir"], "fmt": Fmt(lang)}
 
 
-def panel_page(page):
-    """Signed-in admins only (adminweb.auth); every request is audited with the page and its filters."""
+def panel_page(page, section=None):
+    """Signed-in admins only (adminweb.auth); every request is audited with the page and its filters. section: the
+    nav entry the page belongs to (the page itself by default)."""
     def decorator(view):
         @wraps(view)
         def wrapper(request, *args, **kwargs):
@@ -69,9 +72,9 @@ def panel_page(page):
             ctx = _base(request)
             filters = {k: v[:100] for k, v in request.GET.items() if v and k != "lang"}
             auth.audit(request, VIEW, actor=admin, object_id=page, page=page, method=request.method, filters=filters)
-            ctx.update(admin=admin, page=page,
-                       nav=[{"name": name, "label": ctx["t"]["nav"][name], "url": reverse(url), "current": name == page}
-                            for name, url in PAGES])
+            ctx.update(admin=admin, page=page, flash=request.session.pop(FLASH, None),
+                       nav=[{"name": name, "label": ctx["t"]["nav"][name], "url": reverse(url),
+                             "current": name == (section or page)} for name, url in PAGES])
             return view(request, admin, ctx, *args, **kwargs)
         return wrapper
     return decorator
