@@ -19,6 +19,7 @@
   {% endif %}
   <button class="btn" type="submit">{{ t.filter }}</button>
   <a class="btn ghost" href="{{ request.path }}">{{ t.clear }}</a>
+  <a class="btn ghost" href="{% if kind == 'workers' %}{% url 'adminweb:worker-new' %}{% else %}{% url 'adminweb:business-new' %}{% endif %}">{% if kind == "workers" %}{{ t.new_worker }}{% else %}{{ t.new_business }}{% endif %}</a>
 </form>
 {% if rows %}
 <div class="frame"><table>
