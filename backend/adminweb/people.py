@@ -1,0 +1,287 @@
+"""«الناس» in the admin web panel: workers and businesses, with the actions the app has, through the same functions
+as the app's API, so each writes the same audit event with the same fields.
+
+- Shown: what the app's admin screens show, no more. A worker: name, verified or not, phone, city; «محفظة الأجر»: the
+  assignments whose wage is not declared paid yet (job, business, day, the frozen wallet). A business: the list's
+  name, status, email and city; its page: trade name, registration number, email, city, address, contact name and
+  phone, verification date, the reason it was stopped.
+- Actions: a worker is verified, suspended, given a temporary password, or has the wallet on one assignment changed
+  (reason required); a business is approved, rejected, suspended (reason required for both) or reactivated, by its
+  status as in the app, or given a temporary password.
+- An action that cannot simply be undone (suspending, rejecting, a temporary password, a wallet change) asks first,
+  with the person's name in the question. The confirmation carries a one-time token kept in the session: a refresh
+  or a second press does nothing. Other actions post, then redirect.
+"""
+import datetime
+import secrets
+
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.urls import reverse
+
+from accounts import wage_wallet
+from accounts.models import BusinessProfile, VerificationStatus, WalletProvider, WorkerProfile
+from accounts.passwords import reset_password_by_admin
+from accounts.utils import normalize_phone
+from accounts.views import BUSINESS_ACTIONS, suspend_worker, verify_worker
+from accounts.wage_wallet_api import PayeeWalletError, change_payee_wallet, payable_assignments
+from adminweb.views import FLASH, panel_page
+from yawmiyati.request_ip import client_ip
+
+PER_PAGE = 25
+CONFIRMS = "adminweb_confirm"
+# As the app (android AdminBusinessActions.forStatus): an approved business can only be suspended.
+BUSINESS_CHOICES = {
+    VerificationStatus.APPROVED: ["suspend"],
+    VerificationStatus.REJECTED: ["approve"],
+    VerificationStatus.SUSPENDED: ["approve"],
+    VerificationStatus.PENDING: ["approve", "reject"],
+}
+NEEDS_REASON = {"reject", "suspend"}
+ASKS_FIRST = {"suspend", "reject", "reset", "wallet"}
+
+
+def local_phone(e164):
+    """+970599123456 → 0599123456, as the app shows numbers."""
+    return "0" + e164[4:] if e164 and e164[:4] in ("+970", "+972") else (e164 or "")
+
+
+def _search_phone(q):
+    digits = q.replace(" ", "")
+    return digits.lstrip("0") if digits.isdigit() else q
+
+
+def _page(request, rows):
+    paginator = Paginator(rows, PER_PAGE)
+    return paginator, paginator.get_page(request.GET.get("page"))
+
+
+def _links(request, page, keep):
+    from urllib.parse import urlencode
+
+    def link(n):
+        return "?" + urlencode({**keep, "page": n})
+    return (link(page.previous_page_number()) if page.has_previous() else None,
+            link(page.next_page_number()) if page.has_next() else None)
+
+
+# ── the one-time confirmation token ─────────────────────────────────────────────
+
+def _ask(request, what):
+    """A token for one confirmation of `what` ("worker:12:suspend"); the last 20 are kept."""
+    held = request.session.get(CONFIRMS, {})
+    token = secrets.token_urlsafe(16)
+    held = dict(list(held.items())[-19:])
+    held[token] = what
+    request.session[CONFIRMS] = held
+    return token
+
+
+def _confirmed(request, what):
+    """True once for a token issued for `what`."""
+    held = dict(request.session.get(CONFIRMS, {}))
+    token = request.POST.get("token", "")
+    if held.get(token) != what:
+        return False
+    del held[token]
+    request.session[CONFIRMS] = held
+    return True
+
+
+def _done(request, url, text, kind="ok"):
+    request.session[FLASH] = {"kind": kind, "text": text}
+    return redirect(url)
+
+
+# ── workers ─────────────────────────────────────────────────────────────────────
+
+@panel_page("workers", section="people")
+def workers(request, admin, ctx):
+    t, fmt = ctx["t"], ctx["fmt"]
+    q = request.GET.get("q", "").strip()[:100]
+    verified = request.GET.get("verified", "")
+    rows = WorkerProfile.objects.select_related("user").order_by("-id")
+    if verified in ("yes", "no"):
+        rows = rows.filter(user__is_verified=verified == "yes")
+    if q:
+        rows = rows.filter(Q(full_name__icontains=q) | Q(user__phone__icontains=_search_phone(q)))
+    paginator, page = _page(request, rows)
+    prev_url, next_url = _links(request, page, {k: v for k, v in {"q": q, "verified": verified}.items() if v})
+    ctx.update(q=q, verified=verified, kind="workers", prev_url=prev_url, next_url=next_url,
+               page_line=t["people_page"].format(page=fmt.n(page.number), pages=fmt.n(paginator.num_pages),
+                                                 count=fmt.n(paginator.count)),
+               rows=[{"url": reverse("adminweb:worker", args=[w.pk]), "name": w.full_name,
+                      "verified": w.user.is_verified, "phone": local_phone(w.user.phone),
+                      "city": w.location_city or ""} for w in page.object_list])
+    return render(request, "adminweb/people_list.html", ctx)
+
+
+def _providers():
+    """The providers the admin may choose now (only Jawwal Pay until the apps show the others)."""
+    allowed = WalletProvider.values if wage_wallet.enabled() else [WalletProvider.JAWWAL_PAY]
+    return [(value, wage_wallet.provider_name(value)) for value in allowed]
+
+
+@panel_page("worker", section="people")
+def worker(request, admin, ctx, pk):
+    t, fmt = ctx["t"], ctx["fmt"]
+    profile = WorkerProfile.objects.select_related("user").filter(pk=pk).first()
+    if profile is None:
+        raise Http404
+    here = reverse("adminweb:worker", args=[pk])
+    name = profile.full_name
+    action = request.POST.get("action") if request.method == "POST" else None
+    ctx.update(error=None, ask=None, temporary_password=None)
+
+    # As the app: «توثيق» for an unverified worker, «إيقاف» for a verified one; a stale page changes nothing.
+    if action in ("verify", "suspend") and (action == "verify") == profile.user.is_verified:
+        return _done(request, here, t["status_changed"], "warn")
+
+    if action == "verify":
+        with transaction.atomic():
+            verify_worker(admin, profile)
+        return _done(request, here, t["worker_verified"].format(name=name))
+
+    if action in ("suspend", "reset"):
+        what = f"worker:{pk}:{action}"
+        if request.POST.get("confirm") != "1":
+            ctx["ask"] = {"action": action, "token": _ask(request, what),
+                          "question": t[f"ask_{action}"].format(name=name), "button": t[f"do_{action}"]}
+        elif not _confirmed(request, what):
+            return _done(request, here, t["already_done"], "warn")
+        elif action == "suspend":
+            with transaction.atomic():
+                suspend_worker(admin, profile)
+            return _done(request, here, t["worker_suspended"].format(name=name))
+        elif not profile.user.is_active:
+            ctx["error"] = t["inactive"]
+        else:  # shown on this answer only (no redirect: the password is never kept)
+            ctx["temporary_password"] = reset_password_by_admin(admin, profile.user, ip_address=client_ip(request))
+            ctx["reset_for"] = t["reset_done"].format(name=name)
+
+    if action == "wallet":
+        assignment = request.POST.get("assignment", "")
+        provider = request.POST.get("provider", WalletProvider.JAWWAL_PAY)
+        note = request.POST.get("note", "").strip()
+        what = f"worker:{pk}:wallet:{assignment}:{provider}:{request.POST.get('wallet', '')}:{note}"
+        if request.POST.get("confirm") != "1":
+            try:
+                wallet = normalize_phone(str(request.POST.get("wallet", "")))
+            except ValueError as exc:
+                ctx["error"] = str(exc)
+                wallet = None
+            if wallet and not note:
+                ctx["error"] = t["wallet_note_required"]
+            row = next((r for r in payable_assignments(profile) if r["assignment"] == assignment), None)
+            if row is None:
+                ctx["error"] = t["wallet_not_payable"]
+            if ctx["error"] is None:
+                ctx["ask"] = {"action": "wallet", "token": _ask(request, what), "button": t["do_wallet"],
+                              "question": t["ask_wallet"].format(
+                                  name=name, job=row["job_title"],
+                                  wallet=f"{wage_wallet.provider_name(provider)} {local_phone(wallet)}"),
+                              "fields": {"assignment": assignment, "provider": provider,
+                                         "wallet": request.POST.get("wallet", ""), "note": note}}
+        elif not _confirmed(request, what):
+            return _done(request, here, t["already_done"], "warn")
+        else:
+            try:
+                _, wallet, provider = change_payee_wallet(admin, assignment, provider, request.POST.get("wallet"),
+                                                          note, ip=client_ip(request))
+            except PayeeWalletError as exc:
+                ctx["error"] = exc.detail
+            else:
+                return _done(request, here, t["wallet_done"].format(
+                    wallet=f"{wage_wallet.provider_name(provider)} {local_phone(wallet)}"))
+
+    ctx.update(kind="workers", person={"name": name, "verified": profile.user.is_verified,
+                                        "phone": local_phone(profile.user.phone), "city": profile.location_city or ""},
+               providers=_providers(),
+               payable=[{**r, "work_day": fmt.date(datetime.date.fromisoformat(r["work_date"])),
+                         "wallet_line": f"{r['worker_wallet_provider_name']} {local_phone(r['worker_wallet'])}"}
+                        for r in payable_assignments(profile)])
+    return render(request, "adminweb/worker.html", ctx, status=400 if ctx["error"] else 200)
+
+
+# ── businesses ──────────────────────────────────────────────────────────────────
+
+@panel_page("businesses", section="people")
+def businesses(request, admin, ctx):
+    t, fmt = ctx["t"], ctx["fmt"]
+    q = request.GET.get("q", "").strip()[:100]
+    wanted = request.GET.get("status", "")
+    rows = BusinessProfile.objects.select_related("user").order_by("-id")
+    if wanted in VerificationStatus.values:
+        rows = rows.filter(verification_status=wanted)
+    if q:
+        rows = rows.filter(Q(legal_name__icontains=q) | Q(trade_name__icontains=q) | Q(user__email__icontains=q) | Q(user__phone__icontains=_search_phone(q))
+                           | Q(contact_phone__icontains=_search_phone(q)))
+    paginator, page = _page(request, rows)
+    prev_url, next_url = _links(request, page, {k: v for k, v in {"q": q, "status": wanted}.items() if v})
+    ctx.update(q=q, status=wanted, kind="businesses", prev_url=prev_url, next_url=next_url,
+               statuses=[(value, t["business_status"][value]) for value in VerificationStatus.values],
+               page_line=t["people_page"].format(page=fmt.n(page.number), pages=fmt.n(paginator.num_pages),
+                                                 count=fmt.n(paginator.count)),
+               rows=[{"url": reverse("adminweb:business", args=[b.pk]), "name": b.legal_name,
+                      "status": b.verification_status, "status_label": t["business_status"][b.verification_status],
+                      "email": b.user.email or "", "city": b.location_city or ""} for b in page.object_list])
+    return render(request, "adminweb/people_list.html", ctx)
+
+
+@panel_page("business", section="people")
+def business(request, admin, ctx, pk):
+    t, fmt = ctx["t"], ctx["fmt"]
+    bp = BusinessProfile.objects.select_related("user").filter(pk=pk).first()
+    if bp is None:
+        raise Http404
+    here = reverse("adminweb:business", args=[pk])
+    name = bp.legal_name
+    action = request.POST.get("action") if request.method == "POST" else None
+    reason = request.POST.get("reason", "").strip()[:500]
+    ctx.update(error=None, ask=None, temporary_password=None)
+
+    if action in ("approve", "reject", "suspend"):
+        what = f"business:{pk}:{action}:{reason}"
+        if action not in BUSINESS_CHOICES.get(bp.verification_status, []):
+            return _done(request, here, t["status_changed"], "warn")
+        if action in NEEDS_REASON and not reason:
+            ctx["error"] = t["reason_required"]
+        elif action in ASKS_FIRST and request.POST.get("confirm") != "1":
+            ctx["ask"] = {"action": action, "token": _ask(request, what), "button": t[f"do_business_{action}"],
+                          "question": t[f"ask_business_{action}"].format(name=name), "fields": {"reason": reason}}
+        elif action in ASKS_FIRST and not _confirmed(request, what):
+            return _done(request, here, t["already_done"], "warn")
+        else:
+            with transaction.atomic():
+                BUSINESS_ACTIONS[action](admin, bp, reason)
+            return _done(request, here, t[f"business_{action}_done"].format(name=name))
+
+    if action == "reset":
+        what = f"business:{pk}:reset"
+        if request.POST.get("confirm") != "1":
+            ctx["ask"] = {"action": "reset", "token": _ask(request, what), "button": t["do_reset"],
+                          "question": t["ask_reset"].format(name=name)}
+        elif not _confirmed(request, what):
+            return _done(request, here, t["already_done"], "warn")
+        elif not bp.user.is_active:
+            ctx["error"] = t["inactive"]
+        else:
+            ctx["temporary_password"] = reset_password_by_admin(admin, bp.user, ip_address=client_ip(request))
+            ctx["reset_for"] = t["reset_done"].format(name=name)
+
+    labels = t["business_fields"]
+    fields = [(labels["trade_name"], bp.trade_name), (labels["registration_number"], bp.registration_number),
+              (labels["email"], bp.user.email), (labels["city"], bp.location_city),
+              (labels["address"], bp.location_address), (labels["contact_name"], bp.contact_name),
+              (labels["contact_phone"], local_phone(bp.contact_phone) if bp.contact_phone else ""),
+              (labels["verified_at"], fmt.date(bp.verified_at.date()) if bp.verified_at else ""),
+              (labels["suspension_reason"], bp.suspension_reason)]
+    ctx.update(kind="businesses", person={"name": name, "status": bp.verification_status,
+                                           "status_label": t["business_status"][bp.verification_status]},
+               fields=[(label, value) for label, value in fields if value],
+               choices=[{"action": a, "label": t["business_actions"][bp.verification_status if a == "approve" else a],
+                         "reason": a in NEEDS_REASON} for a in BUSINESS_CHOICES.get(bp.verification_status, [])])
+    return render(request, "adminweb/business.html", ctx, status=400 if ctx["error"] else 200)

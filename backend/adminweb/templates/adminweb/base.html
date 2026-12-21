@@ -73,6 +73,8 @@
   .btn { font: inherit; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px;
          border-radius: 10px; border: 1px solid var(--primary); background: var(--primary); color: #fff; cursor: pointer; text-decoration: none; font-weight: 600; }
   .btn.ghost { background: #fff; color: var(--primary); }
+  .btn.danger { background: var(--dispute); border-color: var(--dispute); color: #fff; }
+  .btn.danger-text { color: var(--dispute); border-color: var(--dispute); }
   .btn[disabled] { background: var(--wait-bg); border-color: var(--wait-bg); color: var(--wait); cursor: not-allowed; }
   details.pay summary { list-style: none; } details.pay summary::-webkit-details-marker { display: none; }
   details.pay form { margin-top: 8px; display: grid; gap: 8px; min-width: 260px; white-space: normal; }
@@ -129,7 +131,7 @@
     <a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{% include "adminweb/_icon.html" with name=item.name %}<span>{{ item.label }}</span></a>
     {% endfor %}
   </nav>
-  <main id="main">{% block content %}{% endblock %}</main>
+  <main id="main">{% if flash %}<div class="{% if flash.kind == 'ok' %}ok{% else %}warnbox{% endif %}" role="status">{{ flash.text }}</div>{% endif %}{% block content %}{% endblock %}</main>
 </div>
 {% endblock %}
 </body>

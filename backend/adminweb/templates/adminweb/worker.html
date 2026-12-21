@@ -1,0 +1,38 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ person.name }}{% endblock %}
+{% block content %}
+{% include "adminweb/_people_tabs.html" %}
+<h1>{{ person.name }}</h1>
+<p class="meta">{% if person.verified %}<span class="badge ack">{{ t.verified_yes }}</span>{% else %}<span class="badge wait">{{ t.verified_no }}</span>{% endif %} · <span dir="ltr">{{ person.phone }}</span>{% if person.city %} · {{ person.city }}{% endif %}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% include "adminweb/_temporary_password.html" %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+<div class="card"><div class="actions">
+  {% if person.verified %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="suspend"><button class="btn ghost danger-text" type="submit">{{ t.suspend }}</button></form>
+  {% else %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="verify"><button class="btn" type="submit">{{ t.verify }}</button></form>
+  {% endif %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><button class="btn ghost" type="submit">{{ t.reset_password }}</button></form>
+</div></div>
+<div class="card">
+  <h2>{{ t.wallet_title }}</h2>
+  <p class="meta">{{ t.wallet_intro }}</p>
+  {% for a in payable %}
+  <div class="card">
+    <b>{{ a.job_title }}</b>
+    <p class="note" style="margin:2px 0">{{ a.business }} · {{ a.work_day }}</p>
+    <p style="margin:2px 0">{{ t.wallet_label }} <span dir="ltr">{{ a.wallet_line }}</span></p>
+    <details class="pay"><summary class="btn ghost">{{ t.wallet_change }}</summary>
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="wallet"><input type="hidden" name="assignment" value="{{ a.assignment }}">
+        {% if providers|length > 1 %}<label>{{ t.wallet_provider }}<select name="provider">{% for value, label in providers %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="provider" value="{{ providers.0.0 }}">{% endif %}
+        <label>{{ t.wallet_number }}<input name="wallet" inputmode="tel" required dir="ltr"></label>
+        <label>{{ t.wallet_note }}<input name="note" required></label>
+        <button class="btn" type="submit">{{ t.wallet_change }}</button>
+      </form>
+    </details>
+  </div>
+  {% empty %}<p class="note">{{ t.wallet_empty }}</p>{% endfor %}
+</div>
+{% endblock %}

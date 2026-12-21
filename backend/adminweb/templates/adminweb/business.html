@@ -1,0 +1,21 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ person.name }}{% endblock %}
+{% block content %}
+{% include "adminweb/_people_tabs.html" %}
+<h1>{{ person.name }}</h1>
+<p class="meta">{{ t.col_status }}: {% include "adminweb/_business_status.html" with status=person.status label=person.status_label %}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% include "adminweb/_temporary_password.html" %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+{% if fields %}<div class="card"><dl class="fields">{% for label, value in fields %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></div>{% endif %}
+{% if choices %}
+<div class="card">
+  <h2>{{ t.change_status }}</h2>
+  <form method="post" class="filters">{% csrf_token %}
+    <label for="reason">{{ t.reason }}<input id="reason" name="reason" maxlength="500"><small>{{ t.reason_hint }}</small></label>
+    {% for c in choices %}<button class="btn{% if c.action != 'approve' %} ghost danger-text{% endif %}" type="submit" name="action" value="{{ c.action }}">{{ c.label }}</button>{% endfor %}
+  </form>
+</div>
+{% endif %}
+<div class="card"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><button class="btn ghost" type="submit">{{ t.reset_password }}</button></form></div>
+{% endblock %}

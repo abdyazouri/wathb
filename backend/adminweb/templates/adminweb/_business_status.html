@@ -1,0 +1,1 @@
+<span class="badge {% if status == 'APPROVED' %}ack{% elif status == 'PENDING' %}other{% elif status == 'SUSPENDED' or status == 'REJECTED' %}dispute{% else %}wait{% endif %}">{{ label }}</span>
