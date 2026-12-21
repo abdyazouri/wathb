@@ -40,7 +40,7 @@ class SchedulerLineTests(PanelBase):
         self.beat(31 * MIN)
         s = self.line()
         self.assertEqual(s["state"], "alarm")
-        self.assertIn("run_cycle", s["lines"][0])
+        self.assertIn("/internal/cycle/", s["lines"][0])
         self.assertIn("نصف ساعة", s["lines"][0])
 
     def test_no_beat_yet_a_stuck_run_and_failed_steps(self):
@@ -69,7 +69,7 @@ class WeeklyCheckLineTests(PanelBase):
     def test_a_missed_check_alarms_even_while_the_scheduler_beats(self):
         s = self.line()
         self.assertEqual(s["state"], "alarm")
-        self.assertIn("run_cycle", s["lines"][1])
+        self.assertIn("/internal/cycle/", s["lines"][1])
         self.assertEqual(s["last"], "لم يُجرِ فحصًا أسبوعيًا بعد.")
         self.assertEqual(self.line(10 * MIN)["state"], "ok")  # within the grace
 
