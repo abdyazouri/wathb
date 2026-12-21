@@ -373,3 +373,106 @@ def supported_note(job):
     if programme is None or programme.eligibility != Eligibility.OPEN:
         return None
     return f"هذه الفرصة مدعومة من {programme.institution.name}."
+
+
+# ── changing institutions, members and eligible workers (the admin web panel) ────
+
+INSTITUTION_FIELDS = ("name", "kind", "notes")
+MEMBER_FIELDS = ("role", "display_name", "language")
+
+
+def _changes(obj, values):
+    return {k: [str(getattr(obj, k)), str(v)] for k, v in values.items() if getattr(obj, k) != v}
+
+
+def update_institution(institution, values, actor=None, ip=None):
+    """name, kind, notes. The kind does not change once the institution has a programme (a fund programme's path
+    follows it). Returns the changes; raises ValueError("kind_locked")."""
+    if "kind" in values and values["kind"] != institution.kind and institution.programmes.exists():
+        raise ValueError("kind_locked")
+    changes = _changes(institution, values)
+    for k, v in values.items():
+        setattr(institution, k, v)
+    institution.save()
+    if changes:
+        audit(actor, "institution_updated", "Institution", institution.pk, ip=ip, changes=changes)
+    return changes
+
+
+def institution_delete_blocker(institution):
+    """Why the institution cannot be deleted (the database protects these), or None."""
+    if institution.programmes.exists():
+        return "programmes"
+    if institution.members.exists():
+        return "members"
+    if institution.campaigns.exists():
+        return "campaigns"
+    return None
+
+
+def delete_institution(institution, actor=None, ip=None):
+    blocker = institution_delete_blocker(institution)
+    if blocker:
+        raise ValueError(blocker)
+    pk, name = institution.pk, institution.name
+    institution.delete()
+    audit(actor, "institution_deleted", "Institution", pk, ip=ip, name=name)
+
+
+def update_member(member, values, actor=None, ip=None):
+    """role, display_name, language. Returns the changes."""
+    changes = _changes(member, values)
+    for k, v in values.items():
+        setattr(member, k, v)
+    member.save(update_fields=list(values) or None)
+    if changes:
+        audit(actor, "institution_member_updated", "InstitutionMember", member.pk, ip=ip,
+              institution_id=member.institution_id, changes=changes)
+    return changes
+
+
+def remove_member(member, actor=None, ip=None):
+    """The member's account stops working at once (signed out on the next request; no new link opens it). The
+    record stays, so the audit trail still names who did what."""
+    member.user.is_active = False
+    member.user.save(update_fields=["is_active"])
+    audit(actor, "institution_member_removed", "InstitutionMember", member.pk, ip=ip,
+          institution_id=member.institution_id)
+
+
+class _Rollback(Exception):
+    pass
+
+
+def preview_import(programme, csv_text):
+    """What import_workers would do with this CSV, computed by running it and rolling everything back: the same
+    hashing, matching and counting, nothing kept. Raises ValueError as import_workers does."""
+    holder = {}
+    try:
+        with transaction.atomic():
+            holder["result"] = import_workers(programme, csv_text)
+            raise _Rollback
+    except _Rollback:
+        pass
+    return holder["result"]
+
+
+def add_eligible_worker(programme, phone, reference="", actor=None, ip=None):
+    """One worker by phone: import_workers with one row, so the number is hashed and matched exactly as an import
+    does. Returns the ImportResult (its invalid_rows non-empty when the number is not a Palestinian mobile)."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["phone", "ref"])
+    writer.writerow([phone, reference])
+    return import_workers(programme, out.getvalue(), actor=actor, ip=ip)
+
+
+def remove_eligible_worker(eligible, actor=None, ip=None):
+    """Only one not matched to a registered worker yet (and not given a pseudonym by a task). Raises
+    ValueError("matched")."""
+    if eligible.worker_id is not None or eligible.via_task:
+        raise ValueError("matched")
+    pk, programme_id, reference = eligible.pk, eligible.programme_id, eligible.reference
+    eligible.delete()
+    audit(actor, "eligible_worker_removed", "EligibleWorker", pk, ip=ip, programme_id=programme_id,
+          reference=reference)
