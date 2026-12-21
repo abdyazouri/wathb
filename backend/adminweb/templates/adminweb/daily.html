@@ -1,0 +1,42 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.programme_tabs.daily }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.programmes }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+<p class="meta">{{ t.daily_about }}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+<form method="get" class="filters">
+  <label for="from">{{ t.f_from }}<input id="from" type="date" name="from" value="{{ start }}"></label>
+  <label for="to">{{ t.f_to }}<input id="to" type="date" name="to" value="{{ end }}"></label>
+  <label for="programme">{{ t.check_programme }}<select id="programme" name="programme"><option value="">{{ t.all }}</option>{% for pk, name in programmes %}<option value="{{ pk }}"{% if programme == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <button class="btn" type="submit">{{ t.filter }}</button>
+  <a class="btn ghost" href="{{ file_url }}">{{ t.ready_file }}</a>
+</form>
+{% for g in groups %}
+<h2>{{ g.date }}</h2>
+{% for d in g.days %}
+<div class="card">
+  <div class="actions" style="justify-content:space-between"><b>{{ d.business.name }} · {{ d.programme.name }}</b>
+    <span class="badge {% if d.state == 'PAID' %}ack{% elif d.state == 'READY' %}other{% elif d.state == 'HELD' %}dispute{% else %}wait{% endif %}">{{ d.state_text }}</span></div>
+  <p class="note" style="margin:4px 0">{{ t.daily_confirmed }}: {{ d.confirmed_text }} · {{ t.daily_counted }}: {{ d.counted_text }} · {{ t.daily_rate }}: {{ d.rate_text }} · {{ t.col_amount }}: <b>{{ d.amount_text }}</b></p>
+  {% if d.wallet_text %}<p class="note" style="margin:4px 0">{{ t.daily_wallet }}: <span dir="ltr">{{ d.wallet_text }}</span></p>{% elif d.state == 'READY' %}<p class="warnbox">{{ t.daily_no_wallet }}</p>{% endif %}
+  {% if d.blocked_reason %}<p class="warnbox">{{ d.blocked_reason }}</p>{% endif %}
+  {% if d.payment %}<p class="note" style="margin:4px 0">{{ t.daily_paid_ref }}: <span dir="ltr">{{ d.payment.reference }}</span> · {{ d.payment.business_status_display }}{% if d.payment.admin_resolved_at %} · {{ t.daily_resolved }}: {{ d.payment.admin_resolution_notes }}{% endif %}</p>
+    {% if d.payment.business_status == 'NOT_RECEIVED' and not d.payment.admin_resolved_at %}
+    <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="resolve"><input type="hidden" name="payment" value="{{ d.payment.id }}">
+      <label>{{ t.resolve_notes }}<input name="notes" required></label><button class="btn ghost" type="submit">{{ t.do_resolve }}</button></form>
+    {% endif %}
+  {% endif %}
+  {% if d.can_pay %}
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="pay"><input type="hidden" name="programme" value="{{ d.programme_id }}"><input type="hidden" name="business" value="{{ d.business_id }}"><input type="hidden" name="date" value="{{ d.date }}">
+    <label>{{ t.pay_reference }}<input name="reference" required dir="ltr"></label><button class="btn" type="submit">{{ t.do_pay }} ({{ d.amount_text }})</button></form>
+  {% endif %}
+  <details><summary>{{ t.daily_workers }} ({{ d.workers|length }})</summary>
+    <ul>{% for w in d.workers %}<li>{{ w.name|default:t.a_worker }} · {{ w.status_text }}{% if w.call %} · {{ t.daily_call }} <span dir="ltr">{{ w.call.phone }}</span>{% endif %}{% if w.reminder_sms %} · <small>{{ w.reminder_sms.display }}</small>{% endif %}
+      {% if w.can_absent %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="absent"><input type="hidden" name="assignment" value="{{ w.assignment_id }}"><button class="btn ghost danger-text" type="submit">{{ t.do_absent }}</button></form>{% endif %}</li>{% endfor %}</ul>
+  </details>
+</div>
+{% endfor %}
+{% empty %}<div class="card"><p class="note">{{ t.no_days }}</p></div>{% endfor %}
+{% endblock %}

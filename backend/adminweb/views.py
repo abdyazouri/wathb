@@ -35,6 +35,8 @@ PAGES = [
     ("overview", "adminweb:overview"),
     ("people", "adminweb:workers"),
     ("fund", "adminweb:fund-campaigns"),
+    ("programmes", "adminweb:programmes"),
+    ("institutions", "adminweb:institutions"),
     ("pilot", "adminweb:pilot-summary"),
     ("audit", "adminweb:audit-log"),
 ]
@@ -166,6 +168,52 @@ def logout_view(request):
 
 # ── overview ────────────────────────────────────────────────────────────────────
 
+SCHEDULER_GRACE = datetime.timedelta(minutes=30)  # the scheduler runs every 15 minutes: two intervals
+
+
+def scheduler_status(t, fmt):
+    """Whether the scheduler (manage.py run_cycle) is running, from its heartbeat (yawmiyati.cycle, written at the
+    start and the end of every run), and the fund's weekly check. The panel never runs that work itself, so a stopped
+    scheduler shows here within about SCHEDULER_GRACE: no heartbeat for longer, a run that started and never finished,
+    or none yet. Also an alarm when the check now due has not run past the grace while the scheduler beats. Reads
+    only."""
+    from fund import weekly
+    from fund.models import CheckTrigger, WeeklyCheck
+    from yawmiyati import cycle
+    now = timezone.now()
+
+    def when(dt):
+        local = timezone.localtime(dt)
+        return f"{fmt.date(local.date())} {fmt.n(local.strftime('%H:%M'))}"
+
+    beat = cycle.heartbeat()
+    if beat is None:
+        state, beat_line = "alarm", t["hb_never"]
+    elif beat.finished_at is None and now - beat.started_at > SCHEDULER_GRACE:
+        state, beat_line = "alarm", t["hb_stuck"].format(when=when(beat.started_at))
+    elif now - (beat.finished_at or beat.started_at) > SCHEDULER_GRACE:
+        state, beat_line = "alarm", t["hb_stale"].format(when=when(beat.finished_at or beat.started_at))
+    elif beat.steps_failed:
+        state, beat_line = "warn", t["hb_failed_steps"].format(when=when(beat.finished_at or beat.started_at),
+                                                               n=fmt.n(beat.steps_failed))
+    else:
+        state, beat_line = "ok", t["hb_ok"].format(when=when(beat.finished_at or beat.started_at))
+
+    moment, target = weekly.check_moment(now)
+    current = WeeklyCheck.objects.filter(target_week=target).first()
+    if current and current.trigger == CheckTrigger.SCHEDULE:
+        check_line = t["scheduler_ok"]
+    elif current:  # the app's backup or the admin ran it first; the heartbeat says whether the scheduler lives
+        check_line = t["scheduler_other"].format(trigger=current.get_trigger_display())
+    elif now - moment > SCHEDULER_GRACE:
+        state, check_line = "alarm", t["scheduler_missed"].format(moment=when(moment))
+    else:
+        check_line = t["scheduler_soon"].format(moment=when(moment))
+    last = WeeklyCheck.objects.filter(trigger=CheckTrigger.SCHEDULE).order_by("-run_at").first()
+    return {"state": state, "lines": [beat_line, check_line],
+            "last": t["scheduler_last"].format(when=when(last.run_at)) if last else t["scheduler_never"]}
+
+
 @panel_page("overview")
 def overview(request, admin, ctx):
     t, fmt = ctx["t"], ctx["fmt"]
@@ -178,6 +226,7 @@ def overview(request, admin, ctx):
         ("audit_day", AuditEvent.objects.filter(timestamp__gte=timezone.now() - datetime.timedelta(days=1)).count()),
     ]
     ctx.update(
+        scheduler=scheduler_status(t, fmt),
         counts=[{"label": t["counts"][key], "value": fmt.n(value)} for key, value in counts],
         last_donation=t["last_donation"].format(when=fmt.date(timezone.localtime(latest).date())) if latest else "",
         sections=[{"name": name, "label": t["nav"][name], "about": t["sections"][name], "url": reverse(url)}

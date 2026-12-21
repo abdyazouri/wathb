@@ -7,23 +7,15 @@ POST   admin/observers/<id>/link/  a new one-time set-password link
 
 ADMIN role only. Every action goes to the audit log; links never do.
 """
-from django.db import transaction
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import BusinessProfile
 from accounts.permissions import IsAdminRole
-from audit.models import AuditEvent
+from observers import admin_actions
 from observers.audit import client_ip
 from observers.models import ObserverLanguage, ObserverLevel, ObserverProfile
-from observers.services import create_observer
-from observers.tokens import set_password_link
-
-
-def _audit(request, action, profile, **details):
-    AuditEvent.objects.create(actor=request.user, action=action, model_name="ObserverProfile",
-                              object_id=str(profile.pk), details=details, ip_address=client_ip(request))
 
 
 class ObserverSerializer(serializers.ModelSerializer):
@@ -87,15 +79,9 @@ class ObserverListCreateView(APIView):
         s.is_valid(raise_exception=True)
         d = s.validated_data
         try:
-            profile, link = create_observer(
-                name=d["name"], organisation=d["organisation"], email=d["email"], level=d["level"],
-                language=d["language"], expires_at=d["expires_at"], business_ids=d["business_ids"] or None,
-                start_date=d.get("start_date"), end_date=d.get("end_date"), created_by=request.user,
-            )
+            profile, link = admin_actions.create(d, request.user, ip=client_ip(request))
         except ValueError:
             return Response({"detail": "يوجد حساب بهذا البريد الإلكتروني."}, status=status.HTTP_409_CONFLICT)
-        _audit(request, "observer_created", profile, level=profile.level, language=profile.language,
-               expires_at=str(profile.expires_at), all_businesses=profile.scope.all_businesses)
         # The link is returned this once and is never stored or logged.
         return Response({"observer": ObserverSerializer(profile).data, "set_password_link": link,
                          "link_valid_hours": 48}, status=status.HTTP_201_CREATED)
@@ -114,20 +100,7 @@ class ObserverDetailView(APIView):
         d = s.validated_data
         if not d:
             return Response({"detail": "لا يوجد ما يُعدَّل."}, status=status.HTTP_400_BAD_REQUEST)
-        changes = {}
-        with transaction.atomic():
-            if "expires_at" in d:
-                changes["expires_at"] = [str(profile.expires_at), str(d["expires_at"])]
-                profile.expires_at = d["expires_at"]
-            if "level" in d:
-                changes["level"] = [profile.level, d["level"]]
-                profile.level = d["level"]
-            profile.save()
-            if "is_active" in d:
-                changes["is_active"] = [profile.user.is_active, d["is_active"]]
-                profile.user.is_active = d["is_active"]  # inactive: signed out on the next request
-                profile.user.save(update_fields=["is_active"])
-        _audit(request, "observer_updated", profile, changes=changes)
+        admin_actions.update(profile, d, request.user, ip=client_ip(request))
         return Response(ObserverSerializer(profile).data)
 
 
@@ -139,5 +112,5 @@ class ObserverLinkView(APIView):
             profile = ObserverProfile.objects.select_related("user").get(pk=pk)
         except ObserverProfile.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        _audit(request, "observer_link_issued", profile)
-        return Response({"set_password_link": set_password_link(profile.user), "link_valid_hours": 48})
+        return Response({"set_password_link": admin_actions.new_link(profile, request.user, ip=client_ip(request)),
+                         "link_valid_hours": 48})

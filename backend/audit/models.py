@@ -53,3 +53,16 @@ class ClientError(models.Model):
 
     class Meta:
         ordering = ["-last_seen"]
+
+
+class SchedulerHeartbeat(models.Model):
+    """One row per scheduled job (yawmiyati.cycle: "run_cycle"), written at the start and the end of every run, whether
+    or not it did anything, so a stopped scheduler shows within one interval (the admin web panel's overview)."""
+
+    name = models.CharField(max_length=40, unique=True)
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField(null=True, blank=True, help_text="Empty while a run is under way or if it died.")
+    steps_failed = models.PositiveSmallIntegerField(default=0, help_text="Steps of the last finished run that failed.")
+
+    def __str__(self):
+        return f"{self.name} {self.started_at:%Y-%m-%d %H:%M}"

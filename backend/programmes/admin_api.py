@@ -26,7 +26,6 @@ from programmes.models import (
     ProgrammeBusiness, ProgrammeMoney, Stage,
 )
 from programmes.summary import money, summary
-from programmes.tokens import new_link
 
 NOT_FOUND = {"detail": "غير موجود."}
 LINK_VALID_HOURS = 48
@@ -189,8 +188,7 @@ class MemberNewLinkView(APIView):
         member = InstitutionMember.objects.select_related("user").filter(pk=mid, institution_id=pk).first()
         if member is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
-        link = new_link(member)
-        _audit(request, "institution_member_link_issued", "InstitutionMember", member.pk, institution_id=pk)
+        link = services.issue_member_link(member, request.user, ip=client_ip(request))
         return Response({"member": member_json(member), "set_password_link": link, "link_valid_hours": LINK_VALID_HOURS})
 
 

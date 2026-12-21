@@ -62,3 +62,42 @@ class RunCycleTests(TestCase):
             weekly.lazy()
         self.assertEqual((thread.call_count, now.call_count), (1, 0))
         check.assert_called_once_with(datetime.date(2026, 12, 19), CheckTrigger.LAZY)
+
+
+class HeartbeatTests(TestCase):
+    """Every scheduled run writes the heartbeat at its start and its end, whether or not it did anything; a failing
+    step is counted and the run goes on; the app/config backup run writes none; a failed heartbeat breaks nothing."""
+
+    def test_every_scheduled_run_beats(self):
+        from audit.models import SchedulerHeartbeat
+        from yawmiyati import cycle
+        with mock.patch("fund.weekly.lazy"), mock.patch("assignments.supported_days.open_completions"), \
+                mock.patch("assignments.supported_days.auto_confirm_all"), mock.patch("audit.client_errors.purge"):
+            call_command("run_cycle", stdout=open("/dev/null", "w"))
+            first = SchedulerHeartbeat.objects.get()
+            self.assertIsNotNone(first.finished_at)
+            self.assertEqual((first.name, first.steps_failed), ("run_cycle", 0))
+            self.assertGreaterEqual(first.finished_at, first.started_at)
+            call_command("run_cycle", stdout=open("/dev/null", "w"))  # nothing to do: it still beats
+        second = SchedulerHeartbeat.objects.get()
+        self.assertGreater(second.started_at, first.started_at)
+        cycle.run()  # the app/config backup: no heartbeat
+        self.assertEqual(SchedulerHeartbeat.objects.get().started_at, second.started_at)
+
+    def test_a_failing_step_is_counted_and_the_rest_still_runs(self):
+        from audit.models import SchedulerHeartbeat
+        with mock.patch("fund.weekly.lazy"), \
+                mock.patch("assignments.supported_days.open_completions", side_effect=RuntimeError("boom")), \
+                mock.patch("assignments.supported_days.auto_confirm_all") as auto_confirm, \
+                mock.patch("audit.client_errors.purge"), self.assertLogs("yawmiyati.cycle", "ERROR"):
+            call_command("run_cycle", stdout=open("/dev/null", "w"))
+        auto_confirm.assert_called_once()
+        self.assertEqual(SchedulerHeartbeat.objects.get().steps_failed, 1)
+
+    def test_a_heartbeat_that_cannot_be_written_breaks_nothing(self):
+        with mock.patch("fund.weekly.lazy") as lazy, mock.patch("assignments.supported_days.open_completions"), \
+                mock.patch("assignments.supported_days.auto_confirm_all"), mock.patch("audit.client_errors.purge"), \
+                mock.patch("audit.models.SchedulerHeartbeat.objects.update_or_create", side_effect=RuntimeError("db")), \
+                self.assertLogs("yawmiyati.cycle", "ERROR"):
+            call_command("run_cycle", stdout=open("/dev/null", "w"))
+        lazy.assert_called_once()

@@ -1,0 +1,7 @@
+{% if link %}
+<div class="card" role="status">
+  <h2>{{ t.link_title }}: {{ link.for }}</h2>
+  <p dir="ltr" style="word-break:break-all"><code>{{ link.url }}</code></p>
+  <p class="note">{{ t.link_note|stringformat:"s" }} {{ link.hours }} {{ t.link_hours }}</p>
+</div>
+{% endif %}

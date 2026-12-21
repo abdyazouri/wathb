@@ -1,0 +1,26 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ institution.name }}{% endblock %}
+{% block content %}
+{% include "adminweb/_fund_tabs.html" %}
+<h1>{{ institution.name }}</h1>
+<p class="meta">{{ institution.kind }}{% if institution.notes %} · {{ institution.notes }}{% endif %}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% include "adminweb/_link.html" %}
+<div class="card"><h2>{{ t.members_title }}</h2>
+{% if members %}<div class="frame"><table>
+  <thead><tr><th>{{ t.col_name }}</th><th>{{ t.donation_fields.email }}</th><th>{{ t.member_role }}</th><th>{{ t.member_language }}</th><th>{{ t.col_status }}</th><th></th></tr></thead>
+  <tbody>{% for m in members %}<tr><td>{{ m.name }}</td><td dir="ltr">{{ m.email }}</td><td>{{ m.role }}</td><td>{{ m.language }}</td>
+    <td>{% if not m.active %}<span class="badge dispute">{{ t.inactive_badge }}</span>{% elif m.has_password %}<span class="badge ack">{{ t.has_password }}</span>{% else %}<span class="badge other">{{ t.no_password }}</span>{% endif %}</td>
+    <td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="link"><input type="hidden" name="member" value="{{ m.pk }}"><button class="btn ghost" type="submit">{{ t.new_link }}</button></form></td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<p class="note">{{ t.no_members }}</p>{% endif %}
+  <h2 style="margin-top:12px">{{ t.add_member }}</h2>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="member">
+    <label>{{ t.col_name }}<input name="name" required value="{{ values.name }}"></label>
+    <label>{{ t.donation_fields.email }}<input type="email" name="email" required dir="ltr" value="{{ values.email }}"></label>
+    <label>{{ t.member_role }}<select name="role">{% for value, label in roles %}<option value="{{ value }}"{% if values.role == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>{{ t.member_language }}<select name="language">{% for value, label in languages %}<option value="{{ value }}"{% if values.language == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <button class="btn" type="submit">{{ t.add }}</button>
+  </form></div>
+<div class="card"><h2>{{ t.nav.programmes }}</h2>
+{% if programmes %}<ul>{% for p in programmes %}<li><a href="{{ p.url }}">{{ p.name }}</a> · {{ p.dates }}</li>{% endfor %}</ul>{% else %}<p class="note">{{ t.no_programmes }}</p>{% endif %}</div>
+{% endblock %}
