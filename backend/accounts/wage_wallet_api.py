@@ -137,58 +137,78 @@ def _notify(user, wallet, provider):
         related_model="WorkerProfile", related_id=str(user.pk))
 
 
+class PayeeWalletError(Exception):
+    def __init__(self, field, detail, http=status.HTTP_400_BAD_REQUEST):
+        super().__init__(detail)
+        self.field, self.detail, self.http = field, detail, http
+
+
+def change_payee_wallet(admin, pk, provider, raw_wallet, note, ip=None):
+    """The wallet frozen on one assignment, changed by the admin (the API below and the admin web panel): returns
+    (assignment, wallet, provider) or raises PayeeWalletError. Audited with the last 4 digits; the business is told."""
+    from assignments.models import Assignment, AssignmentStatus
+    from wages.models import OPEN_ATTEMPT_STATUSES, PaymentAttempt, WageObligation, WageObligationStatus
+    if provider not in WalletProvider.values:
+        raise PayeeWalletError("provider", "اختر جهة المحفظة.")
+    if provider != WalletProvider.JAWWAL_PAY and not wage_wallet.enabled():
+        raise PayeeWalletError("provider", "اختيار جهة غير Jawwal Pay غير متاح قبل تحديث التطبيقات.")
+    try:
+        wallet = normalize_phone(str(raw_wallet or ""))
+    except ValueError as exc:
+        raise PayeeWalletError("wallet", str(exc))
+    note = str(note or "").strip()
+    if not note:
+        raise PayeeWalletError("note", "اكتب سبب التغيير.")
+    with transaction.atomic():
+        assignment = (Assignment.objects.select_for_update(of=("self",)).select_related("worker", "job__business")
+                      .filter(pk=pk).first())
+        if assignment is None:
+            raise PayeeWalletError("not_found", "غير موجود.", status.HTTP_404_NOT_FOUND)
+        if assignment.status not in (AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE,
+                                     AssignmentStatus.COMPLETED):
+            raise PayeeWalletError("assignment", "لم يقبل العامل هذه المهمة.", status.HTTP_409_CONFLICT)
+        wage = WageObligation.objects.select_for_update().filter(assignment=assignment).first()
+        payable = (WageObligationStatus.PENDING, WageObligationStatus.DUE, WageObligationStatus.REJECTED)
+        if wage is not None and (wage.status not in payable or PaymentAttempt.objects.filter(
+                wage_obligation=wage, status__in=OPEN_ATTEMPT_STATUSES).exists()):
+            raise PayeeWalletError("assignment", "أُعلن دفع هذا الأجر، فلا تتغيّر محفظته.", status.HTTP_409_CONFLICT)
+        payout = getattr(wage, "reserve_payout", None) if wage is not None else None
+        if payout is not None:  # a reserved day: Wathb transfers, to the wallet on the payout
+            from reserve.models import PayoutStatus, WagePayout
+            payout = WagePayout.objects.select_for_update().get(pk=payout.pk)
+            if payout.status == PayoutStatus.SENT:
+                raise PayeeWalletError("assignment", "حوّل وَثْب هذا الأجر، فلا تتغيّر محفظته.",
+                                       status.HTTP_409_CONFLICT)
+        before_wallet, before_provider = wage_wallet.frozen(assignment)
+        assignment.payee_wallet, assignment.payee_wallet_provider = wallet, provider
+        assignment.save(update_fields=["payee_wallet", "payee_wallet_provider"])
+        if payout is not None:
+            payout.payee_wallet, payout.payee_provider = wallet, provider
+            payout.save(update_fields=["payee_wallet", "payee_provider"])
+        from audit.models import AuditEvent
+        AuditEvent.objects.create(
+            actor=admin, action="payee_wallet_changed_by_admin", model_name="Assignment",
+            object_id=str(assignment.pk), ip_address=ip,
+            details={"provider_before": before_provider, "wallet_last4_before": wage_wallet.last4(before_wallet),
+                     "provider": provider, "wallet_last4": wage_wallet.last4(wallet), "note": note[:300]})
+        transaction.on_commit(lambda: _notify_business(assignment, wallet, provider, wathb_pays=payout is not None),
+                              robust=True)
+    return assignment, wallet, provider
+
+
 class AdminPayeeWalletView(APIView):
     permission_classes = [IsAdminRole]
 
     def post(self, request, pk):
-        from assignments.models import Assignment, AssignmentStatus
-        from wages.models import OPEN_ATTEMPT_STATUSES, PaymentAttempt, WageObligation, WageObligationStatus
         data = request.data
-        provider = data.get("provider")
-        if provider not in WalletProvider.values:
-            return _bad("provider", "اختر جهة المحفظة.")
-        if provider != WalletProvider.JAWWAL_PAY and not wage_wallet.enabled():
-            return _bad("provider", "اختيار جهة غير Jawwal Pay غير متاح قبل تحديث التطبيقات.")
         try:
-            wallet = normalize_phone(str(data.get("wallet") or ""))
-        except ValueError as exc:
-            return _bad("wallet", str(exc))
-        note = str(data.get("note") or "").strip()
-        if not note:
-            return _bad("note", "اكتب سبب التغيير.")
-        with transaction.atomic():
-            assignment = (Assignment.objects.select_for_update(of=("self",)).select_related("worker", "job__business")
-                          .filter(pk=pk).first())
-            if assignment is None:
-                return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-            if assignment.status not in (AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE,
-                                         AssignmentStatus.COMPLETED):
-                return _bad("assignment", "لم يقبل العامل هذه المهمة.", status.HTTP_409_CONFLICT)
-            wage = WageObligation.objects.select_for_update().filter(assignment=assignment).first()
-            payable = (WageObligationStatus.PENDING, WageObligationStatus.DUE, WageObligationStatus.REJECTED)
-            if wage is not None and (wage.status not in payable or PaymentAttempt.objects.filter(
-                    wage_obligation=wage, status__in=OPEN_ATTEMPT_STATUSES).exists()):
-                return _bad("assignment", "أُعلن دفع هذا الأجر، فلا تتغيّر محفظته.", status.HTTP_409_CONFLICT)
-            payout = getattr(wage, "reserve_payout", None) if wage is not None else None
-            if payout is not None:  # a reserved day: Wathb transfers, to the wallet on the payout
-                from reserve.models import PayoutStatus, WagePayout
-                payout = WagePayout.objects.select_for_update().get(pk=payout.pk)
-                if payout.status == PayoutStatus.SENT:
-                    return _bad("assignment", "حوّل وَثْب هذا الأجر، فلا تتغيّر محفظته.", status.HTTP_409_CONFLICT)
-            before_wallet, before_provider = wage_wallet.frozen(assignment)
-            assignment.payee_wallet, assignment.payee_wallet_provider = wallet, provider
-            assignment.save(update_fields=["payee_wallet", "payee_wallet_provider"])
-            if payout is not None:
-                payout.payee_wallet, payout.payee_provider = wallet, provider
-                payout.save(update_fields=["payee_wallet", "payee_provider"])
-            from audit.models import AuditEvent
-            AuditEvent.objects.create(
-                actor=request.user, action="payee_wallet_changed_by_admin", model_name="Assignment",
-                object_id=str(assignment.pk), ip_address=client_ip(request),
-                details={"provider_before": before_provider, "wallet_last4_before": wage_wallet.last4(before_wallet),
-                         "provider": provider, "wallet_last4": wage_wallet.last4(wallet), "note": note[:300]})
-            transaction.on_commit(lambda: _notify_business(assignment, wallet, provider, wathb_pays=payout is not None),
-                                  robust=True)
+            assignment, wallet, provider = change_payee_wallet(request.user, pk, data.get("provider"),
+                                                               data.get("wallet"), data.get("note"),
+                                                               ip=client_ip(request))
+        except PayeeWalletError as exc:
+            if exc.field == "not_found":
+                return Response({"detail": exc.detail}, status=exc.http)
+            return _bad(exc.field, exc.detail, exc.http)
         return Response({"assignment": str(assignment.pk), "worker_wallet": wallet, "worker_wallet_provider": provider,
                          "worker_wallet_provider_name": wage_wallet.provider_name(provider)})
 
@@ -212,24 +232,30 @@ class AdminPayableAssignmentsView(APIView):
     permission_classes = [IsAdminRole]
 
     def get(self, request, pk):
-        from assignments.models import Assignment, AssignmentStatus
-        from wages.models import OPEN_ATTEMPT_STATUSES, WageObligationStatus
         profile = WorkerProfile.objects.select_related("user").filter(pk=pk).first()
         if profile is None:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        payable = (WageObligationStatus.PENDING, WageObligationStatus.DUE, WageObligationStatus.REJECTED)
-        rows = (Assignment.objects.filter(worker=profile.user, status__in=(
-            AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE, AssignmentStatus.COMPLETED))
-            .select_related("job__business", "worker", "wage_obligation").order_by("-job__work_date", "-accepted_at"))
-        out = []
-        for a in rows:
-            wage = getattr(a, "wage_obligation", None)
-            if wage is not None and (wage.status not in payable or wage.payment_attempts.filter(
-                    status__in=OPEN_ATTEMPT_STATUSES).exists()):
-                continue
-            wallet, provider = wage_wallet.frozen(a)
-            out.append({"assignment": str(a.pk), "job_title": a.job.title, "business": a.job.business.legal_name,
-                        "work_date": a.job.work_date.isoformat(), "wage_status": wage.status if wage else None,
-                        "worker_wallet": wallet, "worker_wallet_provider": provider,
-                        "worker_wallet_provider_name": wage_wallet.provider_name(provider)})
-        return Response(out)
+        return Response(payable_assignments(profile))
+
+
+def payable_assignments(profile):
+    """The worker's accepted assignments whose wage is not declared paid yet, newest first, with the wallet frozen on
+    each (the API above and the admin web panel)."""
+    from assignments.models import Assignment, AssignmentStatus
+    from wages.models import OPEN_ATTEMPT_STATUSES, WageObligationStatus
+    payable = (WageObligationStatus.PENDING, WageObligationStatus.DUE, WageObligationStatus.REJECTED)
+    rows = (Assignment.objects.filter(worker=profile.user, status__in=(
+        AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE, AssignmentStatus.COMPLETED))
+        .select_related("job__business", "worker", "wage_obligation").order_by("-job__work_date", "-accepted_at"))
+    out = []
+    for a in rows:
+        wage = getattr(a, "wage_obligation", None)
+        if wage is not None and (wage.status not in payable or wage.payment_attempts.filter(
+                status__in=OPEN_ATTEMPT_STATUSES).exists()):
+            continue
+        wallet, provider = wage_wallet.frozen(a)
+        out.append({"assignment": str(a.pk), "job_title": a.job.title, "business": a.job.business.legal_name,
+                    "work_date": a.job.work_date.isoformat(), "wage_status": wage.status if wage else None,
+                    "worker_wallet": wallet, "worker_wallet_provider": provider,
+                    "worker_wallet_provider_name": wage_wallet.provider_name(provider)})
+    return out

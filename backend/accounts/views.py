@@ -166,6 +166,36 @@ def suspend_worker(admin, wp, **audit_details):
     _log_audit(admin, "worker_suspended", "WorkerProfile", str(wp.pk), audit_details or None)
 
 
+def approve_business(admin, bp, reason=""):
+    """«موافقة» or «إعادة التفعيل»: verified, so it can publish (the API and the admin web panel)."""
+    bp.verification_status = "APPROVED"
+    bp.verified_by = admin
+    bp.verified_at = timezone.now()
+    bp.suspension_reason = ""
+    bp.save()
+    bp.user.is_verified = True
+    bp.user.save(update_fields=["is_verified"])
+    _log_audit(admin, "business_approved", "BusinessProfile", str(bp.pk))
+
+
+def reject_business(admin, bp, reason=""):
+    bp.verification_status = "REJECTED"
+    bp.suspension_reason = reason
+    bp.save()
+    _log_audit(admin, "business_rejected", "BusinessProfile", str(bp.pk), {"reason": reason})
+
+
+# PATCH admin/businesses/<id>/verify/ {"action"}; suspend needs a reason (checked by the caller).
+BUSINESS_ACTIONS = {"approve": approve_business, "reject": reject_business, "suspend": suspend_business}
+
+
+def verify_worker(admin, wp):
+    """«توثيق العامل» (the API and the admin web panel)."""
+    wp.user.is_verified = True
+    wp.user.save(update_fields=["is_verified"])
+    _log_audit(admin, "worker_verified", "WorkerProfile", str(wp.pk))
+
+
 class AdminBusinessVerifyView(APIView):
     permission_classes = [IsAdminRole]
 
@@ -179,28 +209,11 @@ class AdminBusinessVerifyView(APIView):
 
         action = request.data.get("action")
         reason = request.data.get("reason", "")
-
-        if action == "approve":
-            bp.verification_status = "APPROVED"
-            bp.verified_by = request.user
-            bp.verified_at = timezone.now()
-            bp.suspension_reason = ""
-            bp.save()
-            bp.user.is_verified = True
-            bp.user.save(update_fields=["is_verified"])
-            _log_audit(request.user, "business_approved", "BusinessProfile", str(bp.pk))
-        elif action == "reject":
-            bp.verification_status = "REJECTED"
-            bp.suspension_reason = reason
-            bp.save()
-            _log_audit(request.user, "business_rejected", "BusinessProfile", str(bp.pk), {"reason": reason})
-        elif action == "suspend":
-            if not reason:
-                return Response({"detail": "يجب ذكر سبب الإيقاف."}, status=status.HTTP_400_BAD_REQUEST)
-            suspend_business(request.user, bp, reason)
-        else:
+        if action == "suspend" and not reason:
+            return Response({"detail": "يجب ذكر سبب الإيقاف."}, status=status.HTTP_400_BAD_REQUEST)
+        if action not in BUSINESS_ACTIONS:
             return Response({"detail": "الإجراء غير صالح. الخيارات: approve أو reject أو suspend."}, status=status.HTTP_400_BAD_REQUEST)
-
+        BUSINESS_ACTIONS[action](request.user, bp, reason)
         return Response(AdminBusinessProfileSerializer(bp).data)
 
 
@@ -235,9 +248,7 @@ class AdminWorkerVerifyView(APIView):
         action = request.data.get("action")
 
         if action == "verify":
-            wp.user.is_verified = True
-            wp.user.save(update_fields=["is_verified"])
-            _log_audit(request.user, "worker_verified", "WorkerProfile", str(wp.pk))
+            verify_worker(request.user, wp)
         elif action == "suspend":
             suspend_worker(request.user, wp)
         else:
