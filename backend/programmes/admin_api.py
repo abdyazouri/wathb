@@ -13,6 +13,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.admin_people import SUPPORT_WALLET_MESSAGES, SupportWalletError, clean_support_wallet, last4
 from accounts.models import BusinessProfile, Role
 from accounts.permissions import IsAdminRole
 from jobs import categories
@@ -200,12 +201,20 @@ class BusinessProgrammeProfileView(APIView):
                 return Response({"detail": "السعة عدد عمال وَثْب في اليوم: من ١ إلى ١٠٠٠، أو null."},
                                 status=status.HTTP_400_BAD_REQUEST)
             changes["capacity"] = capacity
-        for field, limit in (("support_wallet", 30), ("support_wallet_provider", 30)):
-            if field in request.data:
-                value = request.data.get(field) or ""
-                if not isinstance(value, str) or len(value.strip()) > limit:
-                    return Response({"detail": f"{field}: نص قصير."}, status=status.HTTP_400_BAD_REQUEST)
-                changes[field] = value.strip()
+        if "support_wallet" in request.data or "support_wallet_provider" in request.data:
+            # One rule with the admin web panel (accounts.admin_people.clean_support_wallet): a Palestinian mobile
+            # number and its provider, checked as the pair that will be stored.
+            wallet = request.data.get("support_wallet", business.support_wallet) or ""
+            provider = request.data.get("support_wallet_provider", business.support_wallet_provider) or ""
+            if not isinstance(wallet, str) or not isinstance(provider, str):
+                return Response({"detail": "support_wallet و support_wallet_provider نصّان."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            try:
+                wallet, provider = clean_support_wallet(wallet, provider)
+            except SupportWalletError as exc:
+                return Response({"detail": SUPPORT_WALLET_MESSAGES[exc.code], "field": exc.field},
+                                status=status.HTTP_400_BAD_REQUEST)
+            changes["support_wallet"], changes["support_wallet_provider"] = wallet, provider
         if "public_name_consent" in request.data:
             consent = request.data.get("public_name_consent")
             if not isinstance(consent, bool):
@@ -218,11 +227,11 @@ class BusinessProgrammeProfileView(APIView):
         for k, v in changes.items():
             setattr(business, k, v)
         business.save(update_fields=list(changes))
-        hidden = {"support_wallet"}  # never in the audit log: only whether it changed
+        def logged(values):  # the wallet by its last four digits only, as in the panel
+            return {k: last4(v) if k == "support_wallet" else v for k, v in values.items()}
         _audit(request, "business_programme_profile_set", "BusinessProfile", business.pk,
-               before={k: v for k, v in before.items() if k not in hidden},
-               after={k: v for k, v in changes.items() if k not in hidden},
-               support_wallet_changed="support_wallet" in changes)
+               before=logged(before), after=logged(changes),
+               support_wallet_changed=before.get("support_wallet", business.support_wallet) != business.support_wallet)
         return Response({"id": business.pk, "name": business.legal_name, "category": business.category,
                          "capacity": business.capacity, "public_name_consent": business.public_name_consent,
                          "support_wallet": business.support_wallet,

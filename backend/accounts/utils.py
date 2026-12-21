@@ -1,8 +1,24 @@
 import hashlib
 import hmac
 import re
+import unicodedata
 
 _MOBILE_NINE = ("59", "56")  # 9-digit form (after stripping leading 0 from local)
+
+
+DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+
+
+def tidy_phone(raw):
+    """A number as people write it, made plain: spaces and dashes dropped, Arabic-Indic (٠١٢…) and Persian (۰۱۲…)
+    digits read as 0-9, and invisible direction marks (spreadsheets add them around numbers in Arabic text)
+    dropped. Nothing else changes: whether the result is a Palestinian mobile is still normalize_phone's call."""
+    out = []
+    for ch in str(raw or ""):
+        if ch.isspace() or ch in DASHES or unicodedata.category(ch) == "Cf":
+            continue
+        out.append(str(unicodedata.decimal(ch, ch)))
+    return "".join(out)
 
 
 def normalize_phone(raw: str) -> str:

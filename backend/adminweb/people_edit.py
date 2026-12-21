@@ -4,13 +4,15 @@
   exactly as the reset button does: the same function makes it.
 - Editing: one message per bad field, what was typed kept; a stale form (the record changed since it was opened)
   changes nothing and shows the record as it is now. A changed phone asks first, saying what the change affects
-  (and whether the worker's wage wallet is empty, so the wage follows the number), then saves everything at once.
+  (whether the worker's wage wallet is empty, so the wage follows the number; that every app session ends), with
+  a box to tick for each programme list waiting for the new number (unticked: not linked), then saves at once.
 - Verification, suspension, temporary passwords and the per-assignment wage wallet keep their actions on the
   person's page; this page links there. The national ID hash is never shown or accepted (no ID numbers are
   collected).
 - The test flag: marked or unmarked from the edit page, asking first; refused with the reason once the account has
   real records.
 """
+from django.conf import settings
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import render
@@ -18,7 +20,7 @@ from django.urls import reverse
 
 from accounts import admin_people as svc
 from accounts import wage_wallet
-from accounts.models import BusinessProfile, WalletProvider, WorkerProfile
+from accounts.models import BusinessProfile, WorkerProfile
 from adminweb.confirm import ask as _ask, confirmed as _confirmed, done as _done
 from adminweb.forms import FieldErrors, version, whole_number
 from adminweb.people import local_phone
@@ -26,7 +28,8 @@ from adminweb.views import panel_page
 from jobs import categories
 from yawmiyati.request_ip import client_ip
 
-CONTROL = ("csrfmiddlewaretoken", "action", "confirm", "token")
+CONTROL = ("csrfmiddlewaretoken", "action", "confirm", "token", "link")  # "link": ticked on the confirmation
+ACCESS_MINUTES = int(settings.SIMPLE_JWT["ACCESS_TOKEN_LIFETIME"].total_seconds() // 60)
 TEXTAREAS = ("skills", "experience_summary", "location_address")
 CHECKS = ("is_available", "public_name_consent")
 REQUIRED = ("full_name", "legal_name", "contact_name", "contact_phone")
@@ -39,12 +42,13 @@ BUSINESS_FORM = ("phone",) + svc.BUSINESS_EDIT_FIELDS
 
 
 def _mobile(raw):
-    from accounts.utils import normalize_phone
-    return normalize_phone("".join(ch for ch in str(raw or "") if not ch.isspace() and ch != "-"))
+    from accounts.utils import normalize_phone, tidy_phone
+    return normalize_phone(tidy_phone(raw))
 
 
 def parse(post, t, fields, current=None):
-    """{field: model value} and FieldErrors. `current` keeps an unknown support_wallet_provider already stored."""
+    """{field: model value} and FieldErrors. The support wallet and its provider go through
+    accounts.admin_people.clean_support_wallet, the admin API's own rule."""
     msg = t["field_errors"]
     errors, values = FieldErrors(), {}
     for f in fields:
@@ -56,7 +60,17 @@ def parse(post, t, fields, current=None):
         if f in REQUIRED and not text:
             errors.add(f, msg["required"])
             continue
-        if f in ("phone", "contact_phone") or (f in ("jawwal_pay_wallet", "support_wallet") and text):
+        if f == "support_wallet":
+            try:
+                values[f], values["support_wallet_provider"] = svc.clean_support_wallet(
+                    text, post.get("support_wallet_provider", ""))
+            except svc.SupportWalletError as exc:
+                errors.add(exc.field, t["mobile_invalid"] if exc.code == "wallet" else msg["choice"]
+                           if exc.code == "provider" else t["provider_required"])
+            continue
+        if f == "support_wallet_provider":
+            continue  # with support_wallet, above
+        if f in ("phone", "contact_phone") or (f == "jawwal_pay_wallet" and text):
             if f == "phone" and not text:
                 errors.add(f, msg["required"])
                 continue
@@ -65,7 +79,7 @@ def parse(post, t, fields, current=None):
             except ValueError:
                 errors.add(f, t["mobile_invalid"])
             continue
-        if f in ("jawwal_pay_wallet", "support_wallet"):
+        if f == "jawwal_pay_wallet":
             values[f] = ""
         elif f == "capacity":
             try:
@@ -74,11 +88,6 @@ def parse(post, t, fields, current=None):
                 errors.add(f, t["capacity_range"])
         elif f == "category":
             if text and text != getattr(current, "category", None) and not categories.choosable(text):
-                errors.add(f, msg["choice"])
-            else:
-                values[f] = text
-        elif f == "support_wallet_provider":
-            if text and text not in WalletProvider.values and text != getattr(current, f, None):
                 errors.add(f, msg["choice"])
             else:
                 values[f] = text
@@ -110,11 +119,9 @@ def _fields(ctx, names, values, errors, current=None):
     t, lang = ctx["t"], ctx["lang"]
     labels = t["person_labels"]
     options = {"category": [("", "—")] + [(o["value"], o["label"]) for o in categories.options(lang)],
-               "support_wallet_provider": [("", "—")] + [(v, wage_wallet.provider_name(v))
-                                                         for v in WalletProvider.values]}
-    stored = getattr(current, "support_wallet_provider", "")
-    if stored and stored not in WalletProvider.values:
-        options["support_wallet_provider"].append((stored, stored))
+               "support_wallet_provider": [("", "—")] + [(v, t["other_provider"] if v == "OTHER"
+                                                          else wage_wallet.provider_name(v))
+                                                         for v in svc.SUPPORT_PROVIDERS]}
     stored = getattr(current, "category", "")
     if stored and stored not in dict(options["category"]):
         options["category"].append((stored, categories.label(stored, lang)))
@@ -195,9 +202,11 @@ def _effects_lines(t, fmt, effects, role_worker):
             lines.append(t["fx_wallet_set"].format(wallet=f"{provider} …{wallet[-4:]}"))
         lines.append(t["fx_assignments"].format(n=fmt.n(effects["assignments"]), pinned=fmt.n(effects["pinned"]),
                                                 old=local_phone(effects["old_phone"])))
+        lines.append(t["fx_listings"] if effects["listings"] else t["fx_no_listings"])
     else:
         lines.append(t["fx_contact_follows"] if effects["contact_follows"] else t["fx_contact_stays"])
         lines.append(t["fx_business_wallets"])
+    lines.append(t["fx_signed_out"].format(minutes=fmt.n(ACCESS_MINUTES)))
     lines.append(t["fx_nothing_deleted"])
     return lines
 
@@ -266,6 +275,10 @@ def _edit(request, admin, ctx, kind, pk):
                     ctx["ask"] = {"action": "save", "token": _ask(request, what), "button": t["do_change_phone"],
                                   "question": t["ask_change_phone"].format(name=name),
                                   "lines": _effects_lines(t, fmt, effects, worker),
+                                  "choices": [{"name": "link", "value": e["id"],
+                                               "label": t["link_listing"].format(programme=e["programme"],
+                                                                                 institution=e["institution"])}
+                                              for e in effects.get("listings", [])],
                                   "fields": posted}
                 elif moving and not _confirmed(request, what):
                     return _done(request, here, t["already_done"], "warn")
@@ -274,14 +287,18 @@ def _edit(request, admin, ctx, kind, pk):
                         with transaction.atomic():
                             changes = update(admin, profile, values, ip=client_ip(request))
                             if moving:
-                                svc.change_phone(admin, profile.user, phone, ip=client_ip(request))
+                                result = svc.change_phone(admin, profile.user, phone, ip=client_ip(request),
+                                                        link_listings=request.POST.getlist("link"))
                                 changes = {**changes, "phone": True}
                     except svc.PhoneTaken as exc:  # taken between the question and the answer
                         errors.add("phone", _clash(t, exc.other))
                     else:
                         if not changes:
                             return _done(request, page, t["nothing_changed"], "warn")
-                        return _done(request, page, t["person_saved"].format(name=name))
+                        saved = t["person_saved"].format(name=name)
+                        if moving and result["linked"]:
+                            saved += " " + t["listings_linked"].format(programmes=t["list_sep"].join(result["linked"]))
+                        return _done(request, page, saved)
 
     values = typed if typed is not None else form_values(profile, names)
     ctx["fields"] = _fields(ctx, names, values, errors, current=profile)
