@@ -12,7 +12,6 @@
 - The test flag: marked or unmarked from the edit page, asking first; refused with the reason once the account has
   real records.
 """
-from django.conf import settings
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import render
@@ -29,7 +28,6 @@ from jobs import categories
 from yawmiyati.request_ip import client_ip
 
 CONTROL = ("csrfmiddlewaretoken", "action", "confirm", "token", "link")  # "link": ticked on the confirmation
-ACCESS_MINUTES = int(settings.SIMPLE_JWT["ACCESS_TOKEN_LIFETIME"].total_seconds() // 60)
 TEXTAREAS = ("skills", "experience_summary", "location_address")
 CHECKS = ("is_available", "public_name_consent")
 REQUIRED = ("full_name", "legal_name", "contact_name", "contact_phone")
@@ -206,7 +204,7 @@ def _effects_lines(t, fmt, effects, role_worker):
     else:
         lines.append(t["fx_contact_follows"] if effects["contact_follows"] else t["fx_contact_stays"])
         lines.append(t["fx_business_wallets"])
-    lines.append(t["fx_signed_out"].format(minutes=fmt.n(ACCESS_MINUTES)))
+    lines.append(t["fx_signed_out"])
     lines.append(t["fx_nothing_deleted"])
     return lines
 

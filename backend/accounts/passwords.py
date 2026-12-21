@@ -28,10 +28,15 @@ def temporary_password():
 
 
 def end_sessions(user):
-    """Every app session ends: each refresh token is blacklisted (an access token already issued lapses within
-    SIMPLE_JWT ACCESS_TOKEN_LIFETIME) and push registrations are removed. Used by the admin reset and by an admin's
-    phone change (accounts.admin_people)."""
+    """Every app session ends at its next request: session_version goes up (an access token already issued is
+    refused at once, accounts.sessions), each refresh token is blacklisted and push registrations are removed. Used
+    by the admin reset and by an admin's phone change (accounts.admin_people)."""
+    from django.db.models import F
+
     from accounts.deletion import _blacklist_refresh_tokens
+    from accounts.models import User
+    User.objects.filter(pk=user.pk).update(session_version=F("session_version") + 1)
+    user.refresh_from_db(fields=["session_version"])
     _blacklist_refresh_tokens(user)
     user.device_tokens.all().delete()
 
