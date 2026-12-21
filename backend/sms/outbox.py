@@ -182,20 +182,29 @@ def _truthy(value):
     return bool(value)
 
 
+def _why(answer):
+    """Why HotSMS refused, with its own HTTP status and code (sms.hotsms.explain does not always say them)."""
+    text = hotsms.explain(answer)
+    if "HTTP" not in text:
+        text = f"{text} (HTTP {answer.http_status}، رمز {answer.code or '—'})"
+    return text[:200]
+
+
 def _record(message, answer):
-    """Apply HotSMS's answer to a send."""
+    """Apply HotSMS's answer to a send: its HTTP status and code are kept on the message, success or not."""
+    message.provider_http_status = answer.http_status
     message.provider_code, message.provider_message = answer.code, answer.message
     response = answer.data.get("provider_response")
     response = response if isinstance(response, dict) else {}
     if answer.payload is None or answer.http_status >= 500:
-        message.state, message.last_error = SmsState.UNKNOWN, hotsms.explain(answer)
+        message.state, message.last_error = SmsState.UNKNOWN, _why(answer)
         return
     if not answer.ok:
         if answer.http_status < 300 and answer.status is not False:
             message.state = SmsState.UNKNOWN  # a 2xx we do not understand: it may have gone out
         else:
             message.state = SmsState.FAILED
-        message.last_error = hotsms.explain(answer)
+        message.last_error = _why(answer)
         return
     request_id = str(response.get("request_id") or "")[:32]
     if answer.data.get("provider") != "queue_sms" or not request_id:

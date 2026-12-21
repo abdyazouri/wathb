@@ -53,6 +53,7 @@ class SmsMessage(models.Model):
     claimed_at = models.DateTimeField(null=True, blank=True, help_text="Set while a request is in flight.")
     last_error = models.CharField(max_length=200, blank=True, help_text="Short, in Arabic: never the body or phone.")
     # HotSMS's answer, as given
+    provider_http_status = models.PositiveSmallIntegerField(null=True, blank=True, help_text="HotSMS's HTTP status.")
     provider_code = models.IntegerField(null=True, blank=True)
     provider_message = models.CharField(max_length=200, blank=True)
     request_id = models.CharField(max_length=32, blank=True, db_index=True)
