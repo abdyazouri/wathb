@@ -48,6 +48,16 @@ def create_institution(*, name, kind, notes="", actor=None):
 
 
 @transaction.atomic
+def issue_member_link(member, actor=None, ip=None):
+    """A fresh one-time set-password link (48 hours) for an institution member; earlier unused ones stop working.
+    Returned once, never logged (the API and the admin web panel)."""
+    from programmes.tokens import new_link
+    link = new_link(member)
+    audit(actor, "institution_member_link_issued", "InstitutionMember", member.pk, ip=ip,
+          institution_id=member.institution_id)
+    return link
+
+
 def create_member(*, institution, name, email, role, language="ar", actor=None):
     """Returns (member, one-time set-password link). No password is ever set or shown."""
     email = email.strip().lower()
