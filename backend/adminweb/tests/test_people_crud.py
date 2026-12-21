@@ -424,3 +424,89 @@ class SessionVersionTests(Base):
         from accounts.passwords import end_sessions
         end_sessions(worker)
         self.assertEqual(self.me(str(legacy.access_token)), 401)
+
+
+class ListTests(Base):
+    def test_the_page_line_is_three_separate_numbers(self):
+        for n in range(31):
+            make_worker(f"+9705993004{n:02d}")
+        self.assertEqual(self.client.get("/ops/people/workers/").context["page_line"], "الصفحة ١ من ٢، والمجموع ٣١")
+        self.assertEqual(self.client.get("/ops/people/workers/?lang=en").context["page_line"],
+                         "Page 1 of 2, 31 in total")
+        for n in range(3):
+            make_business(f"+9705993005{n:02d}")
+        self.assertEqual(self.client.get("/ops/people/businesses/?lang=ar").context["page_line"],
+                         "الصفحة ١ من ١، والمجموع ٣")
+
+    def test_test_accounts_are_hidden_by_default_and_shown_on_request(self):
+        make_worker("+970599300600", name="حقيقي")
+        make_worker("+970599300601", name="تجريبي", is_test=True)
+        make_business("+970599300602", name="منشأة تجريبية", is_test=True)
+        r = self.client.get("/ops/people/workers/")
+        self.assertEqual([row["name"] for row in r.context["rows"]], ["حقيقي"])
+        self.assertTrue(r.context["hide_test"])
+        self.assertContains(r, "حسابات اختبار مخفية: ١")
+        r = self.client.get("/ops/people/workers/?hide_test=0")
+        self.assertEqual({row["name"] for row in r.context["rows"]}, {"حقيقي", "تجريبي"})
+        self.assertContains(r, '<span class="badge other">تجريبي</span>')
+        self.assertFalse(self.client.get("/ops/people/businesses/").context["rows"])
+        self.assertEqual(len(self.client.get("/ops/people/businesses/?hide_test=0&hide_test=1").context["rows"]), 0)
+        self.assertEqual(len(self.client.get("/ops/people/businesses/?hide_test=0").context["rows"]), 1)
+
+
+class DeleteTests(Base):
+    def url(self, profile):
+        kind = "workers" if isinstance(profile, WorkerProfile) else "businesses"
+        return f"/ops/people/{kind}/{profile.pk}/edit/"
+
+    def unverified_worker(self, phone="+970599300700", name="سعاد"):
+        worker = make_worker(phone, name=name)
+        User.objects.filter(pk=worker.pk).update(is_verified=False)
+        return WorkerProfile.objects.get(user=worker)
+
+    def test_an_empty_account_is_deleted_after_a_question_naming_it(self):
+        profile = self.unverified_worker()
+        r = self.client.post(self.url(profile), {"action": "delete"})
+        ask = r.context["ask"]
+        self.assertIn("سعاد", ask["question"])
+        self.assertIn("0700", ask["question"])
+        r = self.confirm(self.url(profile), ask)
+        self.assertEqual(r["Location"], "/ops/people/workers/")
+        self.assertFalse(User.objects.filter(phone="+970599300700").exists())
+        details = self.event("worker_deleted_by_admin").details
+        self.assertEqual((details["name"], details["phone_last4"]), ("سعاد", "…0700"))
+        self.assertNotIn("599300700", self.all_details())
+
+    def test_refused_with_the_reason_named(self):
+        verified = make_worker("+970599300710").worker_profile
+        r = self.client.post(self.url(verified), {"action": "delete"})
+        self.assertContains(r, "لا يُحذف هذا الحساب: موثَّق", status_code=400)
+        programme = make_programme()
+        with_work = self.unverified_worker("+970599300711")
+        _, business = make_business("+970599300712")
+        make_day(programme, business, with_work.user, programme.start_date)
+        r = self.client.post(self.url(with_work), {"action": "delete"})
+        self.assertContains(r, "له مهام", status_code=400)
+        listed = self.unverified_worker("+970599300713")
+        EligibleWorker.objects.create(programme=programme, worker=listed.user, phone_hash="f" * 64, pseudonym=1)
+        self.assertContains(self.client.post(self.url(listed), {"action": "delete"}), "مربوط بقائمة مؤهلين",
+                            status_code=400)
+        User.objects.filter(pk=business.user_id).update(is_verified=False)
+        r = self.client.post(f"{self.url(business)}?lang=en", {"action": "delete"})
+        self.assertContains(r, "it has assignments", status_code=400)
+        for profile in (verified, with_work, listed, business):
+            self.assertTrue(type(profile).objects.filter(pk=profile.pk).exists())
+
+    def test_a_donation_with_the_accounts_email_keeps_it(self):
+        from fund import chuffed
+        from fund.models import Campaign
+        from programmes.models import Institution
+        profile = self.unverified_worker("+970599300720")
+        User.objects.filter(pk=profile.user_id).update(email="donor@example.org")
+        fund = Institution.objects.create(name="صندوق", kind="WATHB_FUND")
+        campaign = Campaign.objects.create(fund=fund, title_ar="ح", title_en="C")
+        chuffed.record(chuffed.Parsed(donation_id="d-1", campaign_id="", amount=1000, currency="USD",
+                                      converted_amount=1000, donated_at=timezone.now(), email="donor@example.org",
+                                      first_name="D", category=""), campaign, "CSV")
+        r = self.client.post(self.url(profile), {"action": "delete"})
+        self.assertContains(r, "له تبرعات", status_code=400)
