@@ -1,0 +1,44 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.nav.sms }}{% endblock %}
+{% block content %}
+<h1>{{ t.sms_title }}</h1>
+<p class="meta">{{ t.sms_about }}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+<div class="cards">
+  <div class="card stat"><div class="l">{{ t.sms_sending }}</div><div class="v">{% if summary.enabled %}<span class="badge ack">{{ t.sms_on }}</span>{% else %}<span class="badge dispute">{{ t.sms_off }}</span>{% endif %}</div>{% if summary.problem %}<div class="s" dir="auto">{{ summary.problem }}</div>{% elif summary.sender %}<div class="s">{{ t.sms_sender }}: <span dir="ltr">{{ summary.sender }}</span></div>{% endif %}</div>
+  <div class="card stat"><div class="l">{{ t.sms_credits }}</div><div class="v" dir="ltr">{{ summary.credits }}</div>{% if summary.credits_low %}<div class="s"><span class="badge dispute">{{ t.sms_credits_low }}</span></div>{% endif %}</div>
+  <div class="card stat"><div class="l">{{ t.sms_webhook }}</div><div class="v">{% if summary.webhook_stopped %}<span class="badge dispute">{{ summary.webhook }}</span>{% else %}<span class="badge ack">{{ summary.webhook }}</span>{% endif %}</div>
+    <div class="s">{{ t.sms_checked }}: {{ summary.checked }}</div>{% if summary.check_error %}<div class="s" dir="auto">{{ summary.check_error }}</div>{% endif %}
+    {% if summary.can_connect %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="connect"><button class="btn ghost" type="submit">{{ t.sms_connect }}</button></form>{% else %}<div class="s">{{ t.sms_cannot_connect }}</div>{% endif %}</div>
+  <div class="card stat"><div class="l">{{ t.sms_codes }}</div><div class="s">{{ summary.codes }}</div></div>
+</div>
+<div class="card"><h2>{{ t.sms_last_week }}</h2>
+  <p>{% for label, n in summary.states %}{{ label }}: {{ n }}{% if not forloop.last %} · {% endif %}{% empty %}{{ t.sms_none_week }}{% endfor %}</p>
+  {% if summary.deliveries %}<p>{% for label, n in summary.deliveries %}{{ label }}: {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="test"><button class="btn ghost" type="submit">{{ t.sms_test }}</button> <small class="note">{{ t.sms_test_about }}</small></form>
+</div>
+<form method="get" class="filters">
+  <label for="purpose">{{ t.sms_purpose }}<select id="purpose" name="purpose"><option value="">{{ t.all }}</option>{% for v, l in purposes %}<option value="{{ v }}"{% if filters.purpose == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label for="state">{{ t.sms_state }}<select id="state" name="state"><option value="">{{ t.all }}</option>{% for v, l in states %}<option value="{{ v }}"{% if filters.state == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label for="delivery">{{ t.sms_delivery }}<select id="delivery" name="delivery"><option value="">{{ t.all }}</option>{% for v, l in deliveries %}<option value="{{ v }}"{% if filters.delivery == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label for="from">{{ t.f_from }}<input id="from" type="date" name="from" value="{{ filters.from }}"></label>
+  <label for="to">{{ t.f_to }}<input id="to" type="date" name="to" value="{{ filters.to }}"></label>
+  <button class="btn" type="submit">{{ t.filter }}</button>
+  <a class="btn ghost" href="{{ request.path }}">{{ t.clear }}</a>
+</form>
+<p class="note">{{ page_line }}</p>
+{% if rows %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_date }}</th><th>{{ t.col_phone }}</th><th>{{ t.sms_purpose }}</th><th>{{ t.sms_state }}</th><th>{{ t.sms_delivery }}</th><th>{{ t.sms_attempts }}</th><th>{{ t.sms_why }}</th><th>{{ t.sms_cost }}</th><th></th></tr></thead>
+  <tbody>{% for m in rows %}<tr>
+    <td>{{ m.created }}{% if m.sent %}<br><small class="note">{{ t.sms_sent_at }} {{ m.sent }}</small>{% endif %}</td>
+    <td dir="ltr">{{ m.phone }}</td><td>{{ m.purpose }}{% if m.resend_of %}<br><small class="note">{{ t.sms_resend_of }} #{{ m.resend_of }}</small>{% endif %}</td>
+    <td>{{ m.state_label }}</td><td>{{ m.delivery|default:"—" }}{% if m.reported %}<br><small class="note">{{ m.reported }}</small>{% endif %}</td>
+    <td>{{ m.attempts }}</td><td>{% if m.error %}<span dir="auto">{{ m.error }}</span>{% endif %}{% if m.provider %}<br><small class="note" dir="ltr">{{ m.provider }}</small>{% endif %}</td>
+    <td dir="ltr">{{ m.cost|default:"—" }}</td>
+    <td>{% if m.can_resend %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="resend"><input type="hidden" name="message" value="{{ m.id }}"><button class="btn ghost" type="submit">{{ t.sms_resend }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+<div class="actions">{% if prev_url %}<a class="btn ghost" href="{{ prev_url }}">{{ t.prev }}</a>{% endif %}{% if next_url %}<a class="btn ghost" href="{{ next_url }}">{{ t.next_page }}</a>{% endif %}</div>
+{% else %}<div class="card"><p class="note">{{ t.sms_empty }}</p></div>{% endif %}
+{% endblock %}

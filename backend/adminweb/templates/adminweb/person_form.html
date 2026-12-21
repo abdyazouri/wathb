@@ -45,5 +45,8 @@
   <p class="note">{% if is_test %}{{ t.test_now_yes }}{% else %}{{ t.test_now_no }}{% endif %} {{ t.test_about }}</p>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="test"><input type="hidden" name="is_test" value="{% if is_test %}0{% else %}1{% endif %}">
     <button class="btn ghost" type="submit">{% if is_test %}{{ t.do_unmark_test }}{% else %}{{ t.do_mark_test }}{% endif %}</button></form></div>
+<div class="card"><h2>{{ t.delete_title }}</h2>
+  {% if delete_blocked %}<p class="note">{{ delete_blocked }}</p>
+  {% else %}<p class="note">{{ t.delete_about }}</p><form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn ghost danger-text" type="submit">{{ t.do_delete_account }}</button></form>{% endif %}</div>
 {% endif %}
 {% endblock %}

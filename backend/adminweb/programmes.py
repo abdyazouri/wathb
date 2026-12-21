@@ -31,7 +31,8 @@ from programmes.summary import summary
 from yawmiyati.app_rules import texts as app_texts
 from yawmiyati.request_ip import client_ip
 
-TABS = [("programmes", "adminweb:programmes"), ("daily", "adminweb:daily")]
+TABS = [("programmes", "adminweb:programmes"), ("daily", "adminweb:daily"),
+        ("reconciliation", "adminweb:reconciliation")]
 DAILY_DAYS = 21
 
 

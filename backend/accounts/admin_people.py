@@ -279,3 +279,68 @@ def set_test_flag(admin, profile, is_test, ip=None):
     _audit(admin, "test_flag_set_by_admin", type(profile).__name__, profile.pk, ip,
            changes={"is_test": [str(not is_test), str(is_test)]})
     return True
+
+
+# ── deleting an empty account ────────────────────────────────────────────────────
+
+def delete_blockers(profile):
+    """Why this account cannot be deleted, as codes (empty: it can): verified; or any assignment, wage, statement
+    line, eligible-list link, donation (a donor with the account's email), job listing or job application. The
+    database protects the last two as well."""
+    from assignments.models import Assignment
+    from fund.models import Donation
+    from jobs.models import JobApplication, JobListing
+    from programmes.models import EligibleWorker, StatementLine
+    from wages.models import WageObligation
+    user = profile.user
+    worker = isinstance(profile, WorkerProfile)
+    party = {"worker": user} if worker else {"job__business": profile}
+    found = []
+    if user.is_verified:
+        found.append("verified")
+    if Assignment.objects.filter(**party).exists():
+        found.append("assignments")
+    if WageObligation.objects.filter(**{f"assignment__{k}": v for k, v in party.items()}).exists():
+        found.append("wages")
+    if not worker and StatementLine.objects.filter(business=profile).exists():
+        found.append("statement_lines")
+    if worker and EligibleWorker.objects.filter(worker=user).exists():
+        found.append("eligible_links")
+    if user.email and Donation.objects.filter(donor__email__iexact=user.email).exists():
+        found.append("donations")
+    if not worker and JobListing.objects.filter(business=profile).exists():
+        found.append("job_listings")
+    if worker and JobApplication.objects.filter(worker=user).exists():
+        found.append("applications")
+    return found
+
+
+class DeleteRefused(ValueError):
+    def __init__(self, reasons, model=""):
+        super().__init__(reasons)
+        self.reasons, self.model = reasons, model
+
+
+@transaction.atomic
+def delete_account(admin, profile, ip=None):
+    """Deletes the account (the user and its profile) when delete_blockers() finds nothing; otherwise raises
+    DeleteRefused naming why. A link the checks above did not foresee is refused by the database (PROTECT) and
+    named too. Audited with the name and the phone's last four digits."""
+    from django.db.models import ProtectedError
+    profile = type(profile).objects.select_for_update().select_related("user").get(pk=profile.pk)
+    reasons = delete_blockers(profile)
+    if reasons:
+        raise DeleteRefused(reasons)
+    user = profile.user
+    worker = isinstance(profile, WorkerProfile)
+    details = {"role": user.role, "user_id": str(user.pk), "name": profile.full_name if worker else profile.legal_name,
+               "phone_last4": last4(user.phone)}
+    try:
+        with transaction.atomic():
+            user.delete()
+    except ProtectedError as exc:
+        model = next(iter(exc.protected_objects))._meta.verbose_name_plural if exc.protected_objects else ""
+        raise DeleteRefused(["other_records"], str(model))
+    _audit(admin, "worker_deleted_by_admin" if worker else "business_deleted_by_admin", type(profile).__name__,
+           profile.pk, ip, **details)
+    return details
