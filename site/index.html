@@ -7,6 +7,8 @@
 <meta property="og:title" content="وَثْب | Wathb">
 <meta property="og:description" content="وَثْب — تطبيق موبايل يطابق العرض والطلب على العمل اليومي في غزة، ويوثّق كل يوم عمل وكل أجر حتى يقرّ العامل باستلامه. | Wathb — a mobile app that matches supply and demand for day work in Gaza, and records every day of work and every wage until the worker confirms payment.">
 <meta property="og:type" content="website">
+<!-- iPhone Safari's own banner to open or get the app (Smart App Banner). -->
+<meta name="apple-itunes-app" content="app-id=6849635410">
 <meta property="og:locale" content="ar_PS">
 <meta property="og:locale:alternate" content="en_US">
 <link rel="icon" href="assets/brand/favicon.ico" sizes="any">
@@ -109,6 +111,9 @@ html[lang="ar"] .section-label{letter-spacing:0}
 .btn-ghost{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.35)}
 .btn-ghost:hover{background:rgba(255,255,255,.18)}
 .btn-static{cursor:default;white-space:normal}
+.btn-light{background:#fff;color:var(--teal-deep);border-color:#fff}
+.btn-store small{display:block;font-size:.72rem;font-weight:500;opacity:.8;line-height:1.1}
+.btn-store .store-text{display:flex;flex-direction:column;line-height:1.25;text-align:start}
 .btn-static:hover{transform:none;box-shadow:none}
 
 /* =========================================================
@@ -564,6 +569,15 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
     </p>
 
     <div class="hero-cta">
+      <a class="btn btn-light btn-store" href="https://apps.apple.com/app/id6849635410" target="_blank" rel="noopener">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/>
+        </svg>
+        <span class="store-text">
+          <span class="ar"><small>للآيفون</small>حمّل من App Store</span>
+          <span class="en"><small>For iPhone</small>Download on the App Store</span>
+        </span>
+      </a>
       <span class="btn btn-gold btn-static">
         <svg width="17" height="17" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true">
           <circle cx="8.5" cy="8.5" r="4"/>
@@ -1082,6 +1096,9 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         <span class="en">© Wathb 2026. All rights reserved.</span>
       </p>
       <div class="footer-links">
+        <a class="footer-link" href="https://apps.apple.com/app/id6849635410" target="_blank" rel="noopener">
+          <span class="ar">وَثْب على App Store</span><span class="en">Wathb on the App Store</span>
+        </a>
         <a class="footer-link" href="privacy/">
           <span class="ar">سياسة الخصوصية</span><span class="en">Privacy Policy</span>
         </a>
