@@ -34,7 +34,7 @@ from yawmiyati.request_ip import client_ip
 PAGES = [
     ("overview", "adminweb:overview"),
     ("people", "adminweb:workers"),
-    ("import", "adminweb:donations-import"),
+    ("fund", "adminweb:fund-campaigns"),
     ("pilot", "adminweb:pilot-summary"),
     ("audit", "adminweb:audit-log"),
 ]
@@ -236,9 +236,11 @@ def _digest(text_body, campaign_pk):
     return hashlib.sha256(f"{campaign_pk}:{text_body}".encode()).hexdigest()
 
 
-@panel_page("import")
+@panel_page("import", section="fund")
 def donations_import(request, admin, ctx):
+    from adminweb.fund import fund_tabs
     t, fmt = ctx["t"], ctx["fmt"]
+    ctx["tabs"] = fund_tabs(t, "import")
     campaigns = list(Campaign.objects.order_by("-created_at"))
     live = [c for c in campaigns if c.status == CampaignStatus.LIVE]
     ctx.update(campaigns=campaigns, chosen=str(live[0].pk) if len(live) == 1 else "", error=None,

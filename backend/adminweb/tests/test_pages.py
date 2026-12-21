@@ -42,7 +42,7 @@ class OverviewTests(PageBase):
         BusinessProfile.objects.create(user=user, legal_name="منشأة", verification_status=VerificationStatus.PENDING)
         r = self.client.get("/ops/")
         self.assertEqual(r.status_code, 200)
-        for text in ("منشآت تنتظر التوثيق", "حملات جارية", "/ops/fund/donations/import/",
+        for text in ("منشآت تنتظر التوثيق", "حملات جارية", "/ops/fund/campaigns/",
                      "/ops/reports/pilot-summary/", "/ops/audit-log/", "aria-current=\"page\""):
             self.assertContains(r, text)
         counts = {c["label"]: c["value"] for c in r.context["counts"]}

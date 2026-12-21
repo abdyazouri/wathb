@@ -1,0 +1,22 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.fund_tabs.direct }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.fund }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+<p class="meta">{{ t.direct_about }}</p>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% else %}
+<div class="card"><form method="post" class="filters">{% csrf_token %}
+  <label for="ils">{{ t.direct_ils }}<input id="ils" name="ils_received" value="{{ values.ils_received }}" inputmode="decimal" required dir="ltr"></label>
+  <label for="received_on">{{ t.direct_date }}<input id="received_on" type="date" name="received_on" value="{{ values.received_on|default:today }}" max="{{ today }}" required></label>
+  <label for="wallet_reference">{{ t.direct_reference }}<input id="wallet_reference" name="wallet_reference" value="{{ values.wallet_reference }}" required dir="ltr"></label>
+  <label for="email">{{ t.donation_fields.email }}<input id="email" type="email" name="email" value="{{ values.email }}" required dir="ltr"></label>
+  <label for="first_name">{{ t.donation_fields.donor }}<input id="first_name" name="first_name" value="{{ values.first_name }}"></label>
+  <label for="category">{{ t.col_category }}<select id="category" name="category"><option value="">{{ t.category_by_donor }}</option>{% for value, label in category_options %}<option value="{{ value }}"{% if values.category == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label for="fee">{{ t.direct_fee }}<input id="fee" name="fee" value="{{ values.fee|default:'0' }}" inputmode="decimal" dir="ltr"></label>
+  <label for="original_amount">{{ t.direct_original }}<input id="original_amount" name="original_amount" value="{{ values.original_amount }}" inputmode="decimal" dir="ltr"></label>
+  <label for="original_currency">{{ t.direct_currency }}<input id="original_currency" name="original_currency" value="{{ values.original_currency }}" maxlength="3" dir="ltr"></label>
+  <button class="btn" type="submit">{{ t.next }}</button>
+</form></div>
+{% endif %}
+{% endblock %}

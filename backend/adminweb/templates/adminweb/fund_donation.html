@@ -1,0 +1,27 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ donation.name }}{% endblock %}
+{% block content %}
+{% include "adminweb/_fund_tabs.html" %}
+<h1>{{ donation.name }} · <span dir="ltr">{{ donation.amount }}</span></h1>
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+<div class="card"><dl class="fields">{% for label, value in fields %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></div>
+{% if can_category %}
+<div class="card"><h2>{{ t.category_title }}</h2>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="category">
+    <label for="category">{{ t.col_category }}<select id="category" name="category" required>{% for o in category_options %}<option value="{{ o.value }}">{{ o.label }}</option>{% endfor %}</select></label>
+    <button class="btn" type="submit">{{ t.do_category }}</button>
+  </form></div>
+{% endif %}
+{% if can_reference %}
+<div class="card"><h2>{{ t.reference_title }}</h2><p class="note">{{ t.reference_about }}</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reference"><button class="btn ghost" type="submit">{{ t.do_reference }}</button></form></div>
+{% endif %}
+{% if can_reverse %}
+<div class="card"><h2>{{ t.reverse_title }}</h2><p class="note">{{ t.reverse_about }}</p>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="reverse">
+    <label for="reason">{{ t.reverse_reason }}<input id="reason" name="reason" maxlength="200" required></label>
+    <button class="btn ghost danger-text" type="submit">{{ t.do_reverse }}</button>
+  </form></div>
+{% endif %}
+{% endblock %}

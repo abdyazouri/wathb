@@ -1,0 +1,43 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.fund_tabs.transfers }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.fund }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% else %}
+<div class="card"><h2>{{ t.transfer_title }}</h2><p class="note">{{ t.transfer_about }}</p>
+{% if in_transit %}
+<form method="post">{% csrf_token %}
+  <div class="filters">
+    <label for="ils">{{ t.transfer_ils }}<input id="ils" name="ils_received" value="{{ values.ils_received }}" inputmode="decimal" required dir="ltr"></label>
+    <label for="received_on">{{ t.direct_date }}<input id="received_on" type="date" name="received_on" value="{{ values.received_on|default:today }}" required></label>
+    <label for="bank_reference">{{ t.transfer_reference }}<input id="bank_reference" name="bank_reference" value="{{ values.bank_reference }}" required dir="ltr"></label>
+  </div>
+  <label class="check"><input type="checkbox" name="all_in_transit" value="1">{{ t.transfer_all }}</label>
+  <div class="frame"><table>
+    <thead><tr><th><span class="sr">{{ t.transfer_pick }}</span></th><th>{{ t.col_date }}</th><th>{{ t.col_campaign }}</th><th>{{ t.col_amount }}</th><th>{{ t.col_converted }}</th></tr></thead>
+    <tbody>{% for d in in_transit %}<tr><td><input type="checkbox" name="donation" value="{{ d.pk }}" aria-label="{{ t.transfer_pick }} {{ d.date }}"></td><td>{{ d.date }}</td><td>{{ d.campaign }}</td><td dir="ltr">{{ d.amount }}</td><td dir="ltr">{% if d.missing %}<span class="badge dispute">{{ t.converted_missing }}</span>{% else %}{{ d.converted }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <details class="pay" style="margin-top:12px"><summary class="btn ghost">{{ t.transfer_route }}</summary>
+    <div class="filters">
+      <label>{{ t.route_tx }}<input name="crypto_transaction_id" value="{{ values.crypto_transaction_id }}" dir="ltr"></label>
+      <label>{{ t.route_asset }}<input name="crypto_asset" value="{{ values.crypto_asset }}" dir="ltr" placeholder="USDT"></label>
+      <label>{{ t.route_amount }}<input name="crypto_amount" value="{{ values.crypto_amount }}" dir="ltr"></label>
+      <label>{{ t.route_rate }}<input name="broker_rate" value="{{ values.broker_rate }}" inputmode="decimal" dir="ltr"></label>
+      <label>{{ t.route_fee }}<input name="broker_fee" value="{{ values.broker_fee }}" inputmode="decimal" dir="ltr"></label>
+      <label>{{ t.route_receipt }}<input name="broker_receipt_reference" value="{{ values.broker_receipt_reference }}" dir="ltr"></label>
+    </div>
+  </details>
+  <button class="btn" type="submit" style="margin-top:12px">{{ t.next }}</button>
+</form>
+{% else %}<p class="note">{{ t.no_in_transit }}</p>{% endif %}
+</div>
+{% endif %}
+<h2>{{ t.transfers_title }}</h2>
+{% if rows %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_date }}</th><th>{{ t.col_ils }}</th><th>{{ t.transfer_reference }}</th><th>{{ t.col_donations }}</th><th>{{ t.col_kind }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.date }}</td><td>{{ r.ils }}</td><td dir="ltr">{{ r.reference }}</td><td>{{ r.count }}</td><td>{% if r.direct %}{{ t.direct_donation }}{% elif r.route %}{{ t.transfer_route }}{% else %}Chuffed{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="card"><p class="note">{{ t.no_transfers }}</p></div>{% endif %}
+{% endblock %}

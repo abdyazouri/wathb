@@ -1,0 +1,25 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.fund_tabs.donations }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.fund }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+<form method="get" class="filters">
+  <label for="q">{{ t.search }}<input id="q" name="q" value="{{ f.q }}" placeholder="{{ t.search_donations }}"></label>
+  <label for="campaign">{{ t.col_campaign }}<select id="campaign" name="campaign"><option value="">{{ t.all }}</option><option value="direct"{% if f.campaign == "direct" %} selected{% endif %}>{{ t.direct_donation }}</option>{% for pk, title in campaigns %}<option value="{{ pk }}"{% if f.campaign == pk|stringformat:"s" %} selected{% endif %}>{{ title }}</option>{% endfor %}</select></label>
+  <label for="state">{{ t.col_state }}<select id="state" name="state"><option value="">{{ t.all }}</option>{% for value, label in states %}<option value="{{ value }}"{% if f.state == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label for="source">{{ t.col_source }}<select id="source" name="source"><option value="">{{ t.all }}</option>{% for value, label in sources %}<option value="{{ value }}"{% if f.source == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <button class="btn" type="submit">{{ t.filter }}</button>
+  <a class="btn ghost" href="{{ request.path }}">{{ t.clear }}</a>
+</form>
+{% if rows %}
+<div class="frame"><table>
+  <thead><tr><th>{{ t.col_date }}</th><th>{{ t.col_donor }}</th><th>{{ t.col_amount }}</th><th>{{ t.col_ils }}</th><th>{{ t.col_state }}</th><th>{{ t.col_category }}</th><th>{{ t.col_campaign }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.date }}</td><td><a href="{{ r.url }}">{{ r.donor }}</a></td><td dir="ltr">{{ r.amount }}</td><td>{{ r.ils }}</td><td>{% include "adminweb/_donation_state.html" with state=r.state label=r.state_label %}</td><td>{{ r.category }}</td><td>{{ r.campaign }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="card"><p class="note">{{ t.no_people }}</p></div>{% endif %}
+<div class="pager">
+  {% if prev_url %}<a class="btn ghost" href="{{ prev_url }}">{{ t.prev }}</a>{% else %}<span></span>{% endif %}
+  <span class="note">{{ page_line }}</span>
+  {% if next_url %}<a class="btn ghost" href="{{ next_url }}">{{ t.next_page }}</a>{% else %}<span></span>{% endif %}
+</div>
+{% endblock %}
