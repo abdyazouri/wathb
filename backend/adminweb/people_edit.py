@@ -251,6 +251,25 @@ def _edit(request, admin, ctx, kind, pk):
             else:
                 return _done(request, here, (t["marked_test"] if wanted else t["unmarked_test"]).format(name=name))
 
+    if action == "delete":
+        what = f"{kind}:{pk}:delete"
+        listing = reverse("adminweb:workers" if worker else "adminweb:businesses")
+        reasons = svc.delete_blockers(profile)
+        if reasons:
+            ctx["error"] = _delete_refused(t, reasons)
+        elif request.POST.get("confirm") != "1":
+            ctx["ask"] = {"action": "delete", "token": _ask(request, what), "button": t["do_delete_account"],
+                          "question": t["ask_delete_account"].format(name=name, last4=profile.user.phone[-4:])}
+        elif not _confirmed(request, what):
+            return _done(request, listing, t["already_done"], "warn")
+        else:
+            try:
+                svc.delete_account(admin, profile, ip=client_ip(request))
+            except svc.DeleteRefused as exc:
+                ctx["error"] = _delete_refused(t, exc.reasons, exc.model)
+            else:
+                return _done(request, listing, t["account_deleted"].format(name=name))
+
     if action == "save":
         typed = request.POST
         if request.POST.get("stamp") != ctx["stamp"]:
@@ -300,8 +319,17 @@ def _edit(request, admin, ctx, kind, pk):
 
     values = typed if typed is not None else form_values(profile, names)
     ctx["fields"] = _fields(ctx, names, values, errors, current=profile)
+    blockers = svc.delete_blockers(profile)
+    ctx["delete_blocked"] = _delete_refused(t, blockers) if blockers else ""
     bad = ctx["error"] or errors
     return _render(request, ctx, 400 if bad else 200)
+
+
+def _delete_refused(t, reasons, model=""):
+    named = [t["delete_reasons"][r] for r in reasons if r != "other_records"]
+    if "other_records" in reasons:
+        named.append(t["delete_reasons"]["other_records"].format(model=model))
+    return t["delete_refused"].format(what=t["list_sep"].join(named))
 
 
 @panel_page("worker_edit", section="people")

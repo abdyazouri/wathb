@@ -53,6 +53,11 @@ def _search_phone(q):
     return digits.lstrip("0") if digits.isdigit() else q
 
 
+def _hide_test(request):
+    """«إخفاء حسابات الاختبار»: on unless the form turned it off (the checkbox sends "1" after a hidden "0")."""
+    return request.GET.get("hide_test", "1") != "0"
+
+
 def _page(request, rows):
     paginator = Paginator(rows, PER_PAGE)
     return paginator, paginator.get_page(request.GET.get("page"))
@@ -75,17 +80,23 @@ def workers(request, admin, ctx):
     q = request.GET.get("q", "").strip()[:100]
     verified = request.GET.get("verified", "")
     rows = WorkerProfile.objects.select_related("user").order_by("-id")
+    hide_test = _hide_test(request)
+    hidden = rows.filter(is_test=True).count() if hide_test else 0
+    if hide_test:
+        rows = rows.filter(is_test=False)
     if verified in ("yes", "no"):
         rows = rows.filter(user__is_verified=verified == "yes")
     if q:
         rows = rows.filter(Q(full_name__icontains=q) | Q(user__phone__icontains=_search_phone(q)))
     paginator, page = _page(request, rows)
-    prev_url, next_url = _links(request, page, {k: v for k, v in {"q": q, "verified": verified}.items() if v})
-    ctx.update(q=q, verified=verified, kind="workers", prev_url=prev_url, next_url=next_url,
+    prev_url, next_url = _links(request, page, {k: v for k, v in {"q": q, "verified": verified,
+                                                                  "hide_test": "" if hide_test else "0"}.items() if v})
+    ctx.update(q=q, verified=verified, kind="workers", prev_url=prev_url, next_url=next_url, hide_test=hide_test,
+               hidden_line=t["test_hidden"].format(n=fmt.n(hidden)) if hidden else "",
                page_line=t["people_page"].format(page=fmt.n(page.number), pages=fmt.n(paginator.num_pages),
                                                  count=fmt.n(paginator.count)),
                rows=[{"url": reverse("adminweb:worker", args=[w.pk]), "name": w.full_name,
-                      "verified": w.user.is_verified, "phone": local_phone(w.user.phone),
+                      "verified": w.user.is_verified, "phone": local_phone(w.user.phone), "is_test": w.is_test,
                       "city": w.location_city or ""} for w in page.object_list])
     return render(request, "adminweb/people_list.html", ctx)
 
@@ -186,20 +197,27 @@ def businesses(request, admin, ctx):
     q = request.GET.get("q", "").strip()[:100]
     wanted = request.GET.get("status", "")
     rows = BusinessProfile.objects.select_related("user").order_by("-id")
+    hide_test = _hide_test(request)
+    hidden = rows.filter(is_test=True).count() if hide_test else 0
+    if hide_test:
+        rows = rows.filter(is_test=False)
     if wanted in VerificationStatus.values:
         rows = rows.filter(verification_status=wanted)
     if q:
         rows = rows.filter(Q(legal_name__icontains=q) | Q(trade_name__icontains=q) | Q(user__email__icontains=q) | Q(user__phone__icontains=_search_phone(q))
                            | Q(contact_phone__icontains=_search_phone(q)))
     paginator, page = _page(request, rows)
-    prev_url, next_url = _links(request, page, {k: v for k, v in {"q": q, "status": wanted}.items() if v})
-    ctx.update(q=q, status=wanted, kind="businesses", prev_url=prev_url, next_url=next_url,
+    prev_url, next_url = _links(request, page, {k: v for k, v in {"q": q, "status": wanted,
+                                                                  "hide_test": "" if hide_test else "0"}.items() if v})
+    ctx.update(q=q, status=wanted, kind="businesses", prev_url=prev_url, next_url=next_url, hide_test=hide_test,
+               hidden_line=t["test_hidden"].format(n=fmt.n(hidden)) if hidden else "",
                statuses=[(value, t["business_status"][value]) for value in VerificationStatus.values],
                page_line=t["people_page"].format(page=fmt.n(page.number), pages=fmt.n(paginator.num_pages),
                                                  count=fmt.n(paginator.count)),
                rows=[{"url": reverse("adminweb:business", args=[b.pk]), "name": b.legal_name,
                       "status": b.verification_status, "status_label": t["business_status"][b.verification_status],
-                      "email": b.user.email or "", "city": b.location_city or ""} for b in page.object_list])
+                      "email": b.user.email or "", "city": b.location_city or "", "is_test": b.is_test}
+                     for b in page.object_list])
     return render(request, "adminweb/people_list.html", ctx)
 
 

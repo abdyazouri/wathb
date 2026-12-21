@@ -2,5 +2,6 @@
   <a class="chip" href="{% url 'adminweb:programme' programme.pk %}"{% if page == "programme" %} aria-current="true"{% endif %}>{{ t.programme_page }}</a>
   <a class="chip" href="{% url 'adminweb:programme-edit' programme.pk %}"{% if page == "programme_edit" %} aria-current="true"{% endif %}>{{ t.programme_edit }}</a>
   <a class="chip" href="{% url 'adminweb:programme-businesses' programme.pk %}"{% if page == "programme_businesses" %} aria-current="true"{% endif %}>{{ t.programme_businesses }}</a>
+  <a class="chip" href="{% url 'adminweb:reconciliation' %}?programme={{ programme.pk }}">{{ t.recon_title }}</a>
   <a class="chip" href="{% url 'adminweb:programme-eligible' programme.pk %}"{% if page == "programme_eligible" %} aria-current="true"{% endif %}>{{ t.eligible_title }}</a>
 </div>

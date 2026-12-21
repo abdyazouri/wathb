@@ -2,8 +2,8 @@ from django.urls import path
 
 from django.views.generic import RedirectView
 
-from adminweb import (fund, institutions, people, people_edit, programme_people, programmes, programmes_edit, security,
-                      views)
+from adminweb import (fund, institutions, people, people_edit, programme_people, programmes, programmes_edit,
+                      reconciliation, security, sms, views)
 
 app_name = "adminweb"
 
@@ -36,6 +36,9 @@ urlpatterns = [
     path("fund/settings/", fund.fund_settings, name="fund-settings"),
     path("fund/donations/import/", views.donations_import, name="donations-import"),
     path("programmes/", programmes.programmes, name="programmes"),
+    path("programmes/reconciliation/", reconciliation.page, name="reconciliation"),
+    path("programmes/reconciliation/file/", reconciliation.file, name="reconciliation-file"),
+    path("sms/", sms.page, name="sms"),
     path("programmes/new/", programmes_edit.create, name="programme-new"),
     path("programmes/<int:pk>/", programmes.programme, name="programme"),
     path("programmes/<int:pk>/edit/", programmes_edit.edit, name="programme-edit"),
