@@ -9,8 +9,11 @@ most once a minute, as a backup. Steps, each one isolated (a failure is logged a
 3. assignments.supported_days.auto_confirm_all: the 24-hour auto-confirm of attendance and completion;
 4. audit.client_errors.purge: the apps' unreadable-answer reports older than 30 days are deleted.
 
-A scheduled run writes its heartbeat (audit.SchedulerHeartbeat "run_cycle") at its start and its end, whether or not it
-did anything: the admin web panel's overview reads it, so a stopped scheduler shows within about half an hour.
+Every run writes its heartbeat (audit.SchedulerHeartbeat) at its start and its end, whether or not it did anything, on
+the row of its trigger: "run_cycle" (manage.py run_cycle, scheduled) or "app_config" (on demand, from app/config, which
+the Render scheduler opens every 15 minutes today). The admin web panel's overview reads the newest of them, so a cycle
+that stopped running of any kind shows within about half an hour, and the rows still tell scheduled runs from on-demand
+ones.
 """
 import logging
 
@@ -19,18 +22,18 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 LOCK = "yawmiyati-cycle"
-HEARTBEAT = "run_cycle"
+SCHEDULED, ON_DEMAND = "run_cycle", "app_config"  # the heartbeat rows, one per trigger
 
 
 def run(now=None, scheduled=False):
-    """scheduled: from manage.py run_cycle (the check recorded as SCHEDULE; the SMS sent here, not on a thread; the
-    heartbeat written)."""
+    """scheduled: from manage.py run_cycle (the check recorded as SCHEDULE; the SMS sent here, not on a thread). Every
+    run writes the heartbeat of its trigger."""
     from assignments import supported_days
     from audit import client_errors
     from fund import weekly
     now = now or timezone.now()
-    if scheduled:
-        _beat(started_at=now, finished_at=None)
+    trigger = SCHEDULED if scheduled else ON_DEMAND
+    _beat(trigger, started_at=now, finished_at=None)
 
     def fund_lazy(when):
         weekly.lazy(when, scheduled=scheduled)
@@ -42,26 +45,30 @@ def run(now=None, scheduled=False):
         except Exception:
             failed += 1
             logger.exception("Cycle step %s failed; retried on the next run", getattr(step, "__name__", step))
-    if scheduled:
-        _beat(finished_at=timezone.now(), steps_failed=failed)
+    _beat(trigger, finished_at=timezone.now(), steps_failed=failed)
 
 
-def _beat(**fields):
-    """The scheduler's heartbeat; never breaks the run."""
+def _beat(trigger, **fields):
+    """The cycle's heartbeat on its trigger's row; never breaks the run."""
     try:
         from audit.models import SchedulerHeartbeat
         if "started_at" in fields:
-            SchedulerHeartbeat.objects.update_or_create(name=HEARTBEAT, defaults=fields)
+            SchedulerHeartbeat.objects.update_or_create(name=trigger, defaults=fields)
         else:
-            SchedulerHeartbeat.objects.filter(name=HEARTBEAT).update(**fields)
+            SchedulerHeartbeat.objects.filter(name=trigger).update(**fields)
     except Exception:
-        logger.exception("The scheduler's heartbeat could not be written")
+        logger.exception("The cycle's heartbeat could not be written")
 
 
-def heartbeat():
-    """The scheduler's last heartbeat (audit.SchedulerHeartbeat), or None before its first run."""
+def heartbeats():
+    """{trigger: its last heartbeat} for the triggers that have run (audit.SchedulerHeartbeat)."""
     from audit.models import SchedulerHeartbeat
-    return SchedulerHeartbeat.objects.filter(name=HEARTBEAT).first()
+    return {b.name: b for b in SchedulerHeartbeat.objects.filter(name__in=(SCHEDULED, ON_DEMAND))}
+
+
+def latest_heartbeat():
+    """The most recently started run of any trigger, or None before the first one."""
+    return max(heartbeats().values(), key=lambda b: b.started_at, default=None)
 
 
 def run_throttled():

@@ -56,8 +56,9 @@ class ClientError(models.Model):
 
 
 class SchedulerHeartbeat(models.Model):
-    """One row per scheduled job (yawmiyati.cycle: "run_cycle"), written at the start and the end of every run, whether
-    or not it did anything, so a stopped scheduler shows within one interval (the admin web panel's overview)."""
+    """One row per trigger of the cycle (yawmiyati.cycle: "run_cycle" scheduled, "app_config" on demand), written at the
+    start and the end of every run, whether or not it did anything, so a cycle that stopped shows within about half an
+    hour (the admin web panel's overview)."""
 
     name = models.CharField(max_length=40, unique=True)
     started_at = models.DateTimeField()
