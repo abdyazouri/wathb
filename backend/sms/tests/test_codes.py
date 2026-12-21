@@ -204,14 +204,15 @@ class SendAndVerifyTests(CodeBase):
         from sms.tests.test_outbox import refused
         self.fake.answers["POST /messages/send"] = [self.refused(), refused(), self.refused(), self.refused(),
                                                     sent("1"), sent("2"), sent("3")]
+        # Each failed attempt still holds the gap: spaced 4 minutes apart.
         for i in range(4):  # refused by HotSMS or never reached: no SMS can have gone out
-            r = self.send(seconds=i)
+            r = self.send(seconds=240 * i)
             self.assertEqual((r.status_code, r.data["error"]), (502, "send_failed"))
-            self.assertNotIn("retry_after", r.data)  # no cooldown: ask again at once
+            self.assertEqual(r.data["retry_after"], 60)  # the gap holds after a failed send
         for i in range(3):
-            self.assertEqual(self.send(seconds=10 + 61 * i).status_code, 200)
-        r = self.send(seconds=10 + 61 * 3)
-        self.assertEqual((r.status_code, r.data["error"]), (429, "hourly"))  # the three that went out count
+            self.assertEqual(self.send(seconds=960 + 61 * i).status_code, 200)
+        r = self.send(seconds=960 + 61 * 3)
+        self.assertEqual((r.status_code, r.data["error"]), (429, "hourly"))  # only the three that went out count
 
     def test_an_unknown_send_counts(self):
         import requests
@@ -224,9 +225,9 @@ class SendAndVerifyTests(CodeBase):
 
     def test_the_ip_limit_counts_failed_sends_too(self):
         self.fake.answers["POST /messages/send"] = [self.refused() for _ in range(10)]
-        for i in range(10):
-            self.assertEqual(self.send(seconds=i).status_code, 502)
-        r = self.send(seconds=11)
+        for i in range(10):  # ten numbers from one address (the gap is per number)
+            self.assertEqual(self.send(phone=f"05991234{i:02d}", seconds=i).status_code, 502)
+        r = self.send(phone="0599123499", seconds=11)
         self.assertEqual((r.status_code, r.data["error"]), (429, "ip"))
 
     def test_a_test_account_code_does_not_count(self):
