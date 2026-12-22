@@ -1,0 +1,33 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.fund }}</h1>
+{% include "adminweb/_fund_tabs.html" %}
+<h2>{{ title }}</h2>
+{% if creating %}<p class="meta">{{ t.campaign_new_about }}</p>{% endif %}
+{% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+{% if form_error %}<div class="err" role="alert">{{ form_error }}</div>{% endif %}
+{% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
+<form method="post" class="card">{% csrf_token %}
+  <input type="hidden" name="action" value="save">{% if stamp %}<input type="hidden" name="stamp" value="{{ stamp }}">{% endif %}
+  <div class="two">
+  {% for f in fields %}
+    <div>
+      <label for="f-{{ f.name }}">{{ f.label }}
+      {% if f.locked %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}"><span class="note" dir="auto"><b>{{ f.shown|default:"—" }}</b></span>
+      {% elif f.kind == "select" %}<select id="f-{{ f.name }}" name="{{ f.name }}">{% for value, label in f.options %}<option value="{{ value }}"{% if value == f.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% elif f.kind == "date" %}<input id="f-{{ f.name }}" type="date" name="{{ f.name }}" value="{{ f.value }}">
+      {% elif f.kind == "money" %}<input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" inputmode="decimal" dir="ltr">
+      {% else %}<input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" dir="auto"{% if f.name == "currency" %} maxlength="3"{% endif %}>{% endif %}
+      </label>
+      {% if f.why %}<small class="note">{{ f.why }}</small>{% elif f.help %}<small class="note">{{ f.help }}</small>{% endif %}
+      {% if f.error %}<div class="err" role="alert" id="e-{{ f.name }}">{{ f.error }}</div>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  <div class="actions" style="margin-top:14px">
+    <button class="btn" type="submit">{% if creating %}{{ t.campaign_create }}{% else %}{{ t.save }}{% endif %}</button>
+    <a class="btn ghost" href="{% url 'adminweb:fund-campaigns' %}">{{ t.cancel }}</a>
+  </div>
+</form>
+{% endblock %}
