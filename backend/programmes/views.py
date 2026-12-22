@@ -82,11 +82,13 @@ class Fmt:
         return to_arabic_indic(value) if self.lang == "ar" else str(value)
 
     def money(self, agorot):
-        major, minor = divmod(int(agorot), 100)
+        """A negative keeps its sign on the whole amount: -4999 → "-49.99 ₪" (as yawmiyati.money.format_money)."""
+        agorot = int(agorot)
+        major, minor = divmod(abs(agorot), 100)
         number = f"{major:,}" if minor == 0 else f"{major:,}.{minor:02d}"
         if self.lang == "ar":
             number = to_arabic_indic(number.replace(",", "٬").replace(".", "٫"))
-        return f"{number} ₪"
+        return f"{'-' if agorot < 0 else ''}{number} ₪"
 
     def date(self, day):
         if day is None:
