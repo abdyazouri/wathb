@@ -11,7 +11,7 @@
 {% if rows %}
 <div class="frame"><table>
   <thead><tr><th>{{ t.col_name }}</th><th>{{ t.programme_fields.institution }}</th><th>{{ t.programme_fields.path }}</th><th>{{ t.programme_fields.category }}</th><th>{{ t.programme_fields.dates }}</th><th>{{ t.programme_fields.stage }}</th><th>{{ t.programme_fields.support }}</th></tr></thead>
-  <tbody>{% for p in rows %}<tr><td><a href="{{ p.url }}">{{ p.name }}</a></td><td>{{ p.institution }}</td><td>{{ p.path }}<br><small>{{ p.payer }}</small></td><td>{{ p.category }}</td><td>{{ p.dates }}</td><td><span class="badge {% if p.stage == 'RUNNING' %}ack{% elif p.stage == 'BEFORE_START' %}other{% elif p.stage == 'CANCELLED' %}dispute{% else %}wait{% endif %}">{{ p.stage_label }}</span></td><td>{{ p.support }}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for p in rows %}<tr><td><a href="{{ p.url }}">{{ p.name }}</a></td><td>{{ p.institution }}</td><td>{{ p.path }}{% if p.payer %}<br><small>{{ p.payer }}</small>{% endif %}</td><td>{{ p.category }}</td><td>{{ p.dates }}</td><td><span class="badge {% if p.stage == 'RUNNING' %}ack{% elif p.stage == 'BEFORE_START' %}other{% elif p.stage == 'CANCELLED' %}dispute{% else %}wait{% endif %}">{{ p.stage_label }}</span></td><td>{{ p.support }}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% else %}<div class="card"><p class="note">{{ t.no_programmes }}</p></div>{% endif %}
 {% endblock %}

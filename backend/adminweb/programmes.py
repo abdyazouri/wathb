@@ -42,6 +42,14 @@ def _tabs(ctx, current):
     return ctx
 
 
+def payer_label(t, p):
+    """«من يدفع», only where it decides something: never for a FUND programme (the fund pays it; its payer is always
+    INSTITUTION and is never read), as both phone apps hide it. In the panel's language."""
+    if p.funding_path == FundingPath.FUND:
+        return ""
+    return t["programme_choices"].get(p.payer, p.get_payer_display())
+
+
 def stage_label(t, p):
     return t["stages"].get(p.status, Stage(p.status).label)
 
@@ -65,7 +73,7 @@ def programmes(request, admin, ctx):
     ctx.update(institution=institution, institutions=list(Institution.objects.order_by("name").values_list("pk", "name")),
                rows=[{"url": reverse("adminweb:programme", args=[p.pk]), "name": p.name,
                       "institution": p.institution.name, "path": p.get_funding_path_display(),
-                      "payer": p.get_payer_display(), "category": names.get(p.category, p.category) or "—",
+                      "payer": payer_label(t, p), "category": names.get(p.category, p.category) or "—",
                       "dates": fmt.period(p.start_date, p.end_date), "stage": p.status, "stage_label": stage_label(t, p),
                       "support": fmt.money(p.support_per_day)} for p in rows])
     return render(request, "adminweb/programmes.html", _tabs(ctx, "programmes"))
@@ -113,7 +121,7 @@ def programme(request, admin, ctx, pk):
     s = summary(p)
     labels = t["programme_fields"]
     fields = [(labels["institution"], p.institution.name), (labels["path"], p.get_funding_path_display()),
-              (labels["payer"], p.get_payer_display()), (labels["category"], names.get(p.category, p.category)),
+              (labels["payer"], payer_label(t, p)), (labels["category"], names.get(p.category, p.category)),
               (labels["dates"], fmt.period(p.start_date, p.end_date)), (labels["stage"], stage_label(t, p)),
               (labels["wage"], fmt.money(p.reference_daily_wage)), (labels["support"], fmt.money(p.support_per_day)),
               (labels["days"], fmt.n(p.operating_days_per_week)), (labels["budget"], fmt.money(p.support_budget)),
