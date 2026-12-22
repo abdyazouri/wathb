@@ -9,22 +9,28 @@
   <label for="week">{{ t.recon_week }}<select id="week" name="week">{% for value, label in weeks %}<option value="{{ value }}"{% if value == week_value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <button class="btn" type="submit">{{ t.filter }}</button>
 </form>
-{% if not programmes %}<div class="card"><p class="note">{{ t.recon_none }}</p></div>
-{% elif not programme %}<div class="card"><p class="note">{{ t.recon_choose }}</p></div>
-{% elif result %}
+{% if not programme %}<div class="card"><p class="note">{{ t.recon_choose }}</p></div>
+{% elif no_kind %}<div class="card"><p class="note">{{ t.recon_no_kind }}</p></div>
+{% else %}
+<div class="card" role="note"><b>{{ t.recon_kind_label }}</b> {{ kind_line }}</div>
+{% if not result %}<div class="card"><p class="note">{{ t.recon_no_weeks }}</p></div>
+{% else %}
 {% if result.mismatches %}<div class="err" role="alert">{{ t.recon_mismatches }}</div>{% else %}<div class="ok" role="status">{{ t.recon_all_agree }}</div>{% endif %}
 <div class="actions"><a class="btn ghost" href="{{ file_url }}">{{ t.recon_csv }}</a></div>
 <div class="frame"><table>
-  <thead><tr><th>{{ t.col_name }}</th><th>{{ t.recon_seat }}</th><th>{{ t.recon_days }}</th><th>{{ t.recon_cols.owed }}</th><th>{{ t.recon_cols.reserved }}</th><th>{{ t.recon_cols.paid }}</th><th>{{ t.recon_cols.came_back }}</th><th>{{ t.recon_cols.still_open }}</th></tr></thead>
+  <thead><tr><th>{{ t.col_name }}</th>{% if kind == "reserved" %}<th>{{ t.recon_seat }}</th>{% endif %}{% for c in columns %}<th>{{ c }}</th>{% endfor %}{% if kind != "reserved" %}<th>{{ t.recon_reference }}</th>{% endif %}</tr></thead>
   <tbody>{% for r in result.rows %}<tr{% if r.mismatch %} class="mismatch"{% endif %}>
     <td>{% if r.mismatch %}<span class="badge dispute">{{ t.recon_mismatch }}</span> {% endif %}{{ r.name }}{% if r.mismatch %}<ul class="note">{% for reason in r.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}</td>
-    <td>{{ r.status }}</td><td>{{ r.days }}</td>{% for m in r.money %}<td dir="ltr">{{ m }}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="8" class="note">{{ t.recon_no_seats }}</td></tr>{% endfor %}</tbody>
-  <tfoot><tr{% if result.total.mismatch %} class="mismatch"{% endif %}><th>{% if result.total.mismatch %}<span class="badge dispute">{{ t.recon_mismatch }}</span> {% endif %}{{ result.total.name }}{% if result.total.mismatch %}<ul class="note">{% for reason in result.total.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}</th><th></th><th>{{ result.total.days }}</th>{% for m in result.total.money %}<th dir="ltr">{{ m }}</th>{% endfor %}</tr></tfoot>
+    {% if kind == "reserved" %}<td>{{ r.status }}</td>{% endif %}{% for c in r.cells %}<td dir="ltr">{{ c }}</td>{% endfor %}
+    {% if kind != "reserved" %}<td dir="ltr">{{ r.references|join:" "|default:"—" }}</td>{% endif %}</tr>{% empty %}<tr><td colspan="10" class="note">{{ t.recon_no_rows }}</td></tr>{% endfor %}</tbody>
+  <tfoot><tr{% if result.total.mismatch %} class="mismatch"{% endif %}><th>{% if result.total.mismatch %}<span class="badge dispute">{{ t.recon_mismatch }}</span> {% endif %}{{ result.total.name }}{% if result.total.mismatch %}<ul class="note">{% for reason in result.total.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}</th>{% if kind == "reserved" %}<th></th>{% endif %}{% for c in result.total.cells %}<th dir="ltr">{{ c }}</th>{% endfor %}{% if kind != "reserved" %}<th></th>{% endif %}</tr></tfoot>
 </table></div>
-<p class="note">{{ t.recon_identity }}</p>
-<div class="card"><h2>{{ t.recon_support }}</h2>
+<p class="note">{{ identity }}</p>
+{% if week_only %}<p class="note">{{ week_only }}</p>{% endif %}
+{% if result.support %}<div class="card"><h2>{{ t.recon_support }}</h2>
   <p>{{ t.recon_support_reserved }}: <span dir="ltr">{{ result.support.reserved }}</span> · {{ t.recon_support_taken }}: <span dir="ltr">{{ result.support.taken }}</span> · {{ t.recon_support_sent }}: <span dir="ltr">{{ result.support.sent }}</span></p>
   {% if result.support.over %}<div class="err" role="alert">{{ t.recon_support_over }}</div>{% endif %}</div>
-<p class="note">{{ t.recon_outside }}</p>
+<p class="note">{{ t.recon_outside }}</p>{% endif %}
+{% endif %}
 {% endif %}
 {% endblock %}

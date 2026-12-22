@@ -152,7 +152,7 @@ class ReconciliationPageTests(PastWeekFixture, TestCase):
             cells = dict(zip(header, line))
             self.assertEqual(cells["business"], "TOTAL" if shown is page["total"] else shown["name"])
             self.assertEqual([cells[f"{c}_ils"] for c in ("owed", "reserved", "paid", "came_back", "still_open")],
-                             [shekels(a) for a in shown["agorot"]])
+                             [shekels(a) for a in shown["figures"][1:]])
             self.assertEqual(bool(cells["mismatch"]), shown["mismatch"])
         self.assertTrue(AuditEvent.objects.filter(action="reconciliation_exported").exists())
 
