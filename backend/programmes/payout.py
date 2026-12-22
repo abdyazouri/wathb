@@ -40,8 +40,11 @@ def daily_paid_q(prefix=""):
 
 
 def shekels(agorot):
-    """Agorot → "120.00": the plain amount a bulk upload takes (integer math, never a float)."""
-    return f"{agorot // 100}.{agorot % 100:02d}"
+    """Agorot → "120.00": the plain amount a bulk upload takes (integer math, never a float). A negative keeps its
+    sign on the whole amount: -4999 → "-49.99" (splitting the signed value would give -50.01)."""
+    agorot = int(agorot)
+    major, minor = divmod(abs(agorot), 100)
+    return f"{'-' if agorot < 0 else ''}{major}.{minor:02d}"
 
 
 def statement_reference(programme, week, business_id):
