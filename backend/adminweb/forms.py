@@ -18,28 +18,38 @@ from decimal import Decimal
 from yawmiyati.money import TRIM, format_amount
 
 
-AMOUNT = re.compile(r"[0-9]{1,9}(\.[0-9]{1,2})?")  # up to 999,999,999.99 ₪; no sign, exponent or separators
-
-
 def _ascii(raw):
     return "".join(str(unicodedata.decimal(ch, ch)) for ch in str(raw or "").strip()).replace("٫", ".")
 
 
-def shekels_to_agorot(raw):
-    """«62.5» → 6250; None when empty; raises ValueError when it is not an amount of at most two decimals ≥ 0."""
+def units_to_minor(raw, places=2):
+    """An amount typed in whole currency units → minor units, exactly: «62.5» → 6250 (two places), «2500» → 2500
+    (none, as JPY). None when empty; raises ValueError when it is not an amount ≥ 0 with at most `places` decimals
+    and at most nine digits before the point (no sign, exponent or separators: «1,250» is refused, never guessed)."""
     text = _ascii(raw).replace(" ", "")
     if not text:
         return None
-    if not AMOUNT.fullmatch(text):  # «1,250» is refused rather than guessed
+    pattern = r"[0-9]{1,9}" + (rf"(\.[0-9]{{1,{places}}})?" if places else "")
+    if not re.fullmatch(pattern, text):
         raise ValueError("amount")
-    return int(Decimal(text) * 100)
+    return int(Decimal(text) * 10 ** places)
+
+
+def minor_to_units(minor, places=2):
+    """Minor units → what the form shows back: 6250 → «62.5», 6200 → «62»; «» for None."""
+    if minor is None:
+        return ""
+    return format_amount(minor, decimals=TRIM, places=places)
+
+
+def shekels_to_agorot(raw):
+    """«62.5» → 6250 agorot (units_to_minor with two places)."""
+    return units_to_minor(raw, 2)
 
 
 def agorot_to_shekels(agorot):
     """6250 → «62.5», 6205 → «62.05», 6200 → «62»; «» for None."""
-    if agorot is None:
-        return ""
-    return format_amount(agorot, decimals=TRIM)
+    return minor_to_units(agorot, 2)
 
 
 def whole_number(raw, low=None, high=None):

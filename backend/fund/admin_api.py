@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 from accounts.permissions import IsAdminRole
 from fund import admin_actions, chuffed, mailer, services
 from fund.models import (
-    FEE_ACCOUNT, ProgrammeWeek, ShortfallAlert, WeeklyCheck, WeekStatus, Campaign, CampaignKind, CampaignStatus, CategorySource, Donation, DonationSource, EntryKind,
+    FEE_ACCOUNT, ProgrammeWeek, ShortfallAlert, WeeklyCheck, WeekStatus, Campaign, CampaignStatus, CategorySource, Donation, DonationSource, EntryKind,
     OutboxEmail, PoolEntry, TransferBatch,
 )
 from django.utils import timezone
@@ -165,33 +165,14 @@ class CampaignListView(FundAdminView):
         return Response([campaign_json(c, c.raised, c.n) for c in rows])
 
     def post(self, request):
-        fund = _fund()
-        if fund is None:
-            return Response({"detail": "أنشئ مؤسسة من نوع «صندوق وَثْب» أولًا."}, status=status.HTTP_400_BAD_REQUEST)
-        d = request.data
-        title_ar, title_en = (d.get("title_ar") or "").strip(), (d.get("title_en") or "").strip()
-        kind, currency = d.get("kind") or CampaignKind.PILOT, (d.get("currency") or "USD").upper()
-        target = d.get("display_target") or 0
-        if not title_ar or not title_en or kind not in CampaignKind.values or len(currency) != 3 \
-                or not isinstance(target, int) or target < 0:
-            return Response({"detail": "العنوانان بالعربية والإنجليزية، والنوع، والعملة (٣ أحرف) مطلوبة."},
-                            status=status.HTTP_400_BAD_REQUEST)
+        from fund.campaigns import CampaignError, create_campaign
         try:
-            start = datetime.date.fromisoformat(d["start_date"]) if d.get("start_date") else None
-            end = datetime.date.fromisoformat(d["end_date"]) if d.get("end_date") else None
-        except (TypeError, ValueError):
-            return Response({"detail": "التواريخ بصيغة YYYY-MM-DD."}, status=status.HTTP_400_BAD_REQUEST)
-        campaign = Campaign(fund=fund, title_ar=title_ar[:200], title_en=title_en[:200], kind=kind, currency=currency,
-                            display_target=target, chuffed_url=(d.get("chuffed_url") or "").strip(),
-                            chuffed_campaign_id=str(d.get("chuffed_campaign_id") or "").strip()[:64],
-                            start_date=start, end_date=end)
-        try:
-            campaign.full_clean()
-        except Exception as exc:
-            return Response({"detail": "تحقق من البيانات.", "errors": getattr(exc, "message_dict", {})},
-                            status=status.HTTP_400_BAD_REQUEST)
-        campaign.save()
-        services.audit(request.user, "fund_campaign_created", "Campaign", campaign.pk, currency=currency, kind=kind)
+            campaign = create_campaign(request.data, request.user)
+        except CampaignError as exc:
+            body = {"detail": exc.detail}
+            if exc.code == "invalid":
+                body["errors"] = exc.errors
+            return Response(body, status=status.HTTP_400_BAD_REQUEST)
         return Response(campaign_json(campaign), status=status.HTTP_201_CREATED)
 
 

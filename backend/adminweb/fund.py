@@ -90,18 +90,32 @@ def _labels(lang):
 def campaigns(request, admin, ctx):
     t = ctx["t"]
     here = reverse("adminweb:fund-campaigns")
+    ctx["ask"] = None
     if request.method == "POST":
-        campaign = Campaign.objects.filter(pk=request.POST.get("campaign") or 0).first()
+        from fund.campaigns import leaves_two_unbound
+        campaign = Campaign.objects.filter(pk=request.POST.get("campaign") or 0).first() \
+            if str(request.POST.get("campaign", "")).isdigit() else None
         if campaign is None:
             raise Http404
-        try:
-            admin_actions.set_campaign_status(campaign, request.POST.get("status"), admin)
-        except services.FundError:
-            return done(request, here, t["bad_status"], "warn")
-        return done(request, here, t["campaign_status_done"].format(
-            name=_title(campaign, ctx["lang"]), status=t["campaign_status"][campaign.status]))
+        new = request.POST.get("status")
+        what = f"campaign:{campaign.pk}:status:{new}"
+        # The webhook binds an unknown Chuffed id only when exactly one LIVE campaign has none: say so first.
+        warn = new != campaign.status and leaves_two_unbound(campaign, status=new)
+        if warn and request.POST.get("confirm") != "1":
+            ctx["ask"] = {"action": "status", "token": ask(request, what), "button": t["campaign_save_anyway"],
+                          "question": t["campaign_two_unbound"], "fields": {"campaign": campaign.pk, "status": new}}
+        elif warn and not confirmed(request, what):
+            return done(request, here, t["already_done"], "warn")
+        else:
+            try:
+                admin_actions.set_campaign_status(campaign, new, admin)
+            except services.FundError:
+                return done(request, here, t["bad_status"], "warn")
+            return done(request, here, t["campaign_status_done"].format(
+                name=_title(campaign, ctx["lang"]), status=t["campaign_status"][campaign.status]))
     rows = Campaign.objects.annotate(n=Count("donations"), raised=Sum("donations__converted_amount")).order_by("-pk")
-    ctx["rows"] = [{"pk": c.pk, "title": _title(c, ctx["lang"]), "kind": choice(t, CampaignKind, c.kind), "status": c.status,
+    ctx["rows"] = [{"pk": c.pk, "edit_url": reverse("adminweb:fund-campaign-edit", args=[c.pk]),
+                    "title": _title(c, ctx["lang"]), "kind": choice(t, CampaignKind, c.kind), "status": c.status,
                     "status_label": t["campaign_status"][c.status], "currency": c.currency,
                     "count": ctx["fmt"].n(c.n), "raised": foreign(c.raised or 0, c.currency),
                     "target": foreign(c.display_target, c.currency),

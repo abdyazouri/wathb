@@ -118,7 +118,7 @@ class EnglishPagesTests(PanelBase):
         JobListing.objects.update(location_city="Gaza", location_address="Gaza", description="Work")
         WorkerProfile.objects.update(location_city="Gaza")
         BusinessProfile.objects.update(location_city="Gaza", location_address="Omar Mukhtar Street")
-        campaign = Campaign.objects.create(fund=fund, title_ar="Spring", title_en="Spring")
+        campaign = self.campaign = Campaign.objects.create(fund=fund, title_ar="Spring", title_en="Spring")
         self.donation = chuffed.record(chuffed.Parsed(
             donation_id="d-1", campaign_id="", amount=2500, currency="USD", converted_amount=2500,
             donated_at=timezone.now(), email="donor@example.org", first_name="Dana", category=""), campaign, "CSV")[0]
@@ -135,7 +135,8 @@ class EnglishPagesTests(PanelBase):
             "/ops/", "/ops/security/", "/ops/people/workers/", "/ops/people/workers/new/",
             f"/ops/people/workers/{w}/", f"/ops/people/workers/{w}/edit/", "/ops/people/businesses/",
             "/ops/people/businesses/new/", f"/ops/people/businesses/{b}/", f"/ops/people/businesses/{b}/edit/",
-            "/ops/fund/campaigns/", "/ops/fund/donations/", "/ops/fund/donations/direct/",
+            "/ops/fund/campaigns/", "/ops/fund/campaigns/new/", f"/ops/fund/campaigns/{self.campaign.pk}/edit/",
+            "/ops/fund/donations/", "/ops/fund/donations/direct/",
             f"/ops/fund/donations/{self.donation.pk}/", "/ops/fund/transfers/", "/ops/fund/pools/", "/ops/fund/check/",
             "/ops/fund/outbox/", "/ops/fund/settings/", "/ops/fund/donations/import/",
             "/ops/programmes/", "/ops/programmes/new/", f"/ops/programmes/{p}/", f"/ops/programmes/{p}/edit/",
