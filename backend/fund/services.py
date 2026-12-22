@@ -119,14 +119,20 @@ def issue_reference(donation, actor=None, kind="donation_thanks"):
 ZERO_DECIMAL = {"JPY", "KRW"}
 
 
+def places(currency):
+    """Minor-unit digits: none for currencies without minor units (JPY, KRW)."""
+    return 0 if currency in ZERO_DECIMAL else 2
+
+
 def minor_display(amount, currency):
-    if currency in ZERO_DECIMAL:
-        return f"{amount:,} {currency}"
-    return f"{amount // 100:,}.{amount % 100:02d} {currency}"
+    """«1,025.50 USD», «2,500 JPY»: the currency code after, always two decimals, thousands separated."""
+    from yawmiyati.money import ALWAYS, format_amount
+    return format_amount(amount, currency, grouping=True, decimals=ALWAYS, places=places(currency))
 
 
 def ils_display_en(agorot):
-    return f"{agorot // 100:,}.{agorot % 100:02d} ILS"
+    from yawmiyati.money import ALWAYS, format_amount
+    return format_amount(agorot, "ILS", grouping=True, decimals=ALWAYS)
 
 
 def split_largest_remainder(total, weights):
@@ -503,18 +509,19 @@ def _labels(category):
 
 
 def money_en(amount, currency):
-    """«$10.00», «£1,025.50», «2,500 JPY» (minor units, exact)."""
-    number = f"{amount:,}" if currency in ZERO_DECIMAL else f"{amount // 100:,}.{amount % 100:02d}"
+    """«$10.00», «£1,025.50», «2,500 JPY»: the donor emails' English: the sign before the number (the code after when
+    the currency has no sign), always two decimals, thousands separated."""
+    from yawmiyati.money import ALWAYS, format_amount
     sign = CURRENCY_SIGNS.get(currency)
-    return f"{sign}{number}" if sign else f"{number} {currency}"
+    return format_amount(amount, sign or currency, before=bool(sign), grouping=True, decimals=ALWAYS,
+                         places=places(currency))
 
 
 def money_ar(amount, currency):
-    """«١٠٫٠٠ $», «١٬٠٢٥٫٥٠ £»: Arabic-Indic digits and separators."""
-    from yawmiyati.money import to_arabic_indic
-    number = f"{amount:,}" if currency in ZERO_DECIMAL else f"{amount // 100:,}.{amount % 100:02d}"
-    number = to_arabic_indic(number.replace(",", "٬").replace(".", "٫"))
-    return f"{number} {CURRENCY_SIGNS.get(currency, currency)}"
+    """«١٠٫٠٠ $», «١٬٠٢٥٫٥٠ £»: the donor emails' Arabic: Arabic-Indic digits and separators, the sign after."""
+    from yawmiyati.money import ALWAYS, format_amount
+    return format_amount(amount, CURRENCY_SIGNS.get(currency, currency), grouping=True, decimals=ALWAYS,
+                         arabic=True, places=places(currency))
 
 
 def hours_en(n):

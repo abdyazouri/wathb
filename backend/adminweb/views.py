@@ -230,12 +230,7 @@ def overview(request, admin, ctx):
 # ── donations import (fund.chuffed.plan_csv / import_csv) ─────────────────────
 
 def _amount(minor, currency):
-    if minor is None:
-        return "—"
-    if currency in fund_services.ZERO_DECIMAL:
-        return f"{minor:,} {currency}"
-    major, cents = divmod(int(minor), 100)
-    return f"{major:,}.{cents:02d} {currency}"
+    return "—" if minor is None else fund_services.minor_display(minor, currency)
 
 
 def _masked(email):

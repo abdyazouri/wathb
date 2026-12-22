@@ -163,6 +163,13 @@ def _job_title(profile, job):
     return job.title if profile.level == ObserverLevel.NAMED else "—"
 
 
+def wage_amount(minor_units, currency):
+    """«62.50 ₪» (Latin digits, as the rest of the dashboard), another currency by its code: the shared formatter, so
+    the agorot are never dropped."""
+    from yawmiyati.money import SHEKEL_SIGN, format_amount
+    return format_amount(minor_units, SHEKEL_SIGN if currency == "ILS" else currency)
+
+
 def _date(dt):
     return timezone.localtime(dt).date() if isinstance(dt, datetime.datetime) else dt
 
@@ -189,7 +196,7 @@ def _lists(profile, t, records):
     } for j in records.jobs().select_related("business").order_by("-work_date", "-created_at")]
     wages = [{
         "worker": _worker_label(profile, t, w.assignment.worker), "business": _business_label(profile, t, w.assignment.job.business),
-        "job": _job_title(profile, w.assignment.job), "amount": f"{w.amount // 100} {'₪' if w.currency == 'ILS' else w.currency}",
+        "job": _job_title(profile, w.assignment.job), "amount": wage_amount(w.amount, w.currency),
         "status": st["wage"].get(w.status, w.status), "work_date": w.assignment.job.work_date,
         "declared": _date(w.first_declared) if w.first_declared else None,
     } for w in records.wages().select_related("assignment__job__business", "assignment__worker__worker_profile")

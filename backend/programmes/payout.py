@@ -40,11 +40,10 @@ def daily_paid_q(prefix=""):
 
 
 def shekels(agorot):
-    """Agorot → "120.00": the plain amount a bulk upload takes (integer math, never a float). A negative keeps its
-    sign on the whole amount: -4999 → "-49.99" (splitting the signed value would give -50.01)."""
-    agorot = int(agorot)
-    major, minor = divmod(abs(agorot), 100)
-    return f"{'-' if agorot < 0 else ''}{major}.{minor:02d}"
+    """Agorot → "120.00": the plain amount a bulk upload takes: always two decimals, no thousands separator, no
+    currency mark (yawmiyati.money.format_amount)."""
+    from yawmiyati.money import ALWAYS, format_amount
+    return format_amount(agorot, decimals=ALWAYS)
 
 
 def statement_reference(programme, week, business_id):

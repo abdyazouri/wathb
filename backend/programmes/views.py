@@ -42,7 +42,7 @@ from programmes.models import (
     BusinessConfirmation, EligibleWorker, MemberRole, ProgrammeBusiness, SupportPayment,
 )
 from yawmiyati import csv_safe
-from yawmiyati.money import to_arabic_indic
+from yawmiyati.money import SHEKEL_SIGN, format_amount, to_arabic_indic
 
 LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_MAX_FAILURES = 5
@@ -82,13 +82,8 @@ class Fmt:
         return to_arabic_indic(value) if self.lang == "ar" else str(value)
 
     def money(self, agorot):
-        """A negative keeps its sign on the whole amount: -4999 → "-49.99 ₪" (as yawmiyati.money.format_money)."""
-        agorot = int(agorot)
-        major, minor = divmod(abs(agorot), 100)
-        number = f"{major:,}" if minor == 0 else f"{major:,}.{minor:02d}"
-        if self.lang == "ar":
-            number = to_arabic_indic(number.replace(",", "٬").replace(".", "٫"))
-        return f"{'-' if agorot < 0 else ''}{number} ₪"
+        """«1,234.56 ₪», «١٬٢٣٤٫٥٦ ₪»: thousands separated, whole amounts without decimals."""
+        return format_amount(agorot, SHEKEL_SIGN, grouping=True, arabic=self.lang == "ar")
 
     def date(self, day):
         if day is None:

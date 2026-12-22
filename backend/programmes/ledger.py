@@ -351,10 +351,9 @@ def record_payment(programme, week, business_id, reference, actor, ip=None):
 
 
 def _notify_business(programme, payment, week):
-    from yawmiyati.money import to_arabic_indic
+    from yawmiyati.money import format_amount, to_arabic_indic
     from notifications.models import Notification, NotificationType
-    major, minor = divmod(payment.amount, 100)
-    amount = to_arabic_indic(f"{major}" if minor == 0 else f"{major}.{minor:02d}")
+    amount = format_amount(payment.amount, arabic=True)
     Notification.objects.create(
         recipient=payment.line.business.user, notification_type=NotificationType.SUPPORT_PAYMENT_RECORDED,
         title="دفعة دعم",

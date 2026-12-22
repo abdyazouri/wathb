@@ -26,6 +26,8 @@ from collections import defaultdict
 from django.conf import settings
 from django.utils import timezone
 
+from programmes.payout import shekels
+
 SECTIONS = ("wages_unconfirmed", "wages_disputed", "duplicate_references", "fund_unconfirmed", "fund_not_received",
             "wathb_unconfirmed", "wathb_not_received", "institution_unconfirmed", "institution_not_received",
             "programme_returns_due")
@@ -42,10 +44,6 @@ def normalise(reference):
     text = unicodedata.normalize("NFKC", str(reference or ""))
     text = "".join(str(unicodedata.decimal(c)) if c.isdigit() else c for c in text)
     return re.sub(r"[\s\-_./#]", "", text).upper()
-
-
-def _shekels(agorot):
-    return f"{agorot // 100}.{agorot % 100:02d}"
 
 
 def _hours(since, now):
@@ -234,6 +232,6 @@ def csv_rows(report):
                 detail = f"{detail} (worker #{item['worker_id']})".strip()
             waiting = "" if item["waiting_hours"] is None else f"{item['waiting_hours']}h"
             rows.append([section, item["id"], item["date"] or "", business.get("id", ""), business.get("name", ""),
-                         item["programme"], _shekels(item["amount"]), item["status"], waiting, item["reference"],
+                         item["programme"], shekels(item["amount"]), item["status"], waiting, item["reference"],
                          detail])
     return rows

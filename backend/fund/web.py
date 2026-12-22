@@ -16,7 +16,7 @@ from fund import services
 from fund.i18n import text
 from fund.models import Donor
 from observers.audit import client_ip
-from yawmiyati.money import format_money, to_arabic_indic
+from yawmiyati.money import SHEKEL_SIGN, format_amount, format_money, to_arabic_indic
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -35,10 +35,10 @@ class Fmt:
         self.lang = lang
 
     def money(self, agorot):
+        """Arabic as the apps write it (format_money); English «₪1,234» / «₪1,234.50», the sign first."""
         if self.lang == "ar":
             return format_money(agorot)
-        major, minor = divmod(int(agorot), 100)
-        return f"₪{major:,}" if minor == 0 else f"₪{major:,}.{minor:02d}"
+        return format_amount(agorot, SHEKEL_SIGN, before=True, grouping=True)
 
     def n(self, value):
         return to_arabic_indic(value) if self.lang == "ar" else f"{value:,}" if isinstance(value, int) else str(value)
