@@ -30,9 +30,12 @@ MAY_ARRIVE_TWICE = ("لا نعرف إن وصلت هذه الرسالة: ربما
 
 
 class ActionError(Exception):
-    def __init__(self, code, detail, status=400):
+    """code: what went wrong; detail: the API's Arabic sentence; reason: a finer code (outbox.PROBLEMS,
+    CONNECT_PROBLEMS); answer: HotSMS's answer, when it refused (hotsms.explain says it in either language)."""
+
+    def __init__(self, code, detail, status=400, reason=None, answer=None):
         super().__init__(code)
-        self.code, self.detail, self.status = code, detail, status
+        self.code, self.detail, self.status, self.reason, self.answer = code, detail, status, reason, answer
 
 
 # ── reading ──────────────────────────────────────────────────────────────────────
@@ -61,16 +64,26 @@ def account_json(account):
             "error": account.check_error}
 
 
-def connect_problem():
+CONNECT_PROBLEMS = {"no_token": "HOTSMS_API_TOKEN غير مضبوط.",
+                    "dlr_key": "HOTSMS_DLR_KEY غير مضبوط (٣٢ حرفًا على الأقل).",
+                    "base_url": "PUBLIC_BASE_URL يجب أن يبدأ بـ https://."}
+
+
+def connect_problem_code():
     if not settings.HOTSMS_API_TOKEN:
-        return "HOTSMS_API_TOKEN غير مضبوط."
+        return "no_token"
     if len(settings.HOTSMS_DLR_KEY) < 32:
-        return "HOTSMS_DLR_KEY غير مضبوط (٣٢ حرفًا على الأقل)."
+        return "dlr_key"
     from urllib.parse import urlsplit
     base = urlsplit(settings.PUBLIC_BASE_URL)
     if base.scheme != "https" or not base.netloc:
-        return "PUBLIC_BASE_URL يجب أن يبدأ بـ https://."
+        return "base_url"
     return None
+
+
+def connect_problem():
+    code = connect_problem_code()
+    return CONNECT_PROBLEMS[code] if code else None
 
 
 def summary():
@@ -143,7 +156,7 @@ def send_test(admin, ip=None):
     Returns (ok, the API's sentence, message)."""
     reason = outbox.problem()
     if reason:
-        raise ActionError("disabled", reason)
+        raise ActionError("disabled", reason, reason=outbox.problem_code())
     minute = timezone.now().strftime("%Y%m%d%H%M")
     message = outbox.queue(admin.phone, SmsPurpose.TEST, texts.TEST, f"test:{admin.pk}:{minute}", user=admin)
     if message.state != SmsState.QUEUED or message.attempts:
@@ -173,11 +186,11 @@ def connect_webhook(admin, ip=None):
     Returns (test_ok, the API's sentence, the account re-read)."""
     reason = connect_problem()
     if reason:
-        raise ActionError("cannot_connect", reason)
+        raise ActionError("cannot_connect", reason, reason=connect_problem_code())
     try:
         saved = hotsms.save_webhook(webhook_url())
         if not saved.ok:
-            raise ActionError("provider", hotsms.explain(saved))
+            raise ActionError("provider", hotsms.explain(saved), answer=saved)
         tested = hotsms.test_webhook()
     except (hotsms.NotReached, hotsms.Unsure):
         raise ActionError("unreachable", UNREACHABLE, 502)
@@ -195,7 +208,7 @@ def resend(admin, message, confirm_unknown=False, ip=None):
         raise ActionError("not_resendable", "تُعاد فقط رسالة تعذّر إرسالها أو غير مؤكدة، ولا يُعاد رمز تحقق.")
     reason = outbox.problem()
     if reason:
-        raise ActionError("disabled", reason)
+        raise ActionError("disabled", reason, reason=outbox.problem_code())
     if message.state == SmsState.UNKNOWN and confirm_unknown is not True:
         raise ActionError("may_arrive_twice", MAY_ARRIVE_TWICE, 409)
     new = outbox.resend(message)
