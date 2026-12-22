@@ -204,10 +204,10 @@ def _activate(programme, week, amount, check, actor):
 def _notify_businesses(programme, week):
     from notifications.models import Notification, NotificationType
     from programmes.views import Fmt
-    from yawmiyati.money import to_arabic_indic
+    from yawmiyati.money import format_amount
     fmt = Fmt("ar")
     share = programme.support_rate
-    share_text = to_arabic_indic(f"{share // 100}" if share % 100 == 0 else f"{share // 100}.{share % 100:02d}")
+    share_text = format_amount(share, arabic=True)
     for m in programme.memberships.select_related("business__user"):
         if not m.business.capacity or not any(m.covers(d) for d in operating_days(programme, week)):
             continue

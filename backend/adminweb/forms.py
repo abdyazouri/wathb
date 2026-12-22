@@ -15,6 +15,8 @@ import re
 import unicodedata
 from decimal import Decimal
 
+from yawmiyati.money import TRIM, format_amount
+
 
 AMOUNT = re.compile(r"[0-9]{1,9}(\.[0-9]{1,2})?")  # up to 999,999,999.99 ₪; no sign, exponent or separators
 
@@ -37,8 +39,7 @@ def agorot_to_shekels(agorot):
     """6250 → «62.5», 6205 → «62.05», 6200 → «62»; «» for None."""
     if agorot is None:
         return ""
-    major, minor = divmod(int(agorot), 100)
-    return str(major) if minor == 0 else f"{major}.{minor:02d}".rstrip("0")
+    return format_amount(agorot, decimals=TRIM)
 
 
 def whole_number(raw, low=None, high=None):
