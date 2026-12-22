@@ -13,7 +13,7 @@
   <p class="note">{{ t.check_balance }}: {{ c.balance }} · {{ t.check_reserve }}: {{ c.reserve }} · {{ t.check_after }}: {{ c.after }}</p>
   <div class="frame"><table>
     <thead><tr><th>{{ t.check_programme }}</th><th>{{ t.check_institution }}</th><th>{{ t.check_quorum }}</th><th>{{ t.check_waited }}</th><th>{{ t.check_coverage }}</th><th>{{ t.check_result }}</th></tr></thead>
-    <tbody>{% for w in c.waiting %}<tr><td>{{ w.name }}</td><td>{{ w.institution }}</td><td>{{ w.quorum }}</td><td>{{ w.waited }}</td><td>{{ w.coverage }}٪</td><td>{% if w.chosen %}<span class="badge ack">{{ t.check_activates }}</span>{% else %}<span class="badge wait">{{ t.check_waits }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for w in c.waiting %}<tr><td>{{ w.name }}</td><td>{{ w.institution }}</td><td>{{ w.quorum }}</td><td>{{ w.waited }}</td><td>{{ w.coverage }}</td><td>{% if w.chosen %}<span class="badge ack">{{ t.check_activates }}</span>{% else %}<span class="badge wait">{{ t.check_waits }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% empty %}<p class="note">{{ t.check_nothing_waiting }}</p>{% endfor %}
   {% if preview.can_run and not ask %}

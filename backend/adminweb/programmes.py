@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from adminweb.confirm import ask, confirmed, done
+from adminweb.i18n import choice, provider
 from adminweb.views import panel_page
 from fund import admin_actions, daily
 from fund.admin_api import business_day_json, week_json
@@ -26,7 +27,7 @@ from fund.models import ProgrammeWeek, WeekStatus
 from jobs import categories
 from programmes import ledger as L
 from programmes import payout, services
-from programmes.models import FundingPath, Institution, Programme, Stage
+from programmes.models import BusinessConfirmation, Eligibility, FundingPath, Institution, Payer, Programme, Stage
 from programmes.summary import summary
 from yawmiyati.app_rules import texts as app_texts
 from yawmiyati.request_ip import client_ip
@@ -40,6 +41,14 @@ def _tabs(ctx, current):
     ctx["tabs"] = [{"name": n, "label": ctx["t"]["programme_tabs"][n], "url": reverse(u), "current": n == current}
                    for n, u in TABS]
     return ctx
+
+
+def payer_label(t, p):
+    """«من يدفع», only where it decides something: never for a FUND programme (the fund pays it; its payer is always
+    INSTITUTION and is never read), as both phone apps hide it. In the panel's language."""
+    if p.funding_path == FundingPath.FUND:
+        return ""
+    return choice(t, Payer, p.payer)
 
 
 def stage_label(t, p):
@@ -64,8 +73,8 @@ def programmes(request, admin, ctx):
     names = categories.labels(ctx["lang"])
     ctx.update(institution=institution, institutions=list(Institution.objects.order_by("name").values_list("pk", "name")),
                rows=[{"url": reverse("adminweb:programme", args=[p.pk]), "name": p.name,
-                      "institution": p.institution.name, "path": p.get_funding_path_display(),
-                      "payer": p.get_payer_display(), "category": names.get(p.category, p.category) or "—",
+                      "institution": p.institution.name, "path": choice(t, FundingPath, p.funding_path),
+                      "payer": payer_label(t, p), "category": names.get(p.category, p.category) or "—",
                       "dates": fmt.period(p.start_date, p.end_date), "stage": p.status, "stage_label": stage_label(t, p),
                       "support": fmt.money(p.support_per_day)} for p in rows])
     return render(request, "adminweb/programmes.html", _tabs(ctx, "programmes"))
@@ -112,12 +121,12 @@ def programme(request, admin, ctx, pk):
     names = categories.labels(lang)
     s = summary(p)
     labels = t["programme_fields"]
-    fields = [(labels["institution"], p.institution.name), (labels["path"], p.get_funding_path_display()),
-              (labels["payer"], p.get_payer_display()), (labels["category"], names.get(p.category, p.category)),
+    fields = [(labels["institution"], p.institution.name), (labels["path"], choice(t, FundingPath, p.funding_path)),
+              (labels["payer"], payer_label(t, p)), (labels["category"], names.get(p.category, p.category)),
               (labels["dates"], fmt.period(p.start_date, p.end_date)), (labels["stage"], stage_label(t, p)),
               (labels["wage"], fmt.money(p.reference_daily_wage)), (labels["support"], fmt.money(p.support_per_day)),
               (labels["days"], fmt.n(p.operating_days_per_week)), (labels["budget"], fmt.money(p.support_budget)),
-              (labels["eligibility"], p.get_eligibility_display()), (labels["share"], p.share_payment_method),
+              (labels["eligibility"], choice(t, Eligibility, p.eligibility)), (labels["share"], p.share_payment_method),
               (labels["cancelled"], fmt.date(p.cancelled_on) if p.cancelled_on else "")]
     ctx.update(
         programme={"pk": p.pk, "name": p.name, "can_cancel": services.can_cancel(p), "cancel_title": t["cancel_programme"]},
@@ -127,7 +136,7 @@ def programme(request, admin, ctx, pk):
                  (t["summary_labels"]["wages_paid"], fmt.money(s["wages_paid"]["amount"])),
                  (t["summary_labels"]["support_due"], fmt.money(s["support_due"]["amount"])),
                  (t["summary_labels"]["support_paid"], fmt.money(s["support_paid"]["amount"])),
-                 (t["summary_labels"]["budget_used"], f"{fmt.n(s['budget']['percent'])}٪")],
+                 (t["summary_labels"]["budget_used"], t["percent"].format(n=fmt.n(s['budget']['percent'])))],
         weeks=[{"number": fmt.n(w["number"]), "dates": fmt.period(datetime.date.fromisoformat(w["start"]),
                                                                    datetime.date.fromisoformat(w["end"])),
                 "verified": fmt.n(w["verified_days"])} for w in s["weeks"]],
@@ -139,7 +148,7 @@ def programme(request, admin, ctx, pk):
         ledger = L.Ledger(p)
         ctx["fund"] = {"state": _fund_state(t, fmt, p, weeks), "weeks": [
             {"dates": fmt.period(w.week_start, w.week_start + datetime.timedelta(days=6)),
-             "status": w.get_status_display(), "reserved": fmt.money(j["reserved"]["amount"]),
+             "status": choice(t, WeekStatus, w.status), "reserved": fmt.money(j["reserved"]["amount"]),
              "held": fmt.money(j["held"]["amount"]), "due": fmt.money(j["due"]["amount"]),
              "paid": fmt.money(j["paid"]["amount"]), "released": fmt.money(j["released"]["amount"]),
              "settles": fmt.date(datetime.date.fromisoformat(j["settles_on"]))}
@@ -256,12 +265,15 @@ def daily_payments(request, admin, ctx):
     groups = {}
     for d in days:
         j = business_day_json(d, reminders)
+        if j["payment"]:  # the business's answer, in the panel's language
+            j["payment"] = {**j["payment"], "business_status_display": choice(t, BusinessConfirmation,
+                                                                              j["payment"]["business_status"])}
         groups.setdefault(d.date, []).append({
             **j, "programme_id": d.programme.pk, "business_id": d.business.pk,
             "amount_text": fmt.money(d.amount), "rate_text": fmt.money(d.rate),
             "state_text": t["day_state"].get(d.state, j["state_display"]) if lang == "en" else j["state_display"],
             "can_pay": d.state == daily.READY and j["wallet"] is not None and j["blocked_reason"] is None,
-            "wallet_text": f"{j['wallet']['provider']} {j['wallet']['number']}" if j["wallet"] else "",
+            "wallet_text": f"{provider(t, j['wallet']['provider'])} {j['wallet']['number']}" if j["wallet"] else "",
             "confirmed_text": f"{fmt.n(d.confirmed)} / {fmt.n(len(d.workers))}", "counted_text": fmt.n(d.counted),
             "workers": [{**w, "status_text": t["worker_status"].get(w["status"], w["status_display"])
                          if lang == "en" else w["status_display"], "can_absent": d.payment is None and w["status"] in (daily.AWAITING_WORKER,

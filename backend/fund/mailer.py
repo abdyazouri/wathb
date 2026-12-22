@@ -44,16 +44,24 @@ def mask(text):
     return CODE.sub(lambda m: f"WTHB-••••-{m.group(1)}", text)
 
 
-def problem():
-    """Why nothing can leave now (an Arabic sentence naming the variables), or None."""
+def problem_code():
+    """Why nothing can leave now: (code, the missing settings) or (None, [])."""
     if not settings.EMAIL_SENDING_ENABLED:
-        return "الإرسال متوقف: EMAIL_SENDING_ENABLED ليس true."
+        return "sending_off", []
     missing = [name for name in ("EMAIL_HOST", "DEFAULT_FROM_EMAIL") if not getattr(settings, name, "")]
     if missing:
-        return f"إعداد البريد ناقص: {' و'.join(missing)}."
+        return "missing", missing
     if settings.EMAIL_USE_SSL and settings.EMAIL_USE_TLS:
-        return "اختر واحدًا فقط: EMAIL_USE_SSL (المنفذ 465) أو EMAIL_USE_TLS (المنفذ 587)."
-    return None
+        return "ssl_and_tls", []
+    return None, []
+
+
+def problem():
+    """Why nothing can leave now (an Arabic sentence naming the variables), or None."""
+    code, missing = problem_code()
+    return {"sending_off": "الإرسال متوقف: EMAIL_SENDING_ENABLED ليس true.",
+            "missing": f"إعداد البريد ناقص: {' و'.join(missing)}.",
+            "ssl_and_tls": "اختر واحدًا فقط: EMAIL_USE_SSL (المنفذ 465) أو EMAIL_USE_TLS (المنفذ 587)."}.get(code)
 
 
 def explain(exc):

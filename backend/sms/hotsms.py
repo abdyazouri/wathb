@@ -130,14 +130,26 @@ ERRORS = {
 }
 
 
-def explain(answer):
-    """A short Arabic sentence for an answer that is not a success."""
+ERRORS_EN = {
+    1004: "HotSMS refused the token: check HOTSMS_API_TOKEN (copy it from the portal: Settings > Security).",
+    1401: "The API service is not enabled on the HotSMS account.",
+    1402: "HotSMS refused the server's IP address (1402): add it in the HotSMS portal (Settings > Security). The "
+          "address was sent to the admins.",
+    1703: "No mobile number is registered on the HotSMS account to receive the test message.",
+}
+
+
+def explain(answer, lang="ar"):
+    """A short sentence for an answer that is not a success: Arabic (the apps), or English (the admin web panel)."""
+    en = lang == "en"
     if answer.code in ERRORS:
-        return ERRORS[answer.code]
+        return (ERRORS_EN if en else ERRORS)[answer.code]
     if answer.http_status == 422:
-        return "رفضت HotSMS البيانات (422): راجع الرقم والنص واسم المرسل HOTSMS_SENDER."
+        return ("HotSMS refused the data (422): check the number, the text and the sender name HOTSMS_SENDER." if en
+                else "رفضت HotSMS البيانات (422): راجع الرقم والنص واسم المرسل HOTSMS_SENDER.")
     if answer.code and 1801 <= answer.code <= 1806:
-        return f"خطأ في الويب هوك عند HotSMS ({answer.code})."
+        return f"Webhook error at HotSMS ({answer.code})." if en else f"خطأ في الويب هوك عند HotSMS ({answer.code})."
     if answer.http_status >= 500:
-        return f"خطأ عند HotSMS (HTTP {answer.http_status})."
-    return f"ردّت HotSMS بخطأ (HTTP {answer.http_status}، رمز {answer.code or '—'})."
+        return f"Error at HotSMS (HTTP {answer.http_status})." if en else f"خطأ عند HotSMS (HTTP {answer.http_status})."
+    return (f"HotSMS answered with an error (HTTP {answer.http_status}, code {answer.code or '—'})." if en
+            else f"ردّت HotSMS بخطأ (HTTP {answer.http_status}، رمز {answer.code or '—'}).")

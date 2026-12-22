@@ -28,6 +28,7 @@ from accounts.utils import normalize_phone
 from accounts.views import BUSINESS_ACTIONS, suspend_worker, verify_worker
 from accounts.wage_wallet_api import PayeeWalletError, change_payee_wallet, payable_assignments
 from adminweb.confirm import ask as _ask, confirmed as _confirmed, done as _done
+from adminweb.i18n import provider as provider_label
 from adminweb.views import panel_page
 from yawmiyati.request_ip import client_ip
 
@@ -101,10 +102,10 @@ def workers(request, admin, ctx):
     return render(request, "adminweb/people_list.html", ctx)
 
 
-def _providers():
+def _providers(t):
     """The providers the admin may choose now (only Jawwal Pay until the apps show the others)."""
     allowed = WalletProvider.values if wage_wallet.enabled() else [WalletProvider.JAWWAL_PAY]
-    return [(value, wage_wallet.provider_name(value)) for value in allowed]
+    return [(value, provider_label(t, value)) for value in allowed]
 
 
 @panel_page("worker", section="people")
@@ -152,8 +153,8 @@ def worker(request, admin, ctx, pk):
         if request.POST.get("confirm") != "1":
             try:
                 wallet = normalize_phone(str(request.POST.get("wallet", "")))
-            except ValueError as exc:
-                ctx["error"] = str(exc)
+            except ValueError:
+                ctx["error"] = t["mobile_invalid"]
                 wallet = None
             if wallet and not note:
                 ctx["error"] = t["wallet_note_required"]
@@ -164,7 +165,7 @@ def worker(request, admin, ctx, pk):
                 ctx["ask"] = {"action": "wallet", "token": _ask(request, what), "button": t["do_wallet"],
                               "question": t["ask_wallet"].format(
                                   name=name, job=row["job_title"],
-                                  wallet=f"{wage_wallet.provider_name(provider)} {local_phone(wallet)}"),
+                                  wallet=f"{provider_label(t, provider)} {local_phone(wallet)}"),
                               "fields": {"assignment": assignment, "provider": provider,
                                          "wallet": request.POST.get("wallet", ""), "note": note}}
         elif not _confirmed(request, what):
@@ -174,17 +175,17 @@ def worker(request, admin, ctx, pk):
                 _, wallet, provider = change_payee_wallet(admin, assignment, provider, request.POST.get("wallet"),
                                                           note, ip=client_ip(request))
             except PayeeWalletError as exc:
-                ctx["error"] = exc.detail
+                ctx["error"] = t["payee_wallet_errors"].get(exc.field) if ctx["lang"] == "en" else exc.detail
             else:
                 return _done(request, here, t["wallet_done"].format(
-                    wallet=f"{wage_wallet.provider_name(provider)} {local_phone(wallet)}"))
+                    wallet=f"{provider_label(t, provider)} {local_phone(wallet)}"))
 
     ctx.update(kind="workers", person={"pk": profile.pk, "is_test": profile.is_test, "name": name,
                                         "verified": profile.user.is_verified,
                                         "phone": local_phone(profile.user.phone), "city": profile.location_city or ""},
-               providers=_providers(),
+               providers=_providers(t),
                payable=[{**r, "work_day": fmt.date(datetime.date.fromisoformat(r["work_date"])),
-                         "wallet_line": f"{r['worker_wallet_provider_name']} {local_phone(r['worker_wallet'])}"}
+                         "wallet_line": f"{provider_label(t, r['worker_wallet_provider'])} {local_phone(r['worker_wallet'])}"}
                         for r in payable_assignments(profile)])
     return render(request, "adminweb/worker.html", ctx, status=400 if ctx["error"] else 200)
 

@@ -29,7 +29,14 @@ def _when(value, fmt):
 
 
 def _say(t, exc):
-    """The panel's own sentence for an action's error code; HotSMS's or the setting's own reason as given."""
+    """An action's refusal in the panel's language: its code, the finer reason (which setting), or HotSMS's answer
+    explained in that language."""
+    if exc.code == "disabled" and exc.reason:
+        return t["sms_problems"][exc.reason]
+    if exc.code == "cannot_connect" and exc.reason:
+        return t["sms_connect_problems"][exc.reason]
+    if exc.answer is not None:
+        return actions.hotsms.explain(exc.answer, "en" if t["dir"] == "ltr" else "ar")
     return t["sms_errors"].get(exc.code) or exc.detail
 
 
@@ -99,7 +106,8 @@ def page(request, admin, ctx):
     account = summary["account"]
     labels = {"purpose": t["sms_purposes"], "state": t["sms_states"], "delivery": t["sms_deliveries"]}
     ctx.update(
-        summary={"enabled": summary["enabled"], "problem": summary["problem"], "sender": summary["sender"],
+        summary={"enabled": summary["enabled"], "sender": summary["sender"],
+                 "problem": t["sms_problems"][problem] if (problem := actions.outbox.problem_code()) else "",
                  "configured": summary["configured"], "credits": account["credits"] or "—",
                  "credits_low": account["credits_low"],
                  "webhook": t["sms_webhook_states"].get(account["webhook_state"], account["webhook_state"])

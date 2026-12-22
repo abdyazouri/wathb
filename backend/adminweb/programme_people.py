@@ -22,6 +22,7 @@ from django.utils import timezone
 from accounts.models import BusinessProfile
 from adminweb.confirm import ask, confirmed, done
 from adminweb.forms import FieldErrors, date_value, whole_number
+from adminweb.programmes_edit import _edit_error
 from adminweb.views import panel_page
 from programmes import editing, services
 from programmes.models import EligibleWorker, Programme, ProgrammeBusiness
@@ -104,7 +105,7 @@ def businesses(request, admin, ctx, pk):
             try:
                 effective = editing.change_business_cap(membership, cap, actor=admin, ip=client_ip(request))
             except editing.EditError as exc:
-                ctx["error"] = exc.detail
+                ctx["error"] = _edit_error(t, exc)
             else:
                 return done(request, here, t["cap_changed_from"].format(week=fmt.date(effective)) if effective
                             else t["cap_changed"])
@@ -127,7 +128,7 @@ def businesses(request, admin, ctx, pk):
                 try:
                     editing.leave(membership, left_on, actor=admin, ip=client_ip(request))
                 except editing.EditError as exc:
-                    ctx["error"] = exc.detail
+                    ctx["error"] = _edit_error(t, exc)
                 else:
                     return done(request, here, t["business_left"].format(name=membership.business.legal_name))
 

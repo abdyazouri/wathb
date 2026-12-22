@@ -28,13 +28,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from adminweb.confirm import ask, confirmed, done
+from adminweb.i18n import choice
 from adminweb.views import panel_page
 from fund import admin_actions, attribution, chuffed, mailer, services, weekly
 from fund import donor as fund_donor
 from fund.admin_api import ERRORS
 from fund.models import (
-    FEE_ACCOUNT, Campaign, CampaignStatus, CategorySource, CheckTrigger, Donation, DonationSource, EntryKind,
-    OutboxEmail, OutboxStatus, PoolEntry, ShortfallAlert, TransferBatch, WeeklyCheck,
+    Campaign, CampaignKind, CampaignStatus, CategorySource, CheckTrigger, Donation, DonationSource, EntryKind, FEE_ACCOUNT, OutboxEmail, OutboxStatus, PoolEntry, ShortfallAlert, TransferBatch, WeeklyCheck,
 )
 from jobs import categories
 
@@ -101,7 +101,7 @@ def campaigns(request, admin, ctx):
         return done(request, here, t["campaign_status_done"].format(
             name=_title(campaign, ctx["lang"]), status=t["campaign_status"][campaign.status]))
     rows = Campaign.objects.annotate(n=Count("donations"), raised=Sum("donations__converted_amount")).order_by("-pk")
-    ctx["rows"] = [{"pk": c.pk, "title": _title(c, ctx["lang"]), "kind": c.get_kind_display(), "status": c.status,
+    ctx["rows"] = [{"pk": c.pk, "title": _title(c, ctx["lang"]), "kind": choice(t, CampaignKind, c.kind), "status": c.status,
                     "status_label": t["campaign_status"][c.status], "currency": c.currency,
                     "count": ctx["fmt"].n(c.n), "raised": foreign(c.raised or 0, c.currency),
                     "target": foreign(c.display_target, c.currency),
@@ -145,7 +145,7 @@ def donations(request, admin, ctx):
     names = _labels(lang)
     ctx.update(f=f, campaigns=[(c.pk, _title(c, lang)) for c in Campaign.objects.order_by("-pk")],
                states=[(s, t["donation_state"][s]) for s in STATES],
-               sources=[(s, label) for s, label in DonationSource.choices if s != DonationSource.DEMO],
+               sources=[(s, choice(t, DonationSource, s)) for s in DonationSource.values if s != DonationSource.DEMO],
                page_line=t["people_page"].format(page=fmt.n(page.number), pages=fmt.n(paginator.num_pages),
                                                  count=fmt.n(paginator.count)),
                prev_url="?" + urlencode({**keep, "page": page.previous_page_number()}) if page.has_previous() else None,
@@ -243,7 +243,7 @@ def donation(request, admin, ctx, pk):
               (labels["converted"], foreign(d.converted_amount, d.campaign.currency)
                if d.converted_amount is not None and d.campaign else ""),
               (labels["ils"], fmt.money(d.ils_received) if d.ils_received is not None else ""),
-              (labels["state"], t["donation_state"][state]), (labels["source"], d.get_source_display()),
+              (labels["state"], t["donation_state"][state]), (labels["source"], choice(t, DonationSource, d.source)),
               (labels["campaign"], _title(d.campaign, lang) or t["direct_donation"]),
               (labels["wallet_reference"], d.transfer.bank_reference if d.is_direct and d.transfer else ""),
               (labels["fee"], fmt.money(d.direct_fee) if d.is_direct else ""),
@@ -389,7 +389,7 @@ def pools(request, admin, ctx):
         bal = services.balance(code)
         if entries or bal:
             rows.append({"label": label, "balance": fmt.money(bal),
-                         "entries": [{"kind": EntryKind(e.kind).label, "amount": fmt.money(e.amount),
+                         "entries": [{"kind": choice(t, EntryKind, e.kind), "amount": fmt.money(e.amount),
                                       "programme": e.programme.name if e.programme_id else "",
                                       "week": fmt.date(e.programme_week.week_start) if e.programme_week_id else "",
                                       "note": e.note, "date": fmt.date(timezone.localtime(e.created_at).date())}
@@ -400,7 +400,7 @@ def pools(request, admin, ctx):
                                                               reversed_at__isnull=True).count()),
                transit_count=fmt.n(transit["count"]),
                transit=[foreign(v, k) for k, v in sorted(transit["by_currency"].items())],
-               fees=fmt.money(services.balance(FEE_ACCOUNT)), fee_percent=fmt.n(services.fund_settings().fee_percent),
+               fees=fmt.money(services.balance(FEE_ACCOUNT)), fee_percent=t["percent"].format(n=fmt.n(services.fund_settings().fee_percent)),
                shortfalls=[{"programme": a.programme_week.programme.name, "week": fmt.date(a.programme_week.week_start),
                             "amount": fmt.money(a.amount)}
                            for a in ShortfallAlert.objects.filter(resolved_at__isnull=True)
@@ -447,9 +447,9 @@ def _check_ctx(ctx, preview):
                                  "note": c["note"],
                                  "waiting": [{"name": w["name"], "institution": w["institution"],
                                               "quorum": fmt.money(w["quorum"]), "waited": fmt.n(w["checks_waited"]),
-                                              "coverage": fmt.n(w["coverage_percent"]), "chosen": w["would_activate"]}
+                                              "coverage": t["percent"].format(n=fmt.n(w["coverage_percent"])), "chosen": w["would_activate"]}
                                              for w in c["waiting"]]} for c in preview["categories"]]},
-        history=[{"week": fmt.date(c.target_week), "trigger": c.get_trigger_display(),
+        history=[{"week": fmt.date(c.target_week), "trigger": choice(t, CheckTrigger, c.trigger),
                   "run_at": fmt.date(timezone.localtime(c.run_at).date()),
                   "reserved": fmt.money(sum(cat["reserved"] for cat in c.log.get("categories", []))),
                   "activated": fmt.n(sum(len(cat["chosen"]) for cat in c.log.get("categories", []))),
@@ -520,7 +520,7 @@ def outbox(request, admin, ctx):
             return done(request, here, t["not_resendable"], "warn")
         except mailer.NotConfigured as exc:
             return done(request, here, str(exc), "warn")
-        return done(request, here, t["resent_email"].format(status=email.get_status_display()))
+        return done(request, here, t["resent_email"].format(status=choice(t, OutboxStatus, email.status)))
     if action == "test":
         try:
             ok, message, answer = admin_actions.send_test_email(request.POST.get("to", "").strip(), admin)
@@ -533,11 +533,12 @@ def outbox(request, admin, ctx):
     if wanted in OutboxStatus.values:
         emails = emails.filter(status=wanted)
     counts = dict(OutboxEmail.objects.values_list("status").annotate(n=Count("pk")))
-    problem = mailer.problem()
-    ctx.update(status=wanted, sending=problem is None, problem=problem or "",
-               statuses=[(s, label, fmt.n(counts.get(s, 0))) for s, label in OutboxStatus.choices],
+    code, missing = mailer.problem_code()
+    problem = t["email_problems"][code].format(names=t["list_sep"].join(missing)) if code else ""
+    ctx.update(status=wanted, sending=code is None, problem=problem,
+               statuses=[(s, choice(t, OutboxStatus, s), fmt.n(counts.get(s, 0))) for s in OutboxStatus.values],
                emails=[{"pk": e.pk, "to": e.to_email, "subject": e.subject, "body": e.body, "kind": e.kind,
-                        "status": e.status, "status_label": e.get_status_display(), "attempts": fmt.n(e.attempts),
+                        "status": e.status, "status_label": choice(t, OutboxStatus, e.status), "attempts": fmt.n(e.attempts),
                         "created": fmt.date(timezone.localtime(e.created_at).date()),
                         "sent": fmt.date(timezone.localtime(e.sent_at).date()) if e.sent_at else "",
                         "error": e.last_error, "can_resend": admin_actions.can_resend(e)} for e in emails[:200]])

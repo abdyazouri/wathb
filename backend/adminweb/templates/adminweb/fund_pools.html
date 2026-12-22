@@ -7,7 +7,7 @@
 <div class="cards">
   <div class="card stat"><div class="l">{{ t.pools_unassigned }}</div><div class="v">{{ unassigned }}</div><div class="s">{{ t.pools_unassigned_count }}: {{ unassigned_count }}</div></div>
   <div class="card stat"><div class="l">{{ t.pools_transit }}</div><div class="v">{{ transit_count }}</div><div class="s" dir="ltr">{{ transit|join:" · " }}</div></div>
-  <div class="card stat"><div class="l">{{ t.pools_fees }}</div><div class="v">{{ fees }}</div><div class="s">{{ t.pools_fee_percent }}: {{ fee_percent }}٪</div></div>
+  <div class="card stat"><div class="l">{{ t.pools_fees }}</div><div class="v">{{ fees }}</div><div class="s">{{ t.pools_fee_percent }}: {{ fee_percent }}</div></div>
 </div>
 {% if shortfalls %}<div class="warnbox" role="status"><b>{{ t.pools_shortfalls }}</b><ul>{% for s in shortfalls %}<li>{{ s.programme }} · {{ s.week }} · {{ s.amount }}</li>{% endfor %}</ul></div>{% endif %}
 {% for c in categories %}

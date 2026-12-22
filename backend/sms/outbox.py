@@ -42,15 +42,26 @@ _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sms")
 _running = threading.Lock()
 
 
+PROBLEMS = {"sending_off": "الإرسال متوقف: SMS_SENDING_ENABLED ليس true.",
+            "no_token": "HOTSMS_API_TOKEN غير مضبوط.",
+            "no_sender": "HOTSMS_SENDER غير مضبوط."}
+
+
+def problem_code():
+    """Why nothing can be sent now, as a code (PROBLEMS), or None."""
+    if not settings.SMS_SENDING_ENABLED:
+        return "sending_off"
+    if not settings.HOTSMS_API_TOKEN:
+        return "no_token"
+    if not settings.HOTSMS_SENDER:
+        return "no_sender"
+    return None
+
+
 def problem():
     """Why nothing can be sent now (an Arabic sentence naming the variables), or None."""
-    if not settings.SMS_SENDING_ENABLED:
-        return "الإرسال متوقف: SMS_SENDING_ENABLED ليس true."
-    if not settings.HOTSMS_API_TOKEN:
-        return "HOTSMS_API_TOKEN غير مضبوط."
-    if not settings.HOTSMS_SENDER:
-        return "HOTSMS_SENDER غير مضبوط."
-    return None
+    code = problem_code()
+    return PROBLEMS[code] if code else None
 
 
 def provider_mobile(phone):

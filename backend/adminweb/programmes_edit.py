@@ -15,6 +15,7 @@ from django.urls import reverse
 
 from adminweb.confirm import done
 from adminweb.forms import FieldErrors, agorot_to_shekels, date_value, shekels_to_agorot, version, whole_number
+from adminweb.i18n import choice
 from adminweb.views import panel_page
 from jobs import categories
 from observers.models import ObserverLevel
@@ -109,7 +110,7 @@ def _form_ctx(ctx, programme, values, errors, locked=()):
     options = {"institution": [(str(pk), name) for pk, name in Institution.objects.order_by("name")
                                .values_list("pk", "name")],
                "category": sorted(names.items(), key=lambda kv: kv[1]),
-               **{f: [(v, t["programme_choices"].get(v, label)) for v, label in c.choices] for f, c in CHOICES.items()}}
+               **{f: [(v, choice(t, c, v)) for v in c.values] for f, c in CHOICES.items()}}
     help_text = dict(t["programme_help"])
     if started:
         help_text["weekly_days_cap_per_business"] = t["cap_next_week"].format(week=ctx["fmt"].date(editing.next_week()))
@@ -134,12 +135,19 @@ def _form_ctx(ctx, programme, values, errors, locked=()):
 
 
 def _model_errors(t, exc):
-    """EditError("invalid") → one message per form field (the model's own Arabic texts)."""
+    """EditError("invalid") → one message per form field: the model's own Arabic texts, or in English the panel's
+    (Programme.clean has exactly one message per field)."""
     errors = FieldErrors()
     for field, messages in exc.errors.items():
         target = field if field in FORM_FIELDS else "__all__"
-        errors.add(target, " ".join(str(m) for m in messages) if isinstance(messages, (list, tuple)) else str(messages))
+        own = " ".join(str(m) for m in messages) if isinstance(messages, (list, tuple)) else str(messages)
+        errors.add(target, t["model_errors"].get(field, own) if t["dir"] == "ltr" else own)
     return errors
+
+
+def _edit_error(t, exc):
+    """A refusal of the shared edit rule in the panel's language."""
+    return t["edit_errors"].get(exc.code, exc.detail) if t["dir"] == "ltr" else exc.detail
 
 
 @panel_page("programme_new", section="programmes")
@@ -162,7 +170,7 @@ def create(request, admin, ctx):
         with transaction.atomic():
             programme = editing.create_programme(values, actor=admin)
     except editing.EditError as exc:
-        errors = _model_errors(t, exc) if exc.code == "invalid" else FieldErrors({"payer": exc.detail})
+        errors = _model_errors(t, exc) if exc.code == "invalid" else FieldErrors({"payer": _edit_error(t, exc)})
         return render(request, "adminweb/programme_form.html",
                       _form_ctx(ctx, None, request.POST, errors), status=400)
     return done(request, reverse("adminweb:programme", args=[programme.pk]),
@@ -206,7 +214,7 @@ def edit(request, admin, ctx, pk):
             if exc.code == "invalid":
                 errors = _model_errors(t, exc)
             else:
-                errors = FieldErrors({f: exc.detail for f in (exc.locked_fields or ["__all__"])})
+                errors = FieldErrors({f: _edit_error(t, exc) for f in (exc.locked_fields or ["__all__"])})
             ctx["stamp"] = stamp(programme)
             typed = {**form_values(programme), **{f: request.POST.get(f, "") for f in open_fields}}
             return render(request, "adminweb/programme_form.html",
