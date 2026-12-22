@@ -41,7 +41,7 @@
     <label for="campaign">{{ t.campaign }}
       <select id="campaign" name="campaign" required>
         <option value="">{{ t.choose_campaign }}</option>
-        {% for c in campaigns %}<option value="{{ c.pk }}"{% if chosen == c.pk|stringformat:"s" %} selected{% endif %}>{% if lang == "ar" %}{{ c.title_ar }}{% else %}{{ c.title_en }}{% endif %} · {{ c.get_status_display }} · {{ c.currency }}</option>{% endfor %}
+        {% for c in campaigns %}<option value="{{ c.pk }}"{% if chosen == c.pk|stringformat:"s" %} selected{% endif %}>{% if lang == "ar" %}{{ c.title_ar }}{% else %}{{ c.title_en }}{% endif %} · {{ c.status_label }} · {{ c.currency }}</option>{% endfor %}
       </select>
     </label>
     <label for="file">{{ t.file }}<input id="file" type="file" name="file" accept=".csv,text/csv" required></label>

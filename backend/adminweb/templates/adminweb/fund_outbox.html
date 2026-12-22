@@ -16,9 +16,9 @@
   <thead><tr><th>{{ t.col_date }}</th><th>{{ t.outbox_to }}</th><th>{{ t.outbox_subject }}</th><th>{{ t.col_status }}</th><th>{{ t.outbox_attempts }}</th><th>{{ t.outbox_error }}</th><th></th></tr></thead>
   <tbody>{% for e in emails %}<tr>
     <td>{{ e.created }}{% if e.sent %}<br><small>{{ t.outbox_sent }} {{ e.sent }}</small>{% endif %}</td><td dir="ltr">{{ e.to }}</td>
-    <td class="wrap"><details><summary>{{ e.subject }}</summary><pre class="ex" dir="auto">{{ e.body }}</pre></details></td>
+    <td class="wrap" data-verbatim><details><summary dir="auto">{{ e.subject }}</summary><pre class="ex" dir="auto">{{ e.body }}</pre></details></td>
     <td><span class="badge {% if e.status == 'SENT' %}ack{% elif e.status == 'FAILED' %}dispute{% else %}other{% endif %}">{{ e.status_label }}</span></td>
-    <td>{{ e.attempts }}</td><td class="wrap">{{ e.error }}</td>
+    <td>{{ e.attempts }}</td><td class="wrap" dir="auto" data-verbatim>{{ e.error }}</td>
     <td>{% if e.can_resend %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="resend"><input type="hidden" name="email" value="{{ e.pk }}"><button class="btn ghost" type="submit">{{ t.outbox_resend }}</button></form>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>

@@ -13,6 +13,7 @@ from django.urls import reverse
 
 from accounts.models import BusinessProfile
 from adminweb.confirm import ask, confirmed, done
+from adminweb.i18n import choice
 from adminweb.forms import FieldErrors, version
 from adminweb.views import panel_page
 from observers import admin_actions as observer_actions
@@ -53,9 +54,9 @@ def institutions(request, admin, ctx):
     from django.db.models import Count
     rows = Institution.objects.annotate(members_count=Count("members", distinct=True),
                                         programmes_count=Count("programmes", distinct=True)).order_by("name")
-    ctx.update(kinds=InstitutionKind.choices,
+    ctx.update(kinds=[(v, choice(t, InstitutionKind, v)) for v in InstitutionKind.values],
                rows=[{"url": reverse("adminweb:institution", args=[i.pk]), "name": i.name,
-                      "kind": i.get_kind_display(), "members": ctx["fmt"].n(i.members_count),
+                      "kind": choice(t, InstitutionKind, i.kind), "members": ctx["fmt"].n(i.members_count),
                       "programmes": ctx["fmt"].n(i.programmes_count)} for i in rows])
     return render(request, "adminweb/institutions.html", _tabs(ctx, "institutions"),
                   status=400 if ctx["error"] else 200)
@@ -189,14 +190,15 @@ def institution(request, admin, ctx, pk):
 
     members = inst.members.select_related("user").order_by("role", "display_name")
     blocker = services.institution_delete_blocker(inst)
-    ctx.update(institution={"pk": inst.pk, "name": inst.name, "kind": inst.get_kind_display(), "notes": inst.notes,
+    ctx.update(institution={"pk": inst.pk, "name": inst.name, "kind": choice(t, InstitutionKind, inst.kind), "notes": inst.notes,
                             "kind_value": inst.kind, "stamp": _institution_stamp(inst),
                             "kind_locked": inst.programmes.exists()},
                edit_values=ctx["edit_values"] or {"name": inst.name, "kind": inst.kind, "notes": inst.notes},
-               kinds=InstitutionKind.choices, delete_blocked=t["delete_blocked"][blocker] if blocker else "",
-               roles=MemberRole.choices, languages=ObserverLanguage.choices,
-               members=[{"pk": m.pk, "name": m.display_name, "email": m.user.email, "role": m.get_role_display(),
-                         "role_value": m.role, "language": m.get_language_display(), "language_value": m.language,
+               kinds=[(v, choice(t, InstitutionKind, v)) for v in InstitutionKind.values], delete_blocked=t["delete_blocked"][blocker] if blocker else "",
+               roles=[(v, choice(t, MemberRole, v)) for v in MemberRole.values],
+               languages=[(v, choice(t, ObserverLanguage, v)) for v in ObserverLanguage.values],
+               members=[{"pk": m.pk, "name": m.display_name, "email": m.user.email, "role": choice(t, MemberRole, m.role),
+                         "role_value": m.role, "language": choice(t, ObserverLanguage, m.language), "language_value": m.language,
                          "active": m.user.is_active, "has_password": m.user.has_usable_password(),
                          "stamp": _member_stamp(m), "errors": ctx["member_errors"].get(m.pk, {})}
                         for m in members],
@@ -283,11 +285,12 @@ def observers(request, admin, ctx):
                        "url": observer_actions.new_link(profile, admin, ip=client_ip(request))}
 
     rows = ObserverProfile.objects.select_related("user", "scope").order_by("-created_at")
-    ctx.update(levels=ObserverLevel.choices, languages=ObserverLanguage.choices,
+    ctx.update(levels=[(v, choice(t, ObserverLevel, v)) for v in ObserverLevel.values],
+               languages=[(v, choice(t, ObserverLanguage, v)) for v in ObserverLanguage.values],
                businesses=list(BusinessProfile.objects.filter(verification_status="APPROVED")
                                .order_by("legal_name").values_list("pk", "legal_name")),
                rows=[{"pk": o.pk, "name": o.display_name, "organisation": o.organisation, "email": o.user.email,
-                      "level": o.level, "level_label": o.get_level_display(), "language": o.get_language_display(),
+                      "level": o.level, "level_label": choice(t, ObserverLevel, o.level), "language": choice(t, ObserverLanguage, o.language),
                       "expires": fmt.date(o.expires_at), "expires_iso": o.expires_at.isoformat(),
                       "active": o.user.is_active, "usable": o.is_usable,
                       "scope": t["scope_all"] if o.scope.all_businesses

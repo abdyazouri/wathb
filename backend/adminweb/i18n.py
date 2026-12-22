@@ -306,7 +306,11 @@ TEXT = {
                            "weekly_days_cap_per_business": "فارغ: بلا حد. لمنشأة حدها الخاص يُعدَّل من صفحة المنشآت.",
                            "share_payment_method": "فارغ: نص المسار المعتاد.",
                            "end_date": "بعد البداية: يُؤخَّر فقط."},
-        "programme_choices": {"aggregate": "أرقام إجمالية فقط", "pseudonymised": "أسماء مستعارة", "named": "أسماء العمال والمنشآت (بلا هواتف)"},
+        # Labels of model choices (adminweb.i18n.choice): Arabic uses the models' own labels except where those are
+        # not Arabic.
+        "choices": {"ObserverLevel": {"aggregate": "أرقام إجمالية فقط", "pseudonymised": "أسماء مستعارة",
+                                      "named": "أسماء العمال والمنشآت (بلا هواتف)"}},
+        "brand": "وَثْب", "percent": "{n}٪",
         "cap_next_week": "بعد بداية البرنامج يسري تغيير الحد من الأسبوع الذي يبدأ {week}، فلا يتغيّر ما استُحق عن أيام عُملت.",
         "programme_businesses": "المنشآت", "weekly_cap": "حد الأسبوع", "weekly_cap_own": "حدها في الأسبوع (اختياري)",
         "set_left_on": "تاريخ المغادرة", "do_leave": "مغادرة", "add_business": "إضافة منشأة",
@@ -347,6 +351,14 @@ TEXT = {
         "member_saved": "حُفظ «{name}».", "do_remove_member": "إيقاف العضو",
         "ask_remove_member": "إيقاف حساب «{name}» في {institution}؟ يُسجَّل خروجه ولا يدخل البوابة بعدها، ويبقى سجله.",
         "member_removed": "أُوقف حساب «{name}».", "member_inactive_no_link": "الحساب موقوف، فلا يُصدر له رابط.",
+        # shared modules' reasons, by code (the Arabic as the apps and the API say it)
+        "email_problems": {"sending_off": "الإرسال متوقف: EMAIL_SENDING_ENABLED ليس true.", "missing": "إعداد البريد ناقص: {names}.",
+                           "ssl_and_tls": "اختر واحدًا فقط: EMAIL_USE_SSL (المنفذ 465) أو EMAIL_USE_TLS (المنفذ 587)."},
+        "sms_problems": {"sending_off": "الإرسال متوقف: SMS_SENDING_ENABLED ليس true.", "no_token": "HOTSMS_API_TOKEN غير مضبوط.",
+                         "no_sender": "HOTSMS_SENDER غير مضبوط."},
+        "sms_connect_problems": {"no_token": "HOTSMS_API_TOKEN غير مضبوط.", "dlr_key": "HOTSMS_DLR_KEY غير مضبوط (٣٢ حرفًا على الأقل).",
+                                 "base_url": "PUBLIC_BASE_URL يجب أن يبدأ بـ https://."},
+        "payee_wallet_errors": {}, "edit_errors": {}, "model_errors": {},
         # people lists, deleting an account
         "hide_test": "إخفاء حسابات الاختبار", "test_hidden": "حسابات اختبار مخفية: {n}",
         "delete_title": "حذف الحساب", "do_delete_account": "حذف الحساب",
@@ -897,10 +909,33 @@ TEXT = {
                            "weekly_days_cap_per_business": "Empty: no cap. A business's own cap is changed on the businesses page.",
                            "share_payment_method": "Empty: the path's usual text.",
                            "end_date": "After the start: only later."},
-        "programme_choices": {"FUND": "Wathb Fund", "INSTITUTION_INDIRECT": "The institution, from a donor",
-                              "INSTITUTION_DIRECT": "The institution, from its own budget", "INSTITUTION": "The institution pays",
-                              "WATHB": "Wathb pays for you", "LIST": "The institution's list only", "OPEN": "Any verified worker",
-                              "aggregate": "Aggregate figures only", "pseudonymised": "Pseudonyms", "named": "Names of workers and businesses (no phones)"},
+        "choices": {
+            "FundingPath": {"FUND": "Wathb Fund", "INSTITUTION_INDIRECT": "The institution, from a donor",
+                            "INSTITUTION_DIRECT": "The institution, from its own budget"},
+            "Payer": {"INSTITUTION": "The institution pays", "WATHB": "Wathb pays for you"},
+            "Eligibility": {"LIST": "The institution's list only", "OPEN": "Any verified worker"},
+            "ObserverLevel": {"aggregate": "Aggregate figures only", "pseudonymised": "Pseudonyms",
+                              "named": "Names of workers and businesses (no phones)"},
+            "ObserverLanguage": {"ar": "Arabic", "en": "English"},
+            "InstitutionKind": {"ASSOCIATION": "Association", "NGO": "NGO", "INTERNATIONAL": "International organisation",
+                                "WATHB_FUND": "Wathb Fund", "OTHER": "Other"},
+            "MemberRole": {"MANAGER": "Programme manager", "ME": "Monitoring and evaluation", "FINANCE": "Finance"},
+            "BusinessConfirmation": {"PENDING": "Awaiting the business's confirmation", "CONFIRMED": "The business confirmed receipt",
+                                     "NOT_RECEIVED": "The business did not receive it"},
+            "CampaignKind": {"PILOT": "Pilot", "MAIN": "Main"},
+            "CampaignStatus": {"DRAFT": "Draft", "LIVE": "Live", "CLOSED": "Closed"},
+            "DonationSource": {"WEBHOOK": "Chuffed (live)", "CSV": "Chuffed file", "DEMO": "Simulation",
+                               "DIRECT": "Direct to the fund's wallet"},
+            "EntryKind": {"CREDIT": "Credit", "FEE": "Wathb fee", "RESERVE": "Reserved for a programme", "RELEASE": "Released",
+                          "REVERSAL": "Reversal"},
+            "CheckTrigger": {"SCHEDULE": "Scheduled", "LAZY": "Automatic on request", "ADMIN": "The admin", "DEMO": "Demo"},
+            "OutboxStatus": {"PENDING": "Sending", "SENT": "Sent", "FAILED": "Failed"},
+            "WeekStatus": {"ACTIVE": "Active", "SETTLED": "Settled"},
+            "WalletProvider": {"JAWWAL_PAY": "Jawwal Pay", "PALPAY": "PalPay", "BANK_OF_PALESTINE": "Bank of Palestine"},
+            "Role": {"WORKER": "Worker", "BUSINESS": "Business", "FUNDER": "Funder", "ADMIN": "Admin", "OBSERVER": "Observer",
+                     "INSTITUTION": "Institution"},
+        },
+        "brand": "Wathb", "percent": "{n}%",
         "cap_next_week": "After the start, a cap change counts from the week starting {week}, so nothing owed for days already worked changes.",
         "programme_businesses": "Businesses", "weekly_cap": "Weekly cap", "weekly_cap_own": "Its own weekly cap (optional)",
         "set_left_on": "Leaving date", "do_leave": "Leave", "add_business": "Add a business",
@@ -941,6 +976,28 @@ TEXT = {
         "member_saved": "«{name}» is saved.", "do_remove_member": "Deactivate member",
         "ask_remove_member": "Deactivate «{name}» at {institution}? They are signed out and cannot open the portal again; their record stays.",
         "member_removed": "«{name}» is deactivated.", "member_inactive_no_link": "The account is deactivated, so no link is issued.",
+        "email_problems": {"sending_off": "Sending is off: EMAIL_SENDING_ENABLED is not true.", "missing": "Email settings are missing: {names}.",
+                           "ssl_and_tls": "Choose only one: EMAIL_USE_SSL (port 465) or EMAIL_USE_TLS (port 587)."},
+        "sms_problems": {"sending_off": "Sending is off: SMS_SENDING_ENABLED is not true.", "no_token": "HOTSMS_API_TOKEN is not set.",
+                         "no_sender": "HOTSMS_SENDER is not set."},
+        "sms_connect_problems": {"no_token": "HOTSMS_API_TOKEN is not set.", "dlr_key": "HOTSMS_DLR_KEY is not set (at least 32 characters).",
+                                 "base_url": "PUBLIC_BASE_URL must start with https://."},
+        "payee_wallet_errors": {"provider": "Choose the wallet provider (only Jawwal Pay until every app shows the others).",
+                                "wallet": "Not a valid Palestinian mobile number.", "note": "Write the reason for the change.",
+                                "not_found": "Not found.",
+                                "assignment": "This assignment's wallet cannot change: the worker has not accepted it, or its wage is already declared or sent."},
+        "edit_errors": {"payer_disabled": "«Wathb pays for you» is not available yet.",
+                        "cancelled": "The programme was cancelled before its start, so it is not edited and no business is added.",
+                        "payer": "Who pays does not change after the programme starts or after any transfer is recorded.",
+                        "started": "The programme has started: only a later end date or a larger budget.",
+                        "left": "The business has already left the programme.",
+                        "left_on": "The leaving date is between the business's joining and the programme's end."},
+        "model_errors": {"end_date": "The end date must be on or after the start date.",
+                         "support_per_day": "The support per day is not more than the reference daily wage.",
+                         "support_budget": "The budget must be more than zero.",
+                         "category": "Unknown or paused category.",
+                         "funding_path": "The FUND path is for Wathb Fund programmes only, and Wathb Fund programmes always use it.",
+                         "payer": "«Wathb pays for you» is for institution programmes only."},
         "hide_test": "Hide test accounts", "test_hidden": "Test accounts hidden: {n}",
         "delete_title": "Delete the account", "do_delete_account": "Delete the account",
         "delete_about": "This account has no records and is not verified, so it can be deleted for good. You are asked first.",
@@ -1159,3 +1216,23 @@ TEXT = {
 
 def text(lang):
     return TEXT.get(lang, TEXT["ar"])
+
+
+def provider(t, value):
+    """A wallet provider's name: English in English; in Arabic as the apps name it (accounts.wage_wallet)."""
+    from accounts import wage_wallet
+    if value == "OTHER":
+        return t["other_provider"]
+    return t["choices"].get("WalletProvider", {}).get(value) or wage_wallet.provider_name(value)
+
+
+def choice(t, enum, value):
+    """A model choice's label in the panel's language: t["choices"][enum name][value], else the model's own label
+    (Arabic for most), else the value itself."""
+    shown = t["choices"].get(enum.__name__, {}).get(value)
+    if shown:
+        return shown
+    try:
+        return enum(value).label
+    except ValueError:
+        return value

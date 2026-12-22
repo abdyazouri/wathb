@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="same-origin">
-<title>{% block title %}{{ t.product }}{% endblock %} · وَثْب</title>
+<title>{% block title %}{{ t.product }}{% endblock %} · {{ t.brand }}</title>
 <link rel="stylesheet" href="{% url 'programmes:asset' 'fonts.css' %}">
 <style>
   :root { --bg: #F5F6F4; --card: #FFFFFF; --line: #E1E6E5; --fg: #1B2626; --muted: #4A5857; --primary: #006D6B;
@@ -117,12 +117,12 @@
 <header class="topbar"><div class="in">
   <a class="brand" href="{% url 'adminweb:overview' %}">
     <img src="{% url 'programmes:asset' 'wathb-mark-on-dark.svg' %}" alt="" width="40" height="40">
-    <span>وَثْب<small>{{ t.product }}</small></span>
+    <span>{{ t.brand }}<small>{{ t.product }}</small></span>
   </a>
   <div class="ctx">
     <span class="role">{{ t.signed_in_as }}</span>
     <span dir="ltr">{{ admin.phone }}</span>
-    <form method="get"><button type="submit" name="lang" value="{% if lang == 'ar' %}en{% else %}ar{% endif %}">{% if lang == "ar" %}English{% else %}العربية{% endif %}</button></form>
+    <form method="get"><button type="submit" name="lang" value="{% if lang == 'ar' %}en{% else %}ar{% endif %}">{% if lang == "ar" %}<span lang="en">English</span>{% else %}<span lang="ar">العربية</span>{% endif %}</button></form>
     <form method="post" action="{% url 'adminweb:logout' %}">{% csrf_token %}<button type="submit">{{ t.logout }}</button></form>
   </div>
 </div></header>

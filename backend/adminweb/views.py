@@ -17,9 +17,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.models import BusinessProfile, VerificationStatus
+from accounts.models import BusinessProfile, Role, VerificationStatus
 from adminweb import auth, totp
-from adminweb.i18n import text
+from adminweb.i18n import choice, text
 from audit.models import AuditEvent
 from disputes.models import Dispute, DisputeStatus
 from fund import chuffed, services as fund_services
@@ -197,7 +197,7 @@ def scheduler_status(t, fmt):
     if current and current.trigger == CheckTrigger.SCHEDULE:
         check_line = t["scheduler_ok"]
     elif current:  # the app's backup or the admin ran it first; the heartbeat says whether the scheduler lives
-        check_line = t["scheduler_other"].format(trigger=current.get_trigger_display())
+        check_line = t["scheduler_other"].format(trigger=choice(t, CheckTrigger, current.trigger))
     elif now - moment > SCHEDULER_GRACE:
         state, check_line = "alarm", t["scheduler_missed"].format(moment=when(moment))
     else:
@@ -280,6 +280,8 @@ def donations_import(request, admin, ctx):
     ctx["tabs"] = fund_tabs(t, "import")
     campaigns = list(Campaign.objects.order_by("-created_at"))
     live = [c for c in campaigns if c.status == CampaignStatus.LIVE]
+    for c in campaigns:  # the import page's select: «Spring · Live · USD»
+        c.status_label = t["campaign_status"][c.status]
     ctx.update(campaigns=campaigns, chosen=str(live[0].pk) if len(live) == 1 else "", error=None,
                example="ID,First Name,Email,Donation,Currency,Converted amount,Date (UTC),Perk answer\n"
                        "501,Mary,mary@example.com,40.00,AUD,26.40,2026-12-01 23:00:00,Cleaning")
@@ -432,7 +434,7 @@ def audit_log(request, admin, ctx):
         f=f,
         events=[{"time": f"{fmt.date(timezone.localtime(e.timestamp).date())} "
                          f"{fmt.n(timezone.localtime(e.timestamp).strftime('%H:%M:%S'))}",
-                 "actor": f"{e.actor.phone} · {e.actor.get_role_display() if ctx['lang'] == 'ar' else e.actor.role}"
+                 "actor": f"{e.actor.phone} · {choice(t, Role, e.actor.role)}"
                  if e.actor else t["system"],
                  "action": e.action, "object": f"{e.model_name} {e.object_id}".strip(), "ip": e.ip_address or "—",
                  "details": json.dumps(e.details, ensure_ascii=False, default=str)[:400] if e.details else ""}

@@ -18,10 +18,10 @@ from django.shortcuts import render
 from django.urls import reverse
 
 from accounts import admin_people as svc
-from accounts import wage_wallet
 from accounts.models import BusinessProfile, WorkerProfile
 from adminweb.confirm import ask as _ask, confirmed as _confirmed, done as _done
 from adminweb.forms import FieldErrors, version, whole_number
+from adminweb.i18n import provider
 from adminweb.people import local_phone
 from adminweb.views import panel_page
 from jobs import categories
@@ -117,9 +117,7 @@ def _fields(ctx, names, values, errors, current=None):
     t, lang = ctx["t"], ctx["lang"]
     labels = t["person_labels"]
     options = {"category": [("", "—")] + [(o["value"], o["label"]) for o in categories.options(lang)],
-               "support_wallet_provider": [("", "—")] + [(v, t["other_provider"] if v == "OTHER"
-                                                          else wage_wallet.provider_name(v))
-                                                         for v in svc.SUPPORT_PROVIDERS]}
+               "support_wallet_provider": [("", "—")] + [(v, provider(t, v)) for v in svc.SUPPORT_PROVIDERS]}
     stored = getattr(current, "category", "")
     if stored and stored not in dict(options["category"]):
         options["category"].append((stored, categories.label(stored, lang)))
@@ -225,7 +223,7 @@ def _edit(request, admin, ctx, kind, pk):
                stamp=stamp(profile, names), is_test=profile.is_test, editing=True)
     if worker:
         ctx["wage_wallet"] = (t["wage_wallet_phone"] if not profile.wage_wallet else
-                              f"{wage_wallet.provider_name(profile.wage_wallet_provider)} "
+                              f"{provider(t, profile.wage_wallet_provider)} "
                               f"{local_phone(profile.wage_wallet)}")
     typed, errors = None, FieldErrors()
 
