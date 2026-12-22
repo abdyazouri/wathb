@@ -149,7 +149,9 @@ def update_campaign(campaign, data, actor):
     for field, code in (("currency", "currency_locked"), ("chuffed_campaign_id", "id_locked")):
         if field in locked and field in values and values[field] != getattr(campaign, field):
             codes[field] = code
-    if "chuffed_campaign_id" not in codes and _id_taken(values.get("chuffed_campaign_id"), exclude=campaign):
+    new_id = values.get("chuffed_campaign_id", campaign.chuffed_campaign_id)
+    if "chuffed_campaign_id" not in codes and new_id != campaign.chuffed_campaign_id \
+            and _id_taken(new_id, exclude=campaign):  # only a new id: an id shared before this rule still edits
         codes["chuffed_campaign_id"] = "id_taken"
     changes = {f: [_shown(getattr(campaign, f)), _shown(v)] for f, v in values.items() if getattr(campaign, f) != v}
     for f, v in values.items():

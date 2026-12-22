@@ -123,6 +123,12 @@ class LockTests(Base):
         self.assertIn("chuffed_campaign_id", {f["name"] for f in r.context["fields"] if f["error"]})
         self.assertEqual(Campaign.objects.filter(chuffed_campaign_id="c-1").count(), 1)
 
+    def test_a_campaign_already_sharing_an_id_can_still_be_edited(self):
+        self.campaign(chuffed_campaign_id="c-1")
+        twin = self.campaign(title_en="Twni", chuffed_campaign_id="c-1")  # shared before the rule existed
+        self.assertEqual(self.save(twin, title_en="Twin")["Location"], LIST)
+        self.assertEqual(Campaign.objects.get(pk=twin.pk).title_en, "Twin")
+
 
 class TwoUnboundTests(Base):
     def setUp(self):
