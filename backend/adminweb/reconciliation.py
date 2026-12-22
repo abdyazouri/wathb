@@ -17,6 +17,7 @@ from adminweb.programmes import _tabs
 from adminweb.views import panel_page
 from programmes import week_reconciliation as W
 from programmes.models import Programme
+from programmes.payout import shekels
 from programmes.services import audit
 from yawmiyati import csv_safe
 from yawmiyati.request_ip import client_ip
@@ -64,16 +65,12 @@ def header(kind):
             + [f"{c}_ils" if money else c for c, money in COLUMNS[kind]] + ["references", "mismatch"])
 
 
-def signed_shekels(agorot):
-    """Agorot → shekels with two decimals as a number, a negative included (-4999 → -49.99): an overpaid line has a
-    negative «still open». A Decimal, so the CSV writes it as a number, not text."""
-    return (Decimal(agorot) / 100).quantize(Decimal("0.01"))
-
-
 def _cell(value, money):
+    """Money through the shared formatter (programmes.payout.shekels), passed as a number so the CSV writes a
+    negative (an overpaid line's «still open») as -49.99, not as text."""
     if value is None:
         return ""
-    return signed_shekels(value) if money else value
+    return Decimal(shekels(value)) if money else value
 
 
 def csv_rows(programme, kind, week, result):
@@ -107,9 +104,7 @@ def page(request, admin, ctx):
                 value = r.figures.get(c)
                 if value is None:
                     return "—"
-                if not money:
-                    return fmt.n(value)
-                return fmt.money(value) if value >= 0 else "-" + fmt.money(-value)
+                return fmt.money(value) if money else fmt.n(value)
             return {"name": r.name or t["recon_total"], "status": t["seat_statuses"].get(r.figures.get("seat_status", ""), ""),
                     "cells": [shown(c, money) for c, money in columns], "references": r.references,
                     "figures": [r.figures.get(c) for c, _ in columns], "mismatch": r.mismatch,

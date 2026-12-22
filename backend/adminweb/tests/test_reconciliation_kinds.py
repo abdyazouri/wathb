@@ -9,7 +9,7 @@ from fund.models import DailyPayment
 from fund.tests.test_daily import D1, PAST, DailyBase
 from fund import daily
 from programmes.models import StatementLine
-from adminweb.reconciliation import signed_shekels
+from programmes.payout import shekels
 from programmes.tests.test_week_reconciliation import WEEK1, Base as StatementBase
 
 
@@ -35,7 +35,7 @@ class PageChecks:
             self.assertEqual(line["business"], "TOTAL" if row is page["result"]["total"] else row["name"])
             for c, value in zip(columns, row["figures"]):
                 cell = line[f"{c}_ils" if c in self.money else c]
-                self.assertEqual(cell, "" if value is None else (str(signed_shekels(value)) if c in self.money
+                self.assertEqual(cell, "" if value is None else (shekels(value) if c in self.money
                                                                  else str(value)), c)
             self.assertEqual(bool(line["mismatch"]), row["mismatch"])
 
