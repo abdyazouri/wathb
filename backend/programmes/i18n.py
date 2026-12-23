@@ -188,7 +188,7 @@ TEXT = {
             "kept": "محجوز لبرنامجكم القادم بطلبكم", "deadline": "يُعاد إليكم المتبقي حتى {date}",
             "not_funded": "لا يبدأ البرنامج حتى تغطي تحويلاتكم الميزانية ({budget}). وصل حتى الآن {incoming}.",
             "funded_on": "بدأ الدعم في {date}", "cancelled": "أُلغي البرنامج في {date}، ويُعاد إليكم كل ما وصل.",
-            "fee": "رسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد.",
+            "fee": "لا تُخصم أي رسوم لوَثْب من هذا الرصيد.",
             "transfers": "تحويلاتكم إلى وَثْب", "payments": "دفعات وَثْب للمنشآت", "returns": "ما أُعيد أو نُقل",
             "date": "التاريخ", "amount": "المبلغ", "reference": "الرقم", "business": "المنشأة", "workers": "العمال",
             "confirmed": "تأكيد المنشأة", "kind": "النوع", "none": "لا شيء بعد.", "voided": "أُلغي: سُجّل خطأً",
@@ -455,7 +455,7 @@ TEXT = {
                           "{incoming}.",
             "funded_on": "Support started on {date}", "cancelled": "The programme was cancelled on {date}; everything "
                                                                    "received returns to you.",
-            "fee": "Wathb's fee is invoiced separately and never taken from this balance.",
+            "fee": "No Wathb fee is taken from this balance.",
             "transfers": "Your transfers to Wathb", "payments": "Wathb's payments to businesses",
             "returns": "Returned or moved", "date": "Date", "amount": "Amount", "reference": "Reference",
             "business": "Business", "workers": "Workers", "confirmed": "Business confirmation", "kind": "Kind",

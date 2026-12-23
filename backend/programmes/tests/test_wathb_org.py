@@ -42,9 +42,10 @@ class BalancePageTests(WathbBase, TestCase):
     def test_the_page_without_wallets_or_workers_or_full_references(self):
         self.sign_in(MemberRole.MANAGER)
         page = self.client.get(reverse("programmes:balance")).content.decode()
-        for text in ("رصيد البرنامج", "••••8899", "••••5566", "منشأة 1", "رسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد.",
+        for text in ("رصيد البرنامج", "••••8899", "••••5566", "منشأة 1", "لا تُخصم أي رسوم لوَثْب من هذا الرصيد.",
                      "لم تؤكد بعد"):
             self.assertIn(text, page)
+        self.assertNotIn("فاتورة", page)  # the trial programme is free: no invoice
         for secret in ("BANK-778899", "JP-PAY-445566", self.businesses[0].support_wallet, "عامل 1",
                        self.worker_user.phone):
             self.assertNotIn(secret, page)
