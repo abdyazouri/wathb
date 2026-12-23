@@ -96,15 +96,16 @@
 - **ما في `data`:**
   - `id`: رقم التبرع.
   - `created_at`: ISO 8601 بتوقيت UTC.
-  - كائنات المال `donation` و`total` و`donation_converted`، كل منها `{"amount": <عدد صحيح>, "currency": "<الرمز>"}`.
+  - كائنات المال `donation` و`total` و`donation_converted`، كل منها `{"amount": "<أرقام بالوحدة الصغرى>", "currency": "<الرمز>"}`.
   - `recurring`، و`recurring_period` (weekly|monthly|yearly)، و`recurring_iteration`.
   - `payment_type` (offline|stripe|stripe_direct_debit|paypal_marketplace)، و`payment_vendor` {name, reference}.
   - `visibility` (anonymous|visible)، و`recipient` {type campaign|fundraiser, id}، و`campaign` {id, title}.
   - `identity` {email, first_name, last_name, address, phone, subscriptions.campaign}.
   - `perk`: null أو {title, multiplier, answer}.
 - **المبالغ:**
-  - `amount` **بالوحدة الصغرى (سنت)** ويجب أن يكون عددًا صحيحًا.
-  - أي قيمة غير صحيحة («12.95» أو 12.95) تُرفض بـ400 ويُسجَّل السبب، ولا تُخمَّن الوحدة أبدًا.
+  - `amount` **نص من الأرقام بالوحدة الصغرى (سنت)**: `"500"` تعني 5.00. هذا ما يرسله Chuffed فعلًا، وتأكّد بتبرع حقيقي في ٢٣ ديسمبر ٢٠٢٦، مع أن دليله يعرضه رقمًا.
+  - يُقبل أيضًا عدد صحيح (500)، كما في الدليل.
+  - أي قيمة أخرى تُرفض بـ400 ويُسجَّل السبب، ولا تُخمَّن الوحدة أبدًا: الكسور («5.00» أو 12.95)، والإشارة («-500» أو «+500»)، والمسافة، والنص الفارغ.
   - يُحفظ `donation` مبلغًا للتبرع، و`donation_converted` قيمته بعملة الحملة. أما `total` (مع الرسوم والإضافات) فلا يُستعمل.
 - **ما يُقرأ فقط:**
   - `id`، و`created_at`، و`donation`، و`donation_converted`.
@@ -384,7 +385,7 @@ POST /api/v1/admin/fund/transfers/
   | `EMAIL_HOST_PASSWORD` | مفتاح API من Resend | سرّ: يُلصق في Render مباشرة |
   | `DEFAULT_FROM_EMAIL` | `Wathb Fund <fund@wathb.quotefather.com>` | النطاق موثّق عند المزوّد |
   | `FUND_REPLY_TO` | بريد الفريق | |
-- **مفتوح: التحقق بتبرع تجريبي حقيقي على Chuffed** بمبلغ صغير قبل الإطلاق. نتأكد به من أمرين:
+- **مفتوح: التحقق بتبرع تجريبي حقيقي على Chuffed** بمبلغ صغير قبل الإطلاق. نتأكد به من:
   - ترميز التوقيع (hex أم base64)، ثم يُقبل الترميز الصحيح وحده.
-  - أن `amount` بالوحدة الصغرى فعلًا، أي أن تبرعًا بـ12.95 يصل 1295.
+- **حُسم: `amount` بالوحدة الصغرى**، نصًا من الأرقام: تبرع حقيقي بـ5.00 دولار في ٢٣ ديسمبر ٢٠٢٦ وصل `"500"`.
 - **المفتاحان في الإنتاج:** يُضبط `CHUFFED_WEBHOOK_SECRET` و`DONOR_REF_HASH_KEY`، ولا يُغيَّر الثاني بعد أول رقم مرجعي.

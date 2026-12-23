@@ -9,7 +9,8 @@ address, phone, subscriptions}, and `perk` (null or {title, multiplier, answer})
 
 - The `Signature` header is the HMAC-SHA256 of the raw body with the signing secret; hex or base64 are accepted
   (the page does not say which), compared in constant time.
-- Amounts are minor units and must be integers: anything else is refused (400) and logged, never guessed.
+- Amounts are minor units, as a string of digits (what Chuffed really sends: "500" is 5.00) or an integer (its
+  guide): anything else is refused (400) and logged, never guessed.
 - Answer 2xx within 10 seconds or Chuffed retries (5 attempts); the same donation id twice is a no-op.
 - Only the id, campaign id and title, `donation` and `donation_converted`, `created_at`, the email and first name,
   and the perk (for the category) are read. Address, phone, last name and the raw payload are never stored.
@@ -106,11 +107,14 @@ def whole_units_to_minor(value, currency=""):
 
 
 def money_minor(value, field):
-    """A webhook money object {"amount": <integer minor units>, "currency"} → (amount, currency). A non-integer
-    amount raises: units are never guessed."""
+    """A webhook money object {"amount": <minor units>, "currency"} → (amount, currency). Chuffed sends the amount as
+    a string of digits ("500" is 5.00 USD: a real donation, 23 Dec 2026), its guide shows a number: both are read.
+    Anything else («12.95», 12.95, a sign, a space) raises: units are never guessed."""
     if not isinstance(value, dict):
         raise ParseError(f"{field}_missing")
     amount = value.get("amount")
+    if isinstance(amount, str) and re.fullmatch(r"[0-9]{1,15}", amount):
+        amount = int(amount)
     if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
         raise ParseError(f"{field}_amount_not_integer")
     currency = str(value.get("currency") or "").strip().upper()
