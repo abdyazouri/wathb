@@ -12,7 +12,8 @@ gone when the service restarts or sleeps, because the instance's disk goes back 
 - Local preview over http://127.0.0.1 only with DEMO_LOCAL_PREVIEW=1, which is refused on Render.
 
 Environment: DJANGO_SECRET_KEY, and for seed_org_demo the DEMO_* logins (see that command).
-RENDER_EXTERNAL_HOSTNAME is set by Render itself.
+RENDER_EXTERNAL_HOSTNAME is set by Render itself. DEMO_EXTRA_HOSTS (optional, comma separated): more names the demo
+answers at. ORG_ACCOUNT_URL (default https://app.wathb.quotefather.com): where the sample's «الرجوع إلى حسابكم» leads.
 """
 import hashlib
 import os
@@ -20,7 +21,7 @@ import os
 # notifications.push reads this variable directly: cleared before anything can load the credentials.
 os.environ.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
 
-from decouple import config  # noqa: E402
+from decouple import Csv, config  # noqa: E402
 from django.core.exceptions import ImproperlyConfigured  # noqa: E402
 
 from .base import *  # noqa: F401, F403, E402
@@ -51,6 +52,8 @@ if DATABASES["default"]["ENGINE"] != "django.db.backends.sqlite3":
 # ── hosts and HTTPS (as production) ─────────────────────────────────────────────
 _host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
 ALLOWED_HOSTS = [_host] if _host else []
+# More names the demo answers at (comma separated), e.g. demo.wathb.quotefather.com.
+ALLOWED_HOSTS += config("DEMO_EXTRA_HOSTS", default="", cast=Csv())
 if DEMO_LOCAL_PREVIEW:
     ALLOWED_HOSTS += ["127.0.0.1", "localhost"]
 else:
@@ -65,6 +68,10 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = []
+
+# The sample programme (/org/sample/, programmes/sample_seed.py): «الرجوع إلى حسابكم» leads to ORG_ACCOUNT_URL + "/org/",
+# the institution's real account.
+ORG_ACCOUNT_URL = config("ORG_ACCOUNT_URL", default="https://app.wathb.quotefather.com").rstrip("/")
 
 # ── only the /org/ pages ────────────────────────────────────────────────────────
 ROOT_URLCONF = "yawmiyati.demo_urls"

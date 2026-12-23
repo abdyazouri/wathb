@@ -72,6 +72,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
 **للعرض فقط، ويجب ألا يُضبط أي منها في الإنتاج:**
 - `DEMO_ORG_*`، و`DEMO_FINANCE_*`، و`DEMO_ADMIN_*`، و`DEMO_BUSINESS_*`، و`DEMO_WORKER_*`، و`DEMO_DONOR_*`، و`DEMO_PROGRAMME_NAME`، و`DEMO_LOCAL_PREVIEW`، و`ALLOW_DEMO_SEED`.
+- على خدمة العرض وحدها: `ORG_ACCOUNT_URL` (الافتراضي `https://app.wathb.quotefather.com`): رابط «الرجوع إلى حسابكم» في المثال التجريبي (`/org/sample/`)، يُضاف إليه `/org/`. و`DEMO_EXTRA_HOSTS`: أسماء أخرى تجيب عليها خدمة العرض، مفصولة بفواصل (مثل `demo.wathb.quotefather.com`)، تُضاف إلى `ALLOWED_HOSTS`.
 - `DJANGO_SETTINGS_MODULE` يبقى `yawmiyati.settings.production`، لا `yawmiyati.settings.demo`.
 - أمر البناء يبقى `bash build.sh`، لا `build_demo.sh`.
 - الحمايات قائمة: `seed_org_demo` لا يعمل إلا مع `DEMO_MODE`، و`seed_institution_demo` يرفض في الإنتاج، وطلبات العرض (`simulate-*`، و`settle-now`، واختيار أسبوع الفحص) ترد 403 في الإنتاج.

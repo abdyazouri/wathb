@@ -25,7 +25,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
 
 from accounts.models import Role, User
 from audit.models import AuditEvent
@@ -176,6 +176,11 @@ def sample_url(lang):
     return f"{url}{'&' if '?' in url else '?'}lang={lang}"
 
 
+def in_sample(request):
+    """A sample session (/org/sample/, demo only): read-only, no «البداية», a way back to the real account."""
+    return bool(request.session.get(SAMPLE_SESSION_KEY))
+
+
 def _context(request, member, programme, programmes, page, t, fmt):
     if programmes:
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
@@ -185,6 +190,8 @@ def _context(request, member, programme, programmes, page, t, fmt):
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
                for name, _, url in PAGES if name in ("welcome", "dashboard")]
     sample = sample_url(member.language)
+    if in_sample(request):  # the sample is entered directly: no «البداية», no link to itself
+        nav, sample = [item for item in nav if item["name"] != "welcome"], ""
     if sample:
         nav.append({"name": "sample", "label": t["nav"]["sample"], "url": sample, "current": False})
     return {"t": t, "fmt": fmt, "lang": member.language, "dir": t["dir"], "member": member, "page": page,
@@ -229,6 +236,35 @@ def login_view(request):
     log(request, "org_login", user=user)
     if not has_started(member):  # nothing to follow yet: the welcome page
         return redirect("programmes:welcome")
+    return redirect("programmes:dashboard")
+
+
+SAMPLE_SESSION_KEY = "org_sample"
+
+
+@require_safe
+def sample_entry(request):
+    """GET /org/sample/?lang=ar|en, on the demo service only (404 everywhere else): signs the visitor in as the sample
+    programme's MANAGER of that language (programmes/sample_seed.py), as login_view does, with the sample flag, and
+    opens the dashboard. No password and no secret: the data is fictional, and a sample session only reads
+    (InstitutionAccessMiddleware refuses every POST)."""
+    from programmes import sample_seed
+    if not getattr(settings, "DEMO_MODE", False):
+        raise Http404
+    lang = request.GET.get("lang") if request.GET.get("lang") in ("ar", "en") else "ar"
+    email = {language: address for language, _, address in sample_seed.MEMBERS}[lang]
+    user = User.objects.filter(email=email, role=Role.INSTITUTION, is_active=True).first()
+    member = getattr(user, "institution_member", None) if user else None
+    if member is None:
+        raise Http404
+    login(request, user, backend="programmes.backends.InstitutionEmailBackend")
+    request.session.set_expiry(settings.OBSERVER_SESSION_SECONDS)
+    request.session["org_login_at"] = time.time()
+    request.session[SAMPLE_SESSION_KEY] = lang
+    programme = services.programmes_for_member(member).first()
+    if programme is not None:
+        request.session["org_programme"] = str(programme.pk)
+    log(request, "org_sample_entry", user=user, lang=lang)
     return redirect("programmes:dashboard")
 
 
@@ -393,6 +429,8 @@ def _account_line(t, fmt, programme):
 
 @org_page("welcome", needs_programme=False)
 def welcome(request, member, programme, ctx):
+    if in_sample(request):
+        return redirect("programmes:dashboard")
     t, fmt = ctx["t"], ctx["fmt"]
     balance = programme is None or payout.wathb_pays(programme)
     pages = [{"label": t["nav"][name], "about": t["pages_about"][name]} for name in ABOUT_PAGES

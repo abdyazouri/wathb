@@ -27,9 +27,14 @@ class DemoModeMiddleware:
 
 
 def demo_mode(request):
-    """Template context: the banner on every /org/ page, the sign-in page included."""
+    """Template context: the banner on every /org/ page, the sign-in page included; in a sample session
+    (/org/sample/) the sample's banner instead, with the way back to the real account (ORG_ACCOUNT_URL)."""
     on = getattr(settings, "DEMO_MODE", False)
-    return {"demo_mode": on, "demo_banner": BANNER if on else ""}
+    session = getattr(request, "session", None)
+    sample = bool(on and session is not None and session.get("org_sample"))
+    account = getattr(settings, "ORG_ACCOUNT_URL", "").rstrip("/")
+    return {"demo_mode": on, "demo_banner": BANNER if on else "", "sample_session": sample,
+            "account_url": f"{account}/org/" if sample else ""}
 
 
 def robots(request):

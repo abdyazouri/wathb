@@ -98,6 +98,9 @@
   .choice { display: flex; flex-direction: column; gap: 8px; } .choice p { margin: 0; }
   .choice .btn { align-self: flex-start; margin-top: auto; }
   ol.steps { margin: 0; padding-inline-start: 22px; } ol.steps li { margin: 6px 0; }
+  .demo-banner a { color: var(--fg); font-weight: 700; }
+  .ctx a.back { color: #fff; border: 1px solid rgba(255,255,255,.7); border-radius: 10px; padding: 0 12px; min-height: 44px;
+                display: inline-flex; align-items: center; text-decoration: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (max-width: 900px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
@@ -108,7 +111,8 @@
 {% block head %}{% endblock %}
 </head>
 <body>
-{% if demo_mode %}<div class="demo-banner" role="note" lang="ar" dir="rtl">{{ demo_banner }}</div>{% endif %}
+{% if sample_session %}<div class="demo-banner" role="note">{{ t.sample_banner }} <a href="{{ account_url }}">{{ t.sample_back }}</a></div>
+{% elif demo_mode %}<div class="demo-banner" role="note" lang="ar" dir="rtl">{{ demo_banner }}</div>{% endif %}
 {% block body %}
 <header class="topbar"><div class="in">
   <a class="brand" href="{% url 'programmes:dashboard' %}">
@@ -125,7 +129,8 @@
     </form>
     {% endif %}
     <span class="role">{{ role_label }}</span>
-    <form method="post" action="{% url 'programmes:logout' %}">{% csrf_token %}<button type="submit">{{ t.logout }}</button></form>
+    {% if sample_session %}<a class="back" href="{{ account_url }}">{{ t.sample_back }}</a>
+    {% else %}<form method="post" action="{% url 'programmes:logout' %}">{% csrf_token %}<button type="submit">{{ t.logout }}</button></form>{% endif %}
   </div>
 </div></header>
 <div class="shell">
