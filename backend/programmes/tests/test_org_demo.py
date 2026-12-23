@@ -183,7 +183,13 @@ class DemoModeTests(TestCase):
                 self.assertEqual(response.status_code, code)
                 self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
         self.assertIs(self.client.get("/api/v1/app/config/").data["demo_mode"], True)
-        self.assertRedirects(self.client.get("/"), "/org/login/", fetch_redirect_response=False)
+        home = self.client.get("/")  # the same home page as the real service, with the demo banner
+        self.assertContains(home, '<a class="btn" href="/org/login/?lang=ar">دخول المؤسسات</a>')
+        self.assertContains(home, "حساب عرض ببيانات تجريبية، وليس حسابًا حقيقيًا")
+        self.assertEqual(home["X-Robots-Tag"], "noindex, nofollow")
+        # A page the demo hides answers like one that never existed: the same branded 404.
+        self.assertEqual(self.client.get("/observer/").content, self.client.get("/no-such-page/").content)
+        self.assertContains(self.client.get("/observer/"), "الصفحة غير موجودة", status_code=404)
         robots = self.client.get("/robots.txt")
         self.assertEqual(robots.content, b"User-agent: *\nDisallow: /\n")
         self.assertEqual(self.client.get("/org/assets/fonts.css").status_code, 200)
