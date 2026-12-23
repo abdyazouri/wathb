@@ -49,7 +49,8 @@ class NoProgrammeTests(WelcomeBase):
         member = self.member()
         self.assertRedirects(self.sign_in(member), "/org/welcome/", fetch_redirect_response=False)
         page = self.page()
-        for words in ("أهلًا بكم في حساب جمعية الأمل",
+        for words in ('<h1>أهلًا بكم في حساب <span class="who">جمعية الأمل</span></h1>',
+                      '<section class="hello">\n  <img src="/org/assets/wathb-mark-on-dark.svg"',
                       "من هنا تتابعون برنامجكم يومًا بيوم: من عمل، وأين، وهل استلم أجره كاملًا، وأين ذهب كل شيكل من دعمكم.",
                       "حسابكم جاهز. يظهر برنامجكم هنا حين نتفق على المبلغ وموعد البداية.", "افتحوا حسابكم",
                       "ماذا تجدون في الحساب", "كيف يبدأ برنامجكم", "نوقّع معًا مذكرة تفاهم.",
@@ -58,6 +59,8 @@ class NoProgrammeTests(WelcomeBase):
             self.assertIn(words, page)
         for words in SAMPLE_TRACES + ("للتواصل",):
             self.assertNotIn(words, page)
+        self.assertIn('<div class="pick one">', page)  # one card, no empty column
+        self.assertIn('<div class="pair">', page)  # the steps beside the pages
 
     def test_the_sidebar_has_only_start_and_dashboard(self):
         self.sign_in(self.member())
@@ -88,7 +91,7 @@ class NoProgrammeTests(WelcomeBase):
                 page = self.page()
                 section = page[page.index("ماذا تجدون في الحساب"):]
                 for label, about in lines.items():
-                    self.assertEqual(f"<dt>{label}</dt><dd>{about}</dd>" in section, label in shown, label)
+                    self.assertEqual(f"<b>{label}</b><span>{about}</span>" in section, label in shown, label)
 
     def test_the_no_programme_page(self):
         self.sign_in(self.member())
@@ -101,7 +104,7 @@ class NoProgrammeTests(WelcomeBase):
     def test_in_english(self):
         self.sign_in(self.member(lang="en"))
         page = self.page()
-        for words in ("Welcome to the جمعية الأمل account", "Your account is ready.", "How your programme starts",
+        for words in ('Welcome to the <span class="who">جمعية الأمل</span> account', "Your account is ready.", "How your programme starts",
                       "What you find in the account", ">Start<"):
             self.assertIn(words, page)
 
@@ -112,6 +115,7 @@ class SampleAndContactTests(WelcomeBase):
         self.sign_in(self.member())
         page = self.page()
         self.assertLess(page.index("البيانات التجريبية"), page.index("حسابكم</h2>"))
+        self.assertIn('<div class="pick">', page)
         self.assertIn(f"برنامج كامل لأربعة أسابيع، كما سيظهر برنامجكم: ١٠٬٠٠٠ شيكل دعم صارت {AR.n(480)} يوم عمل.", page)
         self.assertIn(f'<a class="btn" href="{SAMPLE}?lang=ar">شاهدوا المثال</a>', page)
         nav = page[page.index('<nav class="side"'):page.index("</nav>")]
@@ -125,7 +129,12 @@ class SampleAndContactTests(WelcomeBase):
 
     def test_the_contact_line(self):
         self.sign_in(self.member())
-        self.assertIn('للتواصل: فريق وَثْب، <a href="tel:+970599000000" dir="ltr">+970 599 000 000</a>', self.page())
+        page = self.page()
+        self.assertIn('<h2 id="contact-h">للتواصل</h2>', page)
+        self.assertIn("<p>فريق وَثْب</p>", page)
+        self.assertIn('<a class="btn ghost" href="tel:+970599000000" dir="ltr">+970 599 000 000</a>', page)
+        self.assertLess(page.index("كيف يبدأ برنامجكم"), page.index("للتواصل"))  # under the steps
+        self.assertGreater(page.index("لا تظهر في هذا الحساب"), page.index("+970 599 000 000"))  # privacy last
 
 
 class WithProgrammeTests(WelcomeBase):
@@ -141,6 +150,7 @@ class WithProgrammeTests(WelcomeBase):
         n = L.week_number(p, L.current_week(p, TODAY))
         self.assertIn(f"برنامجكم «برنامج الأمل»: الأسبوع {AR.n(n)} من {AR.n(len(L.programme_weeks(p)))}.", page)
         self.assertNotIn("كيف يبدأ برنامجكم", page)
+        self.assertIn('<div class="pair one">', page)  # no steps and no contact: no empty column
         nav = page[page.index('<nav class="side"'):page.index("</nav>")]
         self.assertIn('href="/org/welcome/"', nav.split("<a ")[1])  # first in the sidebar
         self.assertIn('href="/org/businesses/"', nav)
