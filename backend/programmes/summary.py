@@ -16,7 +16,10 @@ def money(agorot):
 
 
 def attention_counts(ledger, counts):
-    """What the dashboard's «يحتاج انتباهك» lists, as numbers."""
+    """What the dashboard's «يحتاج انتباهك» lists, as numbers (from fund.daily when Wathb pays: wathb_support)."""
+    from programmes import payout, wathb_support
+    if payout.wathb_pays(ledger.programme):
+        return wathb_support.attention_counts(ledger.programme, counts)
     lines = list(ledger.lines.values())
     return {
         "open_disputes": counts.open_dispute,
