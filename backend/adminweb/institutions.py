@@ -112,6 +112,8 @@ def institution(request, admin, ctx, pk):
             try:
                 member, link = services.create_member(institution=inst, name=values["display_name"], email=email,
                                                       role=values["role"], language=values["language"], actor=admin)
+            except services.FundInstitutionError:
+                ctx["error"] = t["fund_no_members"]
             except ValueError:
                 errors.add("email", t["email_taken"])
             else:  # shown on this answer only

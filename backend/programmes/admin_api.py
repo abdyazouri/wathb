@@ -158,6 +158,9 @@ class MemberCreateView(APIView):
         try:
             member, link = services.create_member(institution=institution, name=name[:200], email=email, role=role,
                                                   language=language, actor=request.user)
+        except services.FundInstitutionError:
+            return Response({"error": "fund_institution", "detail": services.FUND_NO_MEMBERS},
+                            status=status.HTTP_400_BAD_REQUEST)
         except ValueError:
             return Response({"detail": "يوجد حساب بهذا البريد."}, status=status.HTTP_409_CONFLICT)
         return Response({"member": member_json(member), "set_password_link": link,
