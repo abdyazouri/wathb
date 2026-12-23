@@ -8,6 +8,7 @@ from django.shortcuts import redirect
 from accounts.models import Role
 
 PREFIX = "/observer/"
+HOME = "/"
 # The only observer requests that may POST: they change no Wathb data.
 POST_ALLOWED = ("login/", "logout/", "set-password/")
 
@@ -16,7 +17,8 @@ class ObserverAccessMiddleware:
     """Server-side read-only rule for observers, on every request.
 
     - An expired or inactive observer, or a session older than OBSERVER_SESSION_SECONDS, is signed out.
-    - Outside /observer/ (the API, Django admin, anything else) an observer gets 403.
+    - Outside /observer/ (the API, Django admin, anything else) an observer gets 403, except the home page "/": a
+      signed-in observer goes to the dashboard, and one whose session ended is signed out and sees the home page.
     - Under /observer/ only GET/HEAD are allowed, except sign-in, sign-out and setting the password.
     - Every observer page carries X-Robots-Tag: noindex.
     """
@@ -26,6 +28,7 @@ class ObserverAccessMiddleware:
 
     def __call__(self, request):
         on_dashboard = request.path.startswith(PREFIX)
+        on_home = request.path == HOME
         user = getattr(request, "user", None)
         if user is not None and user.is_authenticated and user.role == Role.OBSERVER:
             profile = getattr(user, "observer_profile", None)
@@ -34,7 +37,11 @@ class ObserverAccessMiddleware:
                 logout(request)
                 if on_dashboard:
                     return redirect("observers:login")
+                if on_home:
+                    return self.get_response(request)
                 return HttpResponseForbidden("Observer access is read-only and limited to the dashboard.")
+            if on_home:
+                return redirect(PREFIX)
             if not on_dashboard:
                 return HttpResponseForbidden("Observer access is read-only and limited to the dashboard.")
             rest = request.path[len(PREFIX):]
