@@ -15,6 +15,7 @@ urlpatterns = [
     path("org/", include("programmes.urls")),
     path("ops/", include("adminweb.urls")),  # the admin web panel (adminweb); not /admin/, the most scanned path
     path("hooks/chuffed/", fund_views.chuffed_webhook, name="chuffed-webhook"),
+    path("hooks/chuffed", fund_views.chuffed_webhook),  # Chuffed posts without the slash and follows no redirect
     path("hooks/hotsms/dlr/", sms_views.hotsms_dlr, name="hotsms-dlr"),
     # The scheduler's call (yawmiyati/cycle_view.py): 404 without the shared secret; not part of the API.
     path("internal/cycle/", cycle_view.run_scheduled, name="internal-cycle"),
