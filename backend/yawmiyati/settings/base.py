@@ -188,8 +188,9 @@ NATIONAL_ID_HMAC_KEY = config("NATIONAL_ID_HMAC_KEY", default="")
 
 # App update config — served by /api/v1/app/config/ (no auth).
 # ── Wage payments (Jawwal Pay) ─────────────────────────────────────────────────
-# Money always moves from the business's wallet straight to the worker's wallet;
-# Wathb never receives, holds or forwards funds.
+# A worker's wage never passes through Wathb: it goes straight from the business's wallet to the worker's. Donations
+# to the Wathb Fund and programme budgets are held by Wathb until they are paid out, and every movement is recorded
+# (as site/privacy/index.html says).
 # Off (default): manual mode — the business transfers in its own Jawwal Pay app and
 # confirms in Wathb; the worker's acknowledgement is the proof.
 # On: the server initiates the transfer through PAYMENT_PROVIDER, and only if that
@@ -202,6 +203,12 @@ WAGE_WALLET_CHOICE_ENABLED = config("WAGE_WALLET_CHOICE_ENABLED", default=False,
 # «وَثْب يدفع عنكم» (programmes.wathb): while off, the server refuses payer=WATHB on create and edit. Turn on only
 # after the apps that name the payer in «دفعات الدعم» are required (docs/play-store/release-day.md).
 WATHB_PAYS_ENABLED = config("WATHB_PAYS_ENABLED", default=False, cast=bool)
+# «حساب المؤسسة»'s welcome page (/org/welcome/, programmes.views.welcome). ORG_SAMPLE_URL: the sample programme on the
+# demo service (empty: every trace of the sample is hidden). ORG_CONTACT_NAME and ORG_CONTACT_PHONE: the contact line
+# (either empty: no contact line).
+ORG_SAMPLE_URL = config("ORG_SAMPLE_URL", default="")
+ORG_CONTACT_NAME = config("ORG_CONTACT_NAME", default="")
+ORG_CONTACT_PHONE = config("ORG_CONTACT_PHONE", default="")
 # The reserved wage balance for supported days (reserve/, docs/reserved-wage-balance.md). Off until the owner turns it
 # on (the merchant wallet's contract and the legal answer first). Timings in hours unless named in days.
 RESERVED_WAGES_ENABLED = config("RESERVED_WAGES_ENABLED", default=False, cast=bool)

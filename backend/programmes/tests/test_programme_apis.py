@@ -45,7 +45,8 @@ class ApiTestBase(APITestCase):
     def setUpTestData(cls):
         cls.programme = demo.build("جمعية للاختبار", MANAGER_LOGIN, MANAGER_PASSWORD, demo.DEFAULT_PROGRAMME_NAME,
                                    FINANCE_LOGIN, FINANCE_PASSWORD)
-        members = {m.role: m for m in InstitutionMember.objects.select_related("user")}
+        members = {m.role: m for m in InstitutionMember.objects.filter(institution=cls.programme.institution)
+                   .select_related("user")}  # the demo institution's (the sample has its own)
         cls.manager, cls.me, cls.finance = (members[r].user for r in (MemberRole.MANAGER, MemberRole.ME, MemberRole.FINANCE))
         cls.admin = User.objects.create_user("+970599700001", "Admin-Pass-2026", role=Role.ADMIN, is_verified=True)
         cls.worker = make_worker("+970599700002")

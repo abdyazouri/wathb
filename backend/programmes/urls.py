@@ -6,6 +6,8 @@ app_name = "programmes"
 
 urlpatterns = [
     path("", views.home, name="dashboard"),
+    path("welcome/", views.welcome, name="welcome"),
+    path("sample/", views.sample_entry, name="sample"),  # demo service only (404 elsewhere)
     path("businesses/", views.businesses, name="businesses"),
     path("workers/", views.workers, name="workers"),
     path("days/", views.days, name="days"),

@@ -46,6 +46,8 @@
 | `OBSERVER_BASE_URL` (موجود) | روابط تعيين كلمة المرور لأعضاء المؤسسات | `https://wathb-api2.onrender.com` (الافتراضي) | — |
 | `WAGE_WALLET_CHOICE_ENABLED` | يوم إصدار «محفظة استلام الأجر» فقط، بعد تحديث التطبيقات (`docs/play-store/release-day.md`) | `true` / `false` | الافتراضي `false`: لا اختيار، والأجر على Jawwal Pay بالرقم المسجّل |
 | `WATHB_PAYS_ENABLED` | يوم إصدار «وَثْب يدفع عنكم»، بعد رفع الحدّين الأدنيين (`docs/play-store/release-day.md`) | `true` / `false` | الافتراضي `false`: يرفض الخادم `payer=WATHB` |
+| `ORG_SAMPLE_URL` | حين يُفتح للمؤسسات المثال التجريبي على خدمة العرض | رابط `/org/sample/` على خدمة العرض (`yawmiyati.settings.demo`) | فارغ (الافتراضي): لا أثر للمثال في صفحة «البداية» ولا في القائمة |
+| `ORG_CONTACT_NAME` و`ORG_CONTACT_PHONE` | حين نريد سطر التواصل في صفحة «البداية» | اسم، ورقم هاتف كما يُعرض | أيٌّ منهما فارغ (الافتراضي): لا سطر تواصل |
 | `IOS_MIN_SUPPORTED_BUILD` | يوم إصدار نسخة آيفون يجب أن يحدّث إليها الجميع | رقم البناء (CFBundleVersion) | الافتراضي `0`: لا إلزام |
 | `IOS_APP_STORE_URL` | حين توجد صفحة App Store | رابط | فارغ: شاشة التحديث بلا زر |
 | `RECONCILIATION_WAGE_HOURS` | لا يلزم | عدد ساعات | الافتراضي `24`: الأجر المعلن غير المؤكد بعده يظهر في المطابقة وفي «الأجور المتأخرة» (`docs/RECONCILIATION.md`) |
@@ -70,6 +72,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
 **للعرض فقط، ويجب ألا يُضبط أي منها في الإنتاج:**
 - `DEMO_ORG_*`، و`DEMO_FINANCE_*`، و`DEMO_ADMIN_*`، و`DEMO_BUSINESS_*`، و`DEMO_WORKER_*`، و`DEMO_DONOR_*`، و`DEMO_PROGRAMME_NAME`، و`DEMO_LOCAL_PREVIEW`، و`ALLOW_DEMO_SEED`.
+- على خدمة العرض وحدها: `ORG_ACCOUNT_URL` (الافتراضي `https://app.wathb.quotefather.com`): رابط «الرجوع إلى حسابكم» في المثال التجريبي (`/org/sample/`)، يُضاف إليه `/org/`. و`DEMO_EXTRA_HOSTS`: أسماء أخرى تجيب عليها خدمة العرض، مفصولة بفواصل (مثل `demo.wathb.quotefather.com`)، تُضاف إلى `ALLOWED_HOSTS`.
 - `DJANGO_SETTINGS_MODULE` يبقى `yawmiyati.settings.production`، لا `yawmiyati.settings.demo`.
 - أمر البناء يبقى `bash build.sh`، لا `build_demo.sh`.
 - الحمايات قائمة: `seed_org_demo` لا يعمل إلا مع `DEMO_MODE`، و`seed_institution_demo` يرفض في الإنتاج، وطلبات العرض (`simulate-*`، و`settle-now`، واختيار أسبوع الفحص) ترد 403 في الإنتاج.

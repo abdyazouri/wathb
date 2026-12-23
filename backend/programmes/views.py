@@ -25,7 +25,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
 
 from accounts.models import Role, User
 from audit.models import AuditEvent
@@ -34,12 +34,12 @@ from observers.audit import client_ip
 from observers.models import ObserverLevel
 from programmes.tokens import institution_password_token
 from programmes import ledger as L
-from programmes import payout, services
+from programmes import payout, services, wathb_support
 from reporting import reconciliation
 from programmes.backends import InstitutionEmailBackend
 from programmes.i18n import MONTHS, text
 from programmes.models import (
-    BusinessConfirmation, EligibleWorker, MemberRole, ProgrammeBusiness, SupportPayment,
+    BusinessConfirmation, Eligibility, EligibleWorker, MemberRole, ProgrammeBusiness, SupportPayment,
 )
 from yawmiyati import csv_safe
 from yawmiyati.money import SHEKEL_SIGN, format_amount, to_arabic_indic
@@ -53,6 +53,7 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 M, ME, F = MemberRole.MANAGER, MemberRole.ME, MemberRole.FINANCE
 # Which role may open which page (enforced here, on the server). The sidebar shows only these.
 PAGES = [
+    ("welcome", {M, ME, F}, "programmes:welcome"),  # «البداية»: every role; the first page while nothing has started
     ("dashboard", {M, ME}, "programmes:dashboard"),
     ("businesses", {M, ME}, "programmes:businesses"),
     ("workers", {M, ME}, "programmes:workers"),
@@ -123,8 +124,9 @@ def _member(request):
     return None
 
 
-def org_page(page):
-    """Signed-in members whose role allows the page; every view is audited with its filters."""
+def org_page(page, needs_programme=True):
+    """Signed-in members whose role allows the page; every view is audited with its filters. Without a programme the
+    page is «حسابكم جاهز» (no_programme.html), unless needs_programme is False (the welcome page)."""
     def decorator(view):
         @wraps(view)
         def wrapper(request, *args, **kwargs):
@@ -141,7 +143,7 @@ def org_page(page):
                               _context(request, member, programme, programmes, page, t, fmt), status=403)
             log(request, "org_view", page=page, role=member.role,
                 programme_id=programme.pk if programme else None, filters=filters)
-            if programme is None:
+            if programme is None and needs_programme:
                 return render(request, "programmes/no_programme.html",
                               _context(request, member, None, programmes, page, t, fmt))
             ctx = _context(request, member, programme, programmes, page, t, fmt)
@@ -166,12 +168,35 @@ def payer_text(t, programme, key, otherwise):
     return t[f"{key}_wathb"] if payout.wathb_pays(programme) else otherwise
 
 
+def sample_url(lang):
+    """ORG_SAMPLE_URL in the member's language, or "" (then nothing mentions the sample)."""
+    url = settings.ORG_SAMPLE_URL
+    if not url:
+        return ""
+    return f"{url}{'&' if '?' in url else '?'}lang={lang}"
+
+
+def in_sample(request):
+    """A sample session (/org/sample/, demo only): read-only, no «البداية», a way back to the real account."""
+    return bool(request.session.get(SAMPLE_SESSION_KEY))
+
+
 def _context(request, member, programme, programmes, page, t, fmt):
-    nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
-           for name, roles, url in PAGES if member.role in roles
-           and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))]
+    if programmes:
+        nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
+               for name, roles, url in PAGES if member.role in roles
+               and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))]
+    else:  # no programme yet: no page would have anything (/org/ opens «حسابكم جاهز» for every role)
+        nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
+               for name, _, url in PAGES if name in ("welcome", "dashboard")]
+    sample = sample_url(member.language)
+    if in_sample(request):  # the sample is entered directly: no «البداية», no link to itself
+        nav, sample = [item for item in nav if item["name"] != "welcome"], ""
+    if sample:
+        nav.append({"name": "sample", "label": t["nav"]["sample"], "url": sample, "current": False})
     return {"t": t, "fmt": fmt, "lang": member.language, "dir": t["dir"], "member": member, "page": page,
-            "programme": programme, "programmes": programmes, "nav": nav,
+            "programme": programme, "programmes": programmes, "nav": nav, "sample_url": sample,
+            "start_steps": [(fmt.n(i + 1), step) for i, step in enumerate(t["steps"])],
             "role_label": t["roles"][member.role],
             "period": fmt.period(programme.start_date, programme.end_date) if programme else "",
             "now": fmt.date(timezone.localdate()), "now_time": fmt.n(timezone.localtime().strftime("%H:%M"))}
@@ -210,7 +235,44 @@ def login_view(request):
     request.session.set_expiry(settings.OBSERVER_SESSION_SECONDS)
     request.session["org_login_at"] = time.time()
     log(request, "org_login", user=user)
+    if not has_started(member):  # nothing to follow yet: the welcome page
+        return redirect("programmes:welcome")
     return redirect("programmes:dashboard")
+
+
+SAMPLE_SESSION_KEY = "org_sample"
+
+
+@require_safe
+def sample_entry(request):
+    """GET /org/sample/?lang=ar|en, on the demo service only (404 everywhere else): signs the visitor in as the sample
+    programme's MANAGER of that language (programmes/sample_seed.py), as login_view does, with the sample flag, and
+    opens the dashboard. No password and no secret: the data is fictional, and a sample session only reads
+    (InstitutionAccessMiddleware refuses every POST)."""
+    from programmes import sample_seed
+    if not getattr(settings, "DEMO_MODE", False):
+        raise Http404
+    lang = request.GET.get("lang") if request.GET.get("lang") in ("ar", "en") else "ar"
+    email = {language: address for language, _, address in sample_seed.MEMBERS}[lang]
+    user = User.objects.filter(email=email, role=Role.INSTITUTION, is_active=True).first()
+    member = getattr(user, "institution_member", None) if user else None
+    if member is None:
+        raise Http404
+    login(request, user, backend="programmes.backends.InstitutionEmailBackend")
+    request.session.set_expiry(settings.OBSERVER_SESSION_SECONDS)
+    request.session["org_login_at"] = time.time()
+    request.session[SAMPLE_SESSION_KEY] = lang
+    programme = services.programmes_for_member(member).first()
+    if programme is not None:
+        request.session["org_programme"] = str(programme.pk)
+    log(request, "org_sample_entry", user=user, lang=lang)
+    return redirect("programmes:dashboard")
+
+
+def has_started(member):
+    """Whether the member's institution has a programme that has started (and was not cancelled)."""
+    return services.programmes_for_member(member).filter(start_date__lte=timezone.localdate(),
+                                                         cancelled_on__isnull=True).exists()
 
 
 @require_POST
@@ -266,7 +328,10 @@ def _eligible_by_worker(programme):
     return {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
 
 
-def _support_cell(t, fmt, programme, day):
+def _support_cell(t, fmt, programme, day, wathb_pays=False):
+    if wathb_pays:  # Wathb pays every day fund.daily accepts (wathb_support.day_support)
+        share = wathb_support.day_support(programme, day)
+        return fmt.money(share) if share is not None else "—"
     if day.kind == L.VERIFIED:
         return fmt.money(programme.support_rate)
     if day.kind == L.OTHER_PROOF:
@@ -284,10 +349,12 @@ def _badge(t, day):
     return {"cls": "wait", "text": t["not_finished"]}
 
 
-def _attention(t, fmt, ledger, counts):
+def _attention(t, fmt, ledger, counts, support=None):
     items = []
     if counts.open_dispute:
         items.append((t["att_disputes"].format(n=fmt.n(counts.open_dispute)), reverse("programmes:days") + "?filter=OPEN_DISPUTE"))
+    if support is not None:
+        return items + _wathb_attention(t, fmt, ledger, counts, support)
     unpaid = [l for l in ledger.lines.values() if l.frozen is None and l.amount_due > 0
               and l.week + datetime.timedelta(days=6) < ledger.today]
     if unpaid:
@@ -300,12 +367,87 @@ def _attention(t, fmt, ledger, counts):
         items.append((t["att_not_received"].format(n=fmt.n(len(not_received))), reverse("programmes:statements")))
     if counts.awaiting_ack:
         items.append((t["att_awaiting"].format(n=fmt.n(counts.awaiting_ack)), reverse("programmes:days") + "?filter=AWAITING_ACK"))
-    p = ledger.budget_percent
-    if p >= 100:
-        items.append((t["att_budget_100"].format(p=fmt.n(p)), reverse("programmes:reports")))
-    elif p >= 80:
-        items.append((t["att_budget_80"].format(p=fmt.n(p)), reverse("programmes:reports")))
+    items += _budget_attention(t, fmt, ledger.budget_percent)
     return items
+
+
+def _budget_attention(t, fmt, p):
+    if p >= 100:
+        return [(t["att_budget_100"].format(p=fmt.n(p)), reverse("programmes:reports"))]
+    if p >= 80:
+        return [(t["att_budget_80"].format(p=fmt.n(p)), reverse("programmes:reports"))]
+    return []
+
+
+def _wathb_attention(t, fmt, ledger, counts, support):
+    """«وَثْب يدفع عنكم»: the institution records no payment, so no statement waits for one. Days awaiting the worker,
+    businesses that said a daily payment did not reach them, the transfer still missing, and the budget while the
+    programme runs."""
+    from programmes import wathb
+    programme = ledger.programme
+    items = []
+    if counts.awaiting_ack:
+        items.append((t["att_awaiting"].format(n=fmt.n(counts.awaiting_ack)), reverse("programmes:days") + "?filter=AWAITING_ACK"))
+    not_received = wathb_support.not_received(programme)
+    if not_received:
+        items.append((t["att_not_received"].format(n=fmt.n(not_received)), reverse("programmes:balance")))
+    if programme.wathb_funded_on is None and not programme.cancelled_on:
+        incoming = wathb.money(programme)["incoming"]
+        items.append((t["att_not_funded"].format(missing=fmt.money(max(0, programme.support_budget - incoming)),
+                                                 budget=fmt.money(programme.support_budget)),
+                      reverse("programmes:balance")))
+    if not programme.has_ended:
+        items += _budget_attention(t, fmt, support.budget_percent)
+    return items
+
+
+# ── «البداية» ───────────────────────────────────────────────────────────────────
+
+SAMPLE_BUDGET, SAMPLE_DAYS = 1_000_000, 480  # the sample programme's own figures (programmes/sample_seed.py)
+ABOUT_PAGES = ("dashboard", "businesses", "workers", "days", "statements", "balance", "reports")
+
+
+def _account_line(t, fmt, programme):
+    """«حسابكم»: where the programme stands."""
+    if programme is None:
+        return [t["account_none"]]
+    today = timezone.localdate()
+    if programme.cancelled_on:
+        return [t["account_cancelled"].format(name=programme.name, date=fmt.date(programme.cancelled_on))]
+    if today < programme.start_date:
+        lines = [t["account_upcoming"].format(name=programme.name, date=fmt.date(programme.start_date))]
+        if payout.wathb_pays(programme) and programme.wathb_funded_on is None:
+            from programmes import wathb
+            lines.append(t["account_funding"].format(incoming=fmt.money(wathb.money(programme)["incoming"]),
+                                                     budget=fmt.money(programme.support_budget)))
+        return lines
+    if programme.has_ended:
+        return [t["account_ended"].format(name=programme.name, date=fmt.date(programme.end_date))]
+    return [t["account_running"].format(name=programme.name,
+                                        n=fmt.n(L.week_number(programme, L.current_week(programme, today))),
+                                        total=fmt.n(len(L.programme_weeks(programme))))]
+
+
+@org_page("welcome", needs_programme=False)
+def welcome(request, member, programme, ctx):
+    if in_sample(request):
+        return redirect("programmes:dashboard")
+    t, fmt = ctx["t"], ctx["fmt"]
+    balance = programme is None or payout.wathb_pays(programme)
+    pages = [{"name": name, "label": t["nav"][name], "about": t["pages_about"][name]} for name in ABOUT_PAGES
+             if member.role in ALLOWED[name] and (name != "balance" or balance)]
+    contact = ""
+    if settings.ORG_CONTACT_NAME and settings.ORG_CONTACT_PHONE:
+        contact = {"name": settings.ORG_CONTACT_NAME, "phone": settings.ORG_CONTACT_PHONE,
+                   "tel": "".join(ch for ch in settings.ORG_CONTACT_PHONE if ch.isdigit() or ch == "+")}
+    before, _, after = t["welcome_title"].partition("{institution}")  # the name is set apart in the banner
+    ctx.update(
+        title=t["welcome_title"].format(institution=member.institution.name), hello={"before": before, "after": after},
+        sample_text=t["sample_text"].format(amount=format_amount(SAMPLE_BUDGET, grouping=True, arabic=ctx["lang"] == "ar"),
+                                            days=fmt.n(SAMPLE_DAYS)),
+        account=_account_line(t, fmt, programme), pages=pages,
+        show_steps=not has_started(member), contact=contact)
+    return render(request, "programmes/welcome.html", ctx)
 
 
 # ── 1. لوحة البرنامج ─────────────────────────────────────────────────────────────
@@ -333,27 +475,34 @@ def dashboard(request, member, programme, ctx):
               "height": round(per_week.get(w, 0) * 100 / peak), "title": f"{fmt.period(w, w + datetime.timedelta(days=6))}: {fmt.n(per_week.get(w, 0))}"}
              for i, w in enumerate(weeks)]
     other_detail = " · ".join(f"{t['proofs'].get(k, k)} {fmt.n(v)}" for k, v in sorted(c.other_by_proof.items()))
+    support = wathb_support.for_programme(programme)
+    due, paid = (support.due(), support.paid()) if support else (ledger.total_due, ledger.total_paid)
+    percent = support.budget_percent if support else ledger.budget_percent
+    days_range = t["days_range"].format(min=fmt.n(stats["min_days"]), max=fmt.n(stats["max_days"]))
+    if programme.cancelled_on:  # cancelled before its start: no current week
+        week_line = t["cancelled_on"].format(date=fmt.date(programme.cancelled_on))
+    elif support and ledger.today < programme.start_date:
+        week_line = t["starts_on"].format(date=fmt.date(programme.start_date))
+    else:
+        week_line = t["week_of"].format(n=fmt.n(L.week_number(programme, now_week)), total=fmt.n(len(weeks)))
     ctx.update(
-        # A programme cancelled before its start has no current week: «أُلغي البرنامج في …» instead.
-        week_line=t["cancelled_on"].format(date=fmt.date(programme.cancelled_on)) if programme.cancelled_on
-        else t["week_of"].format(n=fmt.n(L.week_number(programme, now_week)), total=fmt.n(len(weeks))),
+        week_line=week_line,
         cards=[
             {"label": t["card_verified"], "value": fmt.n(c.verified), "sub": ""},
             {"label": t["card_other"], "value": fmt.n(c.other_proof), "sub": other_detail},
             {"label": t["card_pending"], "value": fmt.n(c.pending),
              "sub": f"{t['awaiting_ack']} {fmt.n(c.awaiting_ack)} · {t['open_dispute']} {fmt.n(c.open_dispute)}"},
             {"label": t["card_wages"], "value": fmt.money(c.wages_paid), "sub": ""},
-            {"label": t["card_workers"], "value": fmt.n(stats["worked"]),
-             "sub": t["worked_of_listed"].format(worked=fmt.n(stats["worked"]), listed=fmt.n(stats["listed"])) + " · "
-                    + t["days_range"].format(min=fmt.n(stats["min_days"]), max=fmt.n(stats["max_days"]))},
+            {"label": t["card_workers"], "value": fmt.n(stats["worked"]),  # an open programme has no list
+             "sub": days_range if programme.eligibility == Eligibility.OPEN else
+             t["worked_of_listed"].format(worked=fmt.n(stats["worked"]), listed=fmt.n(stats["listed"])) + " · " + days_range},
             {"label": t["card_businesses"], "value": fmt.n(active), "sub": t["of_participating"].format(n=fmt.n(memberships))},
-            {"label": t["card_support"], "value": fmt.money(ledger.total_due),
-             "sub": t["paid_of"].format(paid=fmt.money(ledger.total_paid))},
-            {"label": t["card_budget"], "value": f"{fmt.percent(ledger.budget_percent)}٪" if ctx["lang"] == "ar" else f"{ledger.budget_percent}%",
-             "sub": t["of_budget"].format(budget=fmt.money(programme.support_budget)), "bar": min(ledger.budget_percent, 100),
-             "warn": ledger.budget_percent >= 80},
+            {"label": t["card_support"], "value": fmt.money(due), "sub": t["paid_of"].format(paid=fmt.money(paid))},
+            {"label": t["card_budget"], "value": f"{fmt.percent(percent)}٪" if ctx["lang"] == "ar" else f"{percent}%",
+             "sub": t["of_budget"].format(budget=fmt.money(programme.support_budget)), "bar": min(percent, 100),
+             "warn": percent >= 80 and not (support and programme.has_ended)},
         ],
-        chart=chart, attention=_attention(t, fmt, ledger, c))
+        chart=chart, attention=_attention(t, fmt, ledger, c, support))
     return render(request, "programmes/dashboard.html", ctx)
 
 
@@ -368,9 +517,7 @@ def businesses(request, member, programme, ctx):
     by_business = defaultdict(list)
     for d in ledger.days:
         by_business[d.business_id].append(d)
-    due = defaultdict(int)
-    for line in ledger.lines.values():
-        due[line.business_id] += line.amount_due
+    due = business_due(programme, ledger)
     disputes = Counter(Dispute.objects.filter(assignment__job__programme=programme,
                                               status__in=[DisputeStatus.OPEN, DisputeStatus.IN_REVIEW])
                        .values_list("assignment__job__business_id", flat=True))
@@ -391,10 +538,24 @@ def businesses(request, member, programme, ctx):
                      "disputes": fmt.n(disputes.get(business_id, 0))})
         total_due += due[business_id]
         total_disputes += disputes.get(business_id, 0)
+    open_programme = programme.eligibility == Eligibility.OPEN
     ctx.update(rows=rows, total={"verified": fmt.n(total.verified), "other": fmt.n(total.other_proof),
                                  "pending": fmt.n(total.pending), "wages": fmt.money(total.wages_paid),
-                                 "due": fmt.money(total_due), "disputes": fmt.n(total_disputes)})
+                                 "due": fmt.money(total_due), "disputes": fmt.n(total_disputes)},
+               how_approved=t["how_approved_open"] if open_programme else t["how_approved"],
+               what_counts=t["what_counts_wathb"] if payout.wathb_pays(programme) else t["what_counts"])
     return render(request, "programmes/businesses.html", ctx)
+
+
+def business_due(programme, ledger):
+    """{business_id: support due}: from fund.daily when Wathb pays (wathb_support), else the ledger's weekly lines."""
+    support = wathb_support.for_programme(programme)
+    if support is not None:
+        return support.due_by_business()
+    due = defaultdict(int)
+    for line in ledger.lines.values():
+        due[line.business_id] += line.amount_due
+    return due
 
 
 # ── 3. العمال ────────────────────────────────────────────────────────────────────
@@ -403,7 +564,7 @@ def businesses(request, member, programme, ctx):
 def workers(request, member, programme, ctx):
     t, fmt = ctx["t"], ctx["fmt"]
     if request.method == "POST":
-        if member.role != M:
+        if member.role != M or programme.eligibility == Eligibility.OPEN:
             log(request, "org_upload_denied", role=member.role)
             return render(request, "programmes/forbidden.html", ctx, status=403)
         ctx["upload"] = _upload(request, member, programme, t, fmt)
@@ -411,6 +572,7 @@ def workers(request, member, programme, ctx):
     per_worker = defaultdict(list)
     for d in ledger.days:
         per_worker[d.worker_id].append(d)
+    open_programme = programme.eligibility == Eligibility.OPEN
     listed = list(EligibleWorker.objects.filter(programme=programme).select_related("worker__worker_profile").order_by("pseudonym"))
     rows = []
     for e in listed:
@@ -423,8 +585,10 @@ def workers(request, member, programme, ctx):
                      "ref": e.reference or "—",
                      "n": len(mine)})
     worked = [r["n"] for r in rows if r["n"]]
-    ctx.update(rows=rows, can_upload=member.role == M,
-               workers_line=t["workers_line"].format(n=fmt.n(sum(1 for e in listed if not e.via_task))),
+    # An open programme has no list: no upload, no list status, no reference.
+    ctx.update(rows=rows, can_upload=member.role == M and not open_programme,
+               workers_line=t["workers_line_open"] if open_programme
+               else t["workers_line"].format(n=fmt.n(sum(1 for e in listed if not e.via_task))),
                distribution=t["distribution"].format(worked=fmt.n(len(worked)), idle=fmt.n(len(rows) - len(worked)),
                                                      min=fmt.n(min(worked, default=0)), max=fmt.n(max(worked, default=0))))
     return render(request, "programmes/workers.html", ctx)
@@ -489,9 +653,10 @@ def days(request, member, programme, ctx):
     except ValueError:
         page = 1
     eligible = _eligible_by_worker(programme)
+    wathb_pays = payout.wathb_pays(programme)
     rows = [{"date": fmt.date(d.work_date), "business": d.business_name,
              "worker": worker_label(programme, t, fmt, eligible.get(d.worker_id)), "wage": fmt.money(d.wage),
-             "support": _support_cell(t, fmt, programme, d), "badge": _badge(t, d)}
+             "support": _support_cell(t, fmt, programme, d, wathb_pays), "badge": _badge(t, d)}
             for d in result[(page - 1) * DAYS_PER_PAGE: page * DAYS_PER_PAGE]]
     query = {k: v for k, v in (("filter", chosen if chosen != "all" else ""), ("week", week.isoformat() if week else ""),
                                 ("business", business or "")) if v}
@@ -535,13 +700,16 @@ def statements(request, member, programme, ctx):
         week = L.current_week(programme, ledger.today)
     lines = ledger.week_lines(week)
     wathb_pays = payout.wathb_pays(programme)
+    support = wathb_support.for_programme(programme)
+    line_due = ({l.business_id: support.week(week, l.business_id)[0] for l in lines} if support
+                else {l.business_id: l.amount_due for l in lines})
     rows = []
     for line in lines:
         rows.append({
             "business": line.business_name, "business_id": line.business_id,
             "verified": fmt.n(line.verified_days), "other": fmt.n(line.other_proof_days), "pending": fmt.n(line.pending_days),
             "adjustment": t["adjustment_of"].format(days=fmt.n(line.adjustment_days)) if line.adjustment_days else "",
-            "due": fmt.money(line.amount_due), "due_raw": line.amount_due,
+            "due": fmt.money(line_due[line.business_id]), "due_raw": line_due[line.business_id],
             "status": t["wathb_status"] if wathb_pays else t["statuses"][line.status],
             "status_key": "WATHB" if wathb_pays else line.status,
             "reference": line.payment.reference if line.payment else "",
@@ -550,14 +718,10 @@ def statements(request, member, programme, ctx):
             "title": t["record_payment_title"].format(business=line.business_name, n=fmt.n(L.week_number(programme, week))),
             "amount_line": t["payment_amount"].format(amount=fmt.money(line.amount_due)),
         })
-    due = sum(l.amount_due for l in lines)
+    due = sum(line_due.values())
     paid = sum(l.payment.amount for l in lines if l.payment)
-    if wathb_pays:  # Wathb pays day by day: the week's daily payments
-        from django.db.models import Sum
-        from fund.models import DailyPayment
-        paid = DailyPayment.objects.filter(programme=programme, work_date__gte=week,
-                                           work_date__lte=week + datetime.timedelta(days=6)).aggregate(
-            s=Sum("amount"))["s"] or 0
+    if support:  # Wathb pays day by day: what fund.daily owes and paid for the week (wathb_support)
+        due, paid = support.week(week)
     adjustments = sum(l.adjustment_amount for l in lines)
     ctx.update(
         week=week.isoformat(),
@@ -635,7 +799,7 @@ def balance(request, member, programme, ctx):
         notes.append(b_t["not_funded"].format(budget=fmt.money(b["budget"]), incoming=fmt.money(b["incoming"])))
     else:
         notes.append(b_t["funded_on"].format(date=fmt.date(b["funded_on"])))
-    if not b["kept_for_next"] and (b["cancelled_on"] or ctx["programme"].has_ended):
+    if not b["kept_for_next"] and b["returnable"] > 0 and (b["cancelled_on"] or ctx["programme"].has_ended):
         notes.append(b_t["deadline"].format(date=fmt.date(b["return_deadline"])))
     ctx.update(summary=summary, notes=notes, fee=b_t["fee"],
                transfers=[entry(e) for e in incoming], returns=[entry(e) for e in out],
@@ -721,8 +885,9 @@ def _months(programme, today):
     return months
 
 
-def _report(programme, ledger, month=None):
-    """Numbers for one month (by work date) or, with month=None, the whole programme."""
+def _report(programme, ledger, month=None, support=None):
+    """Numbers for one month (by work date) or, with month=None, the whole programme. When Wathb pays, the support
+    money comes from fund.daily by the month of the work date (wathb_support); pass `support` to reuse one."""
     from disputes.models import Dispute, DisputeStatus
     if month is not None:
         nxt = (month + datetime.timedelta(days=32)).replace(day=1)
@@ -733,11 +898,17 @@ def _report(programme, ledger, month=None):
     c = L.count(chosen)
     disputes = Dispute.objects.filter(assignment_id__in=[d.assignment_id for d in chosen],
                                       status__in=[DisputeStatus.OPEN, DisputeStatus.IN_REVIEW]).count()
+    support_due = sum(l.amount_due for l in lines)
+    support_paid = sum(l.payment.amount for l in lines if l.payment)
+    budget_used, budget_percent = ledger.budget_used, ledger.budget_percent
+    support = support or wathb_support.for_programme(programme)
+    if support is not None:
+        support_due, support_paid = support.month(month) if month is not None else (support.due(), support.paid())
+        budget_used, budget_percent = support.due(), support.budget_percent
     return {"recorded": c.total, "verified": c.verified, "other": c.other_proof, "pending": c.pending,
             "workers": len({d.worker_id for d in chosen}), "businesses": len({d.business_id for d in chosen}),
-            "wages": c.wages_paid, "support_due": sum(l.amount_due for l in lines),
-            "support_paid": sum(l.payment.amount for l in lines if l.payment), "disputes": disputes,
-            "budget_used": ledger.budget_used, "budget_percent": ledger.budget_percent}
+            "wages": c.wages_paid, "support_due": support_due, "support_paid": support_paid, "disputes": disputes,
+            "budget_used": budget_used, "budget_percent": budget_percent}
 
 
 def _report_rows(t, fmt, r, lang):
@@ -768,12 +939,13 @@ def reports(request, member, programme, ctx):
     ledger = L.Ledger(programme)
     months = _months(programme, ledger.today)
     month = _chosen_month(request, months, ledger)
+    support = wathb_support.for_programme(programme)
     ctx.update(
         months=[{"value": m.isoformat(), "label": f"{MONTHS[ctx['lang']][m.month - 1]} {fmt.n(m.year)}", "current": m == month}
                 for m in months],
         month=month.isoformat() if month else "",
-        month_rows=_report_rows(t, fmt, _report(programme, ledger, month), ctx["lang"]) if month else [],
-        final_rows=_report_rows(t, fmt, _report(programme, ledger), ctx["lang"]) if programme.has_ended else None)
+        month_rows=_report_rows(t, fmt, _report(programme, ledger, month, support), ctx["lang"]) if month else [],
+        final_rows=_report_rows(t, fmt, _report(programme, ledger, None, support), ctx["lang"]) if programme.has_ended else None)
     return render(request, "programmes/reports.html", ctx)
 
 
@@ -811,8 +983,12 @@ def report_days_csv(request, member, programme, ctx):
     eligible = _eligible_by_worker(programme)
     fmt = Fmt("en")
     rows = []
+    wathb_pays = payout.wathb_pays(programme)
     for d in ledger.days:
-        support = programme.support_rate if d.kind == L.VERIFIED else ("institution_decision" if d.kind == L.OTHER_PROOF else "")
+        if wathb_pays:  # every day fund.daily accepts carries the share Wathb paid
+            support = wathb_support.day_support(programme, d) or ""
+        else:
+            support = programme.support_rate if d.kind == L.VERIFIED else ("institution_decision" if d.kind == L.OTHER_PROOF else "")
         rows.append((d.work_date.isoformat(), L.week_number(programme, d.week), d.business_name,
                      worker_label(programme, t, fmt, eligible.get(d.worker_id)), d.wage, support, d.kind,
                      d.proof_level or d.pending_reason))

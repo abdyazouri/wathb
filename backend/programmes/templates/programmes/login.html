@@ -10,6 +10,7 @@
     <label for="password">{{ t.password }}<input id="password" type="password" name="password" autocomplete="current-password" required dir="ltr"></label>
     <button class="btn" type="submit">{{ t.sign_in }}</button>
   </form>
+  {% if demo_mode %}<p class="langs"><a href="{% url 'programmes:sample' %}?lang={{ lang }}">{{ t.sample_see }}</a></p>{% endif %}
   <div class="langs"><a href="?lang=ar" lang="ar">العربية</a> · <a href="?lang=en" lang="en">English</a></div>
 </div></div>
 {% endblock %}

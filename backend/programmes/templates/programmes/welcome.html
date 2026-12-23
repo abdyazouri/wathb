@@ -1,0 +1,44 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.welcome }}{% endblock %}
+{% block content %}
+<section class="hello">
+  <img src="{% url 'programmes:asset' 'wathb-mark-on-dark.svg' %}" alt="" width="64" height="64">
+  <div>
+    <h1>{{ hello.before }}<span class="who">{{ member.institution.name }}</span>{{ hello.after }}</h1>
+    <p>{{ t.welcome_lead }}</p>
+  </div>
+</section>
+<div class="pick{% if not sample_url %} one{% endif %}">
+  {% if sample_url %}
+  <section class="card" aria-labelledby="sample-h">
+    <h2 id="sample-h">{{ t.sample_title }}</h2>
+    <p>{{ sample_text }}</p>
+    <a class="btn" href="{{ sample_url }}">{{ t.sample_button }}</a>
+  </section>
+  {% endif %}
+  <section class="card" aria-labelledby="account-h">
+    <h2 id="account-h">{{ t.account_title }}</h2>
+    <p>{{ account|join:" " }}</p>
+    <a class="btn{% if sample_url %} ghost{% endif %}" href="{% url 'programmes:dashboard' %}">{{ t.account_button }}</a>
+  </section>
+</div>
+<div class="pair{% if not show_steps and not contact %} one{% endif %}">
+  <section class="card" aria-labelledby="pages-h">
+    <h2 id="pages-h">{{ t.pages_title }}</h2>
+    <ul class="what">{% for p in pages %}<li>{% include "programmes/_icon.html" with name=p.name %}<div><b>{{ p.label }}</b><span>{{ p.about }}</span></div></li>{% endfor %}</ul>
+  </section>
+  {% if show_steps or contact %}
+  <div class="side2">
+    {% if show_steps %}{% include "programmes/_start_steps.html" %}{% endif %}
+    {% if contact %}
+    <section class="card contact" aria-labelledby="contact-h">
+      <h2 id="contact-h">{{ t.contact_title }}</h2>
+      <p>{{ contact.name }}</p>
+      <a class="btn ghost" href="tel:{{ contact.tel }}" dir="ltr">{{ contact.phone }}</a>
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+<p class="foot welcome-foot">{{ t.privacy_line }}</p>
+{% endblock %}

@@ -127,7 +127,8 @@ class SeedNumbersTests(TestCase):
                                  (datetime.date(2026, 11, 29), L.AWAITING_ACK), (datetime.date(2026, 11, 30), L.AWAITING_ACK)])
 
     def test_manager_and_finance_can_sign_in(self):
-        members = {m.role: m for m in InstitutionMember.objects.select_related("user")}
+        members = {m.role: m for m in InstitutionMember.objects.filter(institution=self.programme.institution)
+                   .select_related("user")}  # the demo institution's (the sample has its own)
         self.assertEqual(members[MemberRole.MANAGER].user.email, LOGIN)
         self.assertEqual(members[MemberRole.MANAGER].display_name, "مدير البرنامج (حساب العرض)")
         self.assertTrue(members[MemberRole.MANAGER].user.check_password(PASSWORD))

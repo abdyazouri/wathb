@@ -22,7 +22,7 @@
 ## ما لا نجمعه
 
 - **موقعك:** موقع العامل يبقى على جهازه، ولا يُرسل إلى خوادمنا.
-- **أموالك:** وَثْب لا يستلم الأموال ولا يحتفظ بها، والأجر ينتقل مباشرة من محفظة المنشأة إلى محفظة العامل.
+- **أجرك:** أجر العامل لا يمرّ بوَثْب أبدًا، ينتقل من محفظة المنشأة إلى محفظة العامل مباشرة. أما تبرعات صندوق وَثْب وميزانيات البرامج فيحفظها وَثْب حتى تُصرف، وكل حركة فيها مسجّلة.
 - **أسرار محفظتك:** لا نطلب كلمة سر محفظتك ولا رمز التحقق، ولا نحفظهما. نحتفظ برقم العملية فقط إثباتًا للدفع.
 - **الإعلانات:** لا إعلانات في وَثْب، ولا نبيع بياناتك، ولا نستخدم أدوات تتبّع إعلانية.
 
@@ -99,7 +99,7 @@ Wathb is a mobile app that matches supply and demand for day work in Gaza, and r
 ### What we do not collect
 
 - **Your location:** a worker's location stays on their device and is never sent to our servers.
-- **Your money:** Wathb never receives or holds money. Wages move directly from the business's e-wallet to the worker's.
+- **Your wage:** a worker's wage never passes through Wathb; it goes straight from the business's wallet to the worker's. Donations to the Wathb Fund and programme budgets are held by Wathb until they are paid out, and every movement is recorded.
 - **Your wallet secrets:** we never ask for or store your wallet password or verification code. We keep only the transaction number, as proof of payment.
 - **Advertising:** Wathb shows no ads, does not sell your data, and uses no advertising trackers.
 

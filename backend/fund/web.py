@@ -9,6 +9,7 @@ from pathlib import Path
 
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from fund import donor as D
@@ -86,8 +87,10 @@ def donor_page(view):
     @wraps(view)
     def wrapper(request, *args, **kwargs):
         donor = signed_in_donor(request)
-        if donor is None:
-            return redirect("fund-donor:login")
+        if donor is None:  # the sign-in keeps the language asked for (the home page's links carry ?lang=)
+            lang = lang_of(request)
+            return redirect(f"{reverse('fund-donor:login')}?lang={lang}" if request.GET.get("lang") in ("ar", "en")
+                            else reverse("fund-donor:login"))
         return _noindex(view(request, donor, lang_of(request), *args, **kwargs))
     return wrapper
 

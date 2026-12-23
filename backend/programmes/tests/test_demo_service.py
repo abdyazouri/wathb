@@ -62,7 +62,9 @@ class SeedAppLoginTests(APITestCase):
         later = make_programme(start=TODAY + 5 * DAY, category="CONSTRUCTION")
         names = [r["name"] for r in self.client.get(f"/api/v1/admin/programmes/{later.pk}/suggested-businesses/",
                                                     **bearer(admin)).data]
-        self.assertEqual(len(names), 5)  # the four new ones and the carpentry workshop (fund ones overlap)
+        # the four new ones, the carpentry workshop (fund ones overlap) and the sample's three construction workshops,
+        # whose programme ended on 18 Dec 2026 (programmes/sample_seed.py)
+        self.assertEqual(len(names), 8)
 
 
     def test_the_fund_is_seeded(self):

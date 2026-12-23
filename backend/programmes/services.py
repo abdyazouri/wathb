@@ -15,7 +15,8 @@ from django.utils import timezone
 from accounts.models import Role, User
 from accounts.utils import normalize_phone, tidy_phone
 from programmes.models import (
-    EligibleWorker, Institution, InstitutionMember, Programme, ProgrammeBusiness, assign_pseudonym_and_save,
+    EligibleWorker, Institution, InstitutionKind, InstitutionMember, Programme, ProgrammeBusiness,
+    assign_pseudonym_and_save,
 )
 
 INSTITUTION_PHONE_PREFIX = "org-"
@@ -58,8 +59,23 @@ def issue_member_link(member, actor=None, ip=None):
     return link
 
 
+class FundInstitutionError(ValueError):
+    """A «صندوق وَثْب» institution takes no members: the /org/ pages are written for an institution's own programmes,
+    not the fund's."""
+
+    def __init__(self):
+        super().__init__("A Wathb Fund institution takes no members: the /org/ pages do not show the fund's "
+                         "programmes correctly.")
+
+
+FUND_NO_MEMBERS = "مؤسسة «صندوق وَثْب» لا تقبل أعضاء، لأن صفحات حساب المؤسسة لا تعرض برامج الصندوق كما هي."
+
+
 def create_member(*, institution, name, email, role, language="ar", actor=None):
-    """Returns (member, one-time set-password link). No password is ever set or shown."""
+    """Returns (member, one-time set-password link). No password is ever set or shown. Refuses a «صندوق وَثْب»
+    institution (FundInstitutionError); members that already exist are left as they are."""
+    if institution.kind == InstitutionKind.WATHB_FUND:
+        raise FundInstitutionError()
     email = email.strip().lower()
     if User.objects.filter(email__iexact=email).exists():
         raise ValueError(f"An account with {email} already exists.")

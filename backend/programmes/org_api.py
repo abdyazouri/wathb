@@ -30,6 +30,7 @@ from accounts.models import Role
 from jobs import categories
 from observers.audit import client_ip
 from programmes import ledger as L
+from programmes import payout, wathb_support
 from programmes import views as web
 from programmes.backends import InstitutionEmailBackend
 from programmes.i18n import text
@@ -177,9 +178,7 @@ class OrgBusinessesView(OrgView):
         by_business = defaultdict(list)
         for d in ledger.days:
             by_business[d.business_id].append(d)
-        due = defaultdict(int)
-        for line in ledger.lines.values():
-            due[line.business_id] += line.amount_due
+        due = web.business_due(programme, ledger)  # from fund.daily when Wathb pays
         disputes = Counter(Dispute.objects.filter(assignment__job__programme=programme,
                                                   status__in=[DisputeStatus.OPEN, DisputeStatus.IN_REVIEW])
                            .values_list("assignment__job__business_id", flat=True))
@@ -244,14 +243,17 @@ class OrgDaysView(OrgView):
         except ValueError:
             page = 1
         eligible = web._eligible_by_worker(programme)
+        wathb_pays = payout.wathb_pays(programme)
         rows = []
         for d in result[(page - 1) * web.DAYS_PER_PAGE: page * web.DAYS_PER_PAGE]:
+            share = wathb_support.day_support(programme, d) if wathb_pays else (
+                programme.support_rate if d.kind == L.VERIFIED else None)
             pseudonym, label = _pseudonym(eligible.get(d.worker_id))
             badge = web._badge(AR, d)
             rows.append({"date": d.work_date.isoformat(), "week_number": L.week_number(programme, d.week),
                          "business_id": d.business_id, "business": d.business_name,
                          "worker_pseudonym": pseudonym, "worker": label, "wage": money(d.wage),
-                         "support": money(programme.support_rate) if d.kind == L.VERIFIED else None,
+                         "support": money(share) if share is not None else None,
                          "kind": d.kind, "proof_level": d.proof_level, "pending_reason": d.pending_reason,
                          "status_display": badge["text"]})
         return Response({"count": len(result), "page": page, "pages": pages, "results": rows})
@@ -276,11 +278,12 @@ class OrgReportsView(OrgView):
         ledger = L.Ledger(programme)
         months = web._months(programme, ledger.today)
         month = web._chosen_month(request, months, ledger)
+        support = wathb_support.for_programme(programme)
         return Response({
             "months": [m.isoformat() for m in months],
             "month": month.isoformat() if month else None,
-            "report": report_json(web._report(programme, ledger, month)) if month else None,
-            "final": report_json(web._report(programme, ledger)) if programme.has_ended else None,
+            "report": report_json(web._report(programme, ledger, month, support)) if month else None,
+            "final": report_json(web._report(programme, ledger, None, support)) if programme.has_ended else None,
         })
 
 
@@ -288,18 +291,23 @@ def line_id(line):
     return f"{line.programme_id}-{line.week:%Y%m%d}-{line.business_id}"
 
 
-def line_json(programme, line, member):
+def line_json(programme, line, member, support=None):
+    """support (wathb_support, when Wathb pays): the line's amount from fund.daily; no payment for the institution
+    to record."""
+    amount_due = support.week(line.week, line.business_id)[0] if support else line.amount_due
     return {
         "id": line_id(line), "statement_line_id": line.frozen.pk if line.frozen else None,
         "week_number": L.week_number(programme, line.week), "week_start": line.week.isoformat(),
         "business_id": line.business_id, "business": line.business_name,
         "verified_days": line.verified_days, "other_proof_days": line.other_proof_days,
         "pending_days": line.pending_days, "adjustment_days": line.adjustment_days, "rate": money(line.rate),
-        "amount_due": money(line.amount_due), "status": line.status, "status_display": AR["statuses"][line.status],
+        "amount_due": money(amount_due), "status": line.status,
+        "status_display": AR["wathb_status"] if support else AR["statuses"][line.status],
         "payment": {"amount": money(line.payment.amount), "reference": line.payment.reference,
                     "recorded_at": line.payment.recorded_at.isoformat(),
                     "business_status": line.payment.business_status} if line.payment else None,
-        "can_pay": member.role == F and line.frozen is None and line.amount_due > 0,
+        "can_pay": member.role == F and support is None and payout.payer_is_institution(programme)
+        and line.frozen is None and line.amount_due > 0,
     }
 
 
@@ -317,14 +325,19 @@ class OrgStatementsView(OrgView):
         ledger = L.Ledger(programme)
         week = web._parse_date(request.query_params.get("week"))
         weeks = [week] if week in ledger.weeks else ledger.weeks
+        support = wathb_support.for_programme(programme)
         result = []
         for w in weeks:
             lines = ledger.week_lines(w)
-            due = sum(l.amount_due for l in lines)
-            paid = sum(l.payment.amount for l in lines if l.payment)
+            if support:  # Wathb pays day by day (fund.daily)
+                due, paid = support.week(w)
+            else:
+                due = sum(l.amount_due for l in lines)
+                paid = sum(l.payment.amount for l in lines if l.payment)
             result.append({"number": L.week_number(programme, w), "start": w.isoformat(),
                            "end": (w + datetime.timedelta(days=6)).isoformat(), "due": money(due), "paid": money(paid),
-                           "awaiting": money(due - paid), "lines": [line_json(programme, l, member) for l in lines]})
+                           "awaiting": money(due - paid),
+                           "lines": [line_json(programme, l, member, support) for l in lines]})
         return Response({"current_week": L.week_number(programme, L.current_week(programme, ledger.today)),
                          "weeks": result, "unplaced_adjustment_days": sum(n for _, n in ledger.unplaced)})
 
@@ -352,7 +365,8 @@ class OrgPaymentView(OrgView):
                              ip=client_ip(request))
         except L.PaymentError as exc:
             code = str(exc)
-            http = {"reference_required": 400, "nothing_due": 400, "no_line": 404, "already_paid": 409}[code]
+            http = {"reference_required": 400, "nothing_due": 400, "no_line": 404, "already_paid": 409,
+                    "wathb_pays": 409}[code]
             return Response({"error": code, "detail": AR["payment_errors"].get(code, AR["payment_errors"]["no_line"])},
                             status=http)
         line_obj = L.Ledger(programme).line(week, business_id)
