@@ -5,9 +5,10 @@ from django.urls import include, path
 from fund import views as fund_views
 from sms import views as sms_views
 from programmes import demo
+from yawmiyati import web
 
 urlpatterns = [
-    path("", demo.root, name="demo-root"),
+    path("", web.home, name="home"),  # the same home page as the real service
     path("robots.txt", demo.robots, name="robots"),
     path("api/v1/", include("yawmiyati.api_urls")),
     path("org/", include("programmes.urls")),

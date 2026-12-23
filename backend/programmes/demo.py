@@ -3,7 +3,6 @@ API (/api/v1/) for the «وَثْب تجريبي» iPhone build, on fictional da
 from django.conf import settings
 from django.core.handlers.exception import response_for_exception
 from django.http import Http404, HttpResponse
-from django.shortcuts import redirect
 
 BANNER = "حساب عرض ببيانات تجريبية، وليس حسابًا حقيقيًا"
 ALLOWED_PREFIXES = ("/org/", "/api/v1/", "/hooks/", "/donor/")
@@ -31,10 +30,6 @@ def demo_mode(request):
     """Template context: the banner on every /org/ page, the sign-in page included."""
     on = getattr(settings, "DEMO_MODE", False)
     return {"demo_mode": on, "demo_banner": BANNER if on else ""}
-
-
-def root(request):
-    return redirect("programmes:login")
 
 
 def robots(request):
