@@ -6,9 +6,10 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from fund import views as fund_views
 from sms import views as sms_views
-from yawmiyati import cycle_view
+from yawmiyati import cycle_view, web
 
 urlpatterns = [
+    path("", web.home, name="home"),  # yawmiyati/web.py: the sign-in links; no /ops/ or /observer/
     path("api/v1/", include("yawmiyati.api_urls")),
     path("observer/", include("observers.urls")),
     path("org/", include("programmes.urls")),
