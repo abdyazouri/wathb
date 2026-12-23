@@ -279,6 +279,9 @@ def build(org_name, login, password, programme_name, finance_login, finance_pass
     # «وَثْب يدفع عنكم» with «مخبز السنابل», under its own institution (no members): the /org/ demo is unchanged.
     reserve_demo.seed(services.create_institution(name="مؤسسة تجريبية (وَثْب يدفع عنكم)", kind=InstitutionKind.ASSOCIATION,
                                                   notes="بيانات عرض وهمية"), businesses[0], admin or manager.user)
+    # The sample programme opened from «البداية» (programmes/sample_seed.py): last, so every number above stays.
+    from programmes import sample_seed
+    sample_seed.seed(admin or manager.user)
     return programme
 
 
