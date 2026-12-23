@@ -18,6 +18,6 @@
   <section class="card"><h2>{{ t.agreements }}</h2>
     <dl class="fields">{% for label, signed in agreements %}<dt>{{ label }}</dt><dd><span class="badge {% if signed %}ack{% else %}wait{% endif %}">{% if signed %}{{ t.signed }}{% else %}{{ t.not_signed }}{% endif %}</span></dd>{% endfor %}</dl>
   </section>
-  <section class="card"><h2>{{ t.cannot_title }}</h2><ul class="note">{% for line in t.cannot %}<li>{{ line }}</li>{% endfor %}</ul></section>
+  <section class="card"><h2>{{ t.cannot_title }}</h2><ul class="note">{% for line in cannot %}<li>{{ line }}</li>{% endfor %}</ul></section>
 </div>
 {% endblock %}

@@ -159,6 +159,13 @@ def _chosen_programme(request, programmes):
     return chosen or (programmes[0] if programmes else None)
 
 
+def payer_text(t, programme, key, otherwise):
+    """Who pays the businesses decides some texts: t[key + "_wathb"] when Wathb pays them from the programme balance
+    («وَثْب يدفع عنكم», payout.wathb_pays); otherwise the current text (the institution pays: payout.payer_is_institution;
+    a fund programme keeps it too)."""
+    return t[f"{key}_wathb"] if payout.wathb_pays(programme) else otherwise
+
+
 def _context(request, member, programme, programmes, page, t, fmt):
     nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
            for name, roles, url in PAGES if member.role in roles
@@ -567,7 +574,8 @@ def statements(request, member, programme, ctx):
         payments_file=member.role == F and payout.payer_is_institution(programme)
         and any(l.amount_due > 0 and l.payment is None for l in lines),
         unmatched=_unmatched(t, fmt, reconciliation.for_institution(programme, week)),
-        wathb_note=t["wathb_statement_note"] if wathb_pays else "")
+        wathb_note=t["wathb_statement_note"] if wathb_pays else "",
+        statements_note=payer_text(t, programme, "statements_note", t["statements_note"]))
     return render(request, "programmes/statements.html", ctx)
 
 
@@ -831,6 +839,7 @@ def report_print(request, member, programme, ctx):
 def settings_page(request, member, programme, ctx):
     t, fmt = ctx["t"], ctx["fmt"]
     p = programme
+    sees, does = payer_text(t, p, "role_sees", {}), payer_text(t, p, "role_does", {})
     ctx.update(
         fields=[(t["f_institution"], p.institution.name), (t["f_name"], p.name), (t["f_donor"], p.donor or "—"),
                 (t["f_region"], p.region or "—"), (t["f_period"], ctx["period"]),
@@ -839,7 +848,8 @@ def settings_page(request, member, programme, ctx):
                 (t["f_weekly_cap"], fmt.n(p.weekly_days_cap_per_business) if p.weekly_days_cap_per_business else t["no_cap"]),
                 (t["f_method"], p.share_payment_method), (t["f_visibility"], t["visibility"][p.worker_visibility])],
         users=[{"name": m.display_name, "email": m.user.email, "role": t["roles"][m.role],
-                "sees": t["role_sees"][m.role], "does": t["role_does"][m.role]}
+                "sees": sees.get(m.role, t["role_sees"][m.role]), "does": does.get(m.role, t["role_does"][m.role])}
                for m in p.institution.members.select_related("user").filter(user__is_active=True).order_by("role", "display_name")],
-        agreements=[(t["mou"], p.mou_signed), (t["dsa"], p.data_sharing_signed)])
+        agreements=[(t["mou"], p.mou_signed), (t["dsa"], p.data_sharing_signed)],
+        cannot=t["cannot"][:-1] + [payer_text(t, p, "cannot", t["cannot"][-1])])
     return render(request, "programmes/settings.html", ctx)

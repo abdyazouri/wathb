@@ -164,6 +164,9 @@ TEXT = {
         "adjustment_of": "{days} يوم من أسبوع سابق",
         "unplaced": "أيام وُثّقت بعد دفع أسبوعها ولا يوجد أسبوع مفتوح بعده: {n}",
         "statements_note": "يُحسب الكشف حيًّا حتى تُسجَّل دفعة لسطر المنشأة، فيُجمَّد السطر (الأيام والمبلغ). أي يوم يُوثَّق بعد تجميد أسبوعه يدخل تسوية في كشف الأسبوع التالي المفتوح. وَثْب لا يستلم المال ولا يحوّله: المؤسسة تدفع من قناتها ونسجّل رقم العملية فقط.",
+        "statements_note_wathb": "يُحسب الكشف حيًّا من الأيام الموثّقة ولا يُجمَّد، فاليوم الذي يُوثَّق متأخرًا يُحسب في "
+                                 "أسبوعه نفسه. يدفع وَثْب للمنشآت من رصيد البرنامج الذي حوّلته المؤسسة، وتظهر كل دفعة "
+                                 "في صفحة «رصيد البرنامج».",
         "monthly_report": "التقرير الشهري",
         "final_report": "التقرير النهائي",
         "month": "الشهر",
@@ -207,6 +210,8 @@ TEXT = {
         "role_sees": {"MANAGER": "كل الصفحات", "ME": "لوحة البرنامج، المنشآت، العمال، سجل الأيام، التقارير",
                       "FINANCE": "الكشوف الأسبوعية، التقارير"},
         "role_does": {"MANAGER": "رفع قائمة العمال، التنزيل", "ME": "التنزيل", "FINANCE": "تسجيل الدفعات، التنزيل"},
+        "role_sees_wathb": {"FINANCE": "الكشوف الأسبوعية، التقارير، رصيد البرنامج"},
+        "role_does_wathb": {"FINANCE": "التنزيل"},
         "agreements": "الاتفاقيات",
         "mou": "مذكرة التفاهم",
         "dsa": "اتفاقية مشاركة البيانات",
@@ -217,6 +222,7 @@ TEXT = {
                    "رؤية الأسماء الحقيقية للعمال دون موافقتهم واتفاقية لمشاركة البيانات.",
                    "تعديل الأجور أو الأيام أو حالات الدفع بين العامل والمنشأة.",
                    "تحويل المال عبر وَثْب: وَثْب لا يستلم المال ولا يحوّله ولا يحتفظ به."],
+        "cannot_wathb": "تسجيل دفعات المنشآت: وَثْب يدفعها من رصيد البرنامج، وتظهر كل دفعة في صفحة «رصيد البرنامج».",
         "forbidden": "هذه الصفحة غير متاحة لدورك.",
         "empty": "لا يوجد شيء هنا بعد.",
         "worker_word": "عامل",
@@ -389,6 +395,9 @@ TEXT = {
         "adjustment_of": "{days} day(s) from an earlier week",
         "unplaced": "Days verified after their week was paid, with no open week left: {n}",
         "statements_note": "A statement is computed live until a payment is recorded for a business's line; the line is then frozen (days and amount). A day verified after its week was frozen goes as an adjustment into the next open week. Wathb never receives or transfers money: the institution pays from its own channel and we only record the transaction number.",
+        "statements_note_wathb": "A statement is computed live from the verified days and is never frozen: a day verified "
+                                 "late counts in its own week. Wathb pays the businesses from the programme balance the "
+                                 "institution transferred, and every payment appears on the Programme balance page.",
         "monthly_report": "Monthly report",
         "final_report": "Final report",
         "month": "Month",
@@ -432,6 +441,8 @@ TEXT = {
         "role_sees": {"MANAGER": "Every page", "ME": "Dashboard, businesses, workers, day log, reports",
                       "FINANCE": "Weekly statements, reports"},
         "role_does": {"MANAGER": "Uploads the worker list, downloads", "ME": "Downloads", "FINANCE": "Records payments, downloads"},
+        "role_sees_wathb": {"FINANCE": "Weekly statements, reports, Programme balance"},
+        "role_does_wathb": {"FINANCE": "Downloads"},
         "agreements": "Agreements",
         "mou": "Memorandum of understanding",
         "dsa": "Data-sharing agreement",
@@ -442,6 +453,8 @@ TEXT = {
                    "See workers' real names without their consent and a data-sharing agreement.",
                    "Change wages, days or payment states between a worker and a business.",
                    "Move money through Wathb: Wathb never receives, transfers or holds money."],
+        "cannot_wathb": "Record payments to businesses: Wathb pays them from the programme balance, and every payment "
+                        "appears on the Programme balance page.",
         "forbidden": "This page is not available to your role.",
         "empty": "Nothing here yet.",
         "worker_word": "Worker",
