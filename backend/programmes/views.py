@@ -53,6 +53,7 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 M, ME, F = MemberRole.MANAGER, MemberRole.ME, MemberRole.FINANCE
 # Which role may open which page (enforced here, on the server). The sidebar shows only these.
 PAGES = [
+    ("welcome", {M, ME, F}, "programmes:welcome"),  # «البداية»: every role; the first page while nothing has started
     ("dashboard", {M, ME}, "programmes:dashboard"),
     ("businesses", {M, ME}, "programmes:businesses"),
     ("workers", {M, ME}, "programmes:workers"),
@@ -123,8 +124,9 @@ def _member(request):
     return None
 
 
-def org_page(page):
-    """Signed-in members whose role allows the page; every view is audited with its filters."""
+def org_page(page, needs_programme=True):
+    """Signed-in members whose role allows the page; every view is audited with its filters. Without a programme the
+    page is «حسابكم جاهز» (no_programme.html), unless needs_programme is False (the welcome page)."""
     def decorator(view):
         @wraps(view)
         def wrapper(request, *args, **kwargs):
@@ -141,7 +143,7 @@ def org_page(page):
                               _context(request, member, programme, programmes, page, t, fmt), status=403)
             log(request, "org_view", page=page, role=member.role,
                 programme_id=programme.pk if programme else None, filters=filters)
-            if programme is None:
+            if programme is None and needs_programme:
                 return render(request, "programmes/no_programme.html",
                               _context(request, member, None, programmes, page, t, fmt))
             ctx = _context(request, member, programme, programmes, page, t, fmt)
@@ -166,12 +168,27 @@ def payer_text(t, programme, key, otherwise):
     return t[f"{key}_wathb"] if payout.wathb_pays(programme) else otherwise
 
 
+def sample_url(lang):
+    """ORG_SAMPLE_URL in the member's language, or "" (then nothing mentions the sample)."""
+    url = settings.ORG_SAMPLE_URL
+    if not url:
+        return ""
+    return f"{url}{'&' if '?' in url else '?'}lang={lang}"
+
+
 def _context(request, member, programme, programmes, page, t, fmt):
-    nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
-           for name, roles, url in PAGES if member.role in roles
-           and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))]
+    if programmes:
+        nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
+               for name, roles, url in PAGES if member.role in roles
+               and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))]
+    else:  # no programme yet: no page would have anything (/org/ opens «حسابكم جاهز» for every role)
+        nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
+               for name, _, url in PAGES if name in ("welcome", "dashboard")]
+    sample = sample_url(member.language)
+    if sample:
+        nav.append({"name": "sample", "label": t["nav"]["sample"], "url": sample, "current": False})
     return {"t": t, "fmt": fmt, "lang": member.language, "dir": t["dir"], "member": member, "page": page,
-            "programme": programme, "programmes": programmes, "nav": nav,
+            "programme": programme, "programmes": programmes, "nav": nav, "sample_url": sample,
             "role_label": t["roles"][member.role],
             "period": fmt.period(programme.start_date, programme.end_date) if programme else "",
             "now": fmt.date(timezone.localdate()), "now_time": fmt.n(timezone.localtime().strftime("%H:%M"))}
@@ -210,7 +227,15 @@ def login_view(request):
     request.session.set_expiry(settings.OBSERVER_SESSION_SECONDS)
     request.session["org_login_at"] = time.time()
     log(request, "org_login", user=user)
+    if not has_started(member):  # nothing to follow yet: the welcome page
+        return redirect("programmes:welcome")
     return redirect("programmes:dashboard")
+
+
+def has_started(member):
+    """Whether the member's institution has a programme that has started (and was not cancelled)."""
+    return services.programmes_for_member(member).filter(start_date__lte=timezone.localdate(),
+                                                         cancelled_on__isnull=True).exists()
 
 
 @require_POST
@@ -337,6 +362,53 @@ def _wathb_attention(t, fmt, ledger, counts, support):
     if not programme.has_ended:
         items += _budget_attention(t, fmt, support.budget_percent)
     return items
+
+
+# ── «البداية» ───────────────────────────────────────────────────────────────────
+
+SAMPLE_BUDGET, SAMPLE_DAYS = 1_000_000, 480  # the sample programme's own figures (programmes/sample_seed.py)
+ABOUT_PAGES = ("dashboard", "businesses", "workers", "days", "statements", "balance", "reports")
+
+
+def _account_line(t, fmt, programme):
+    """«حسابكم»: where the programme stands."""
+    if programme is None:
+        return [t["account_none"]]
+    today = timezone.localdate()
+    if programme.cancelled_on:
+        return [t["account_cancelled"].format(name=programme.name, date=fmt.date(programme.cancelled_on))]
+    if today < programme.start_date:
+        lines = [t["account_upcoming"].format(name=programme.name, date=fmt.date(programme.start_date))]
+        if payout.wathb_pays(programme) and programme.wathb_funded_on is None:
+            from programmes import wathb
+            lines.append(t["account_funding"].format(incoming=fmt.money(wathb.money(programme)["incoming"]),
+                                                     budget=fmt.money(programme.support_budget)))
+        return lines
+    if programme.has_ended:
+        return [t["account_ended"].format(name=programme.name, date=fmt.date(programme.end_date))]
+    return [t["account_running"].format(name=programme.name,
+                                        n=fmt.n(L.week_number(programme, L.current_week(programme, today))),
+                                        total=fmt.n(len(L.programme_weeks(programme))))]
+
+
+@org_page("welcome", needs_programme=False)
+def welcome(request, member, programme, ctx):
+    t, fmt = ctx["t"], ctx["fmt"]
+    balance = programme is None or payout.wathb_pays(programme)
+    pages = [{"label": t["nav"][name], "about": t["pages_about"][name]} for name in ABOUT_PAGES
+             if member.role in ALLOWED[name] and (name != "balance" or balance)]
+    contact = ""
+    if settings.ORG_CONTACT_NAME and settings.ORG_CONTACT_PHONE:
+        contact = {"before": t["contact"].format(name=settings.ORG_CONTACT_NAME, phone=""),  # the phone is the link
+                   "phone": settings.ORG_CONTACT_PHONE,
+                   "tel": "".join(ch for ch in settings.ORG_CONTACT_PHONE if ch.isdigit() or ch == "+")}
+    ctx.update(
+        title=t["welcome_title"].format(institution=member.institution.name),
+        sample_text=t["sample_text"].format(amount=format_amount(SAMPLE_BUDGET, grouping=True, arabic=ctx["lang"] == "ar"),
+                                            days=fmt.n(SAMPLE_DAYS)),
+        account=_account_line(t, fmt, programme), pages=pages,
+        show_steps=not has_started(member), contact=contact)
+    return render(request, "programmes/welcome.html", ctx)
 
 
 # ── 1. لوحة البرنامج ─────────────────────────────────────────────────────────────

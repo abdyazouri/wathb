@@ -1,0 +1,27 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.welcome }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="lead">{{ t.welcome_lead }}</p>
+<div class="two choices">
+  {% if sample_url %}
+  <section class="card choice" aria-labelledby="sample-h">
+    <h2 id="sample-h">{{ t.sample_title }}</h2>
+    <p>{{ sample_text }}</p>
+    <a class="btn" href="{{ sample_url }}">{{ t.sample_button }}</a>
+  </section>
+  {% endif %}
+  <section class="card choice" aria-labelledby="account-h">
+    <h2 id="account-h">{{ t.account_title }}</h2>
+    {% for line in account %}<p>{{ line }}</p>{% endfor %}
+    <a class="btn{% if sample_url %} ghost{% endif %}" href="{% url 'programmes:dashboard' %}">{{ t.account_button }}</a>
+  </section>
+</div>
+<section class="card" aria-labelledby="pages-h">
+  <h2 id="pages-h">{{ t.pages_title }}</h2>
+  <dl class="fields">{% for p in pages %}<dt>{{ p.label }}</dt><dd>{{ p.about }}</dd>{% endfor %}</dl>
+</section>
+{% if show_steps %}{% include "programmes/_start_steps.html" %}{% endif %}
+<p class="foot">{{ t.privacy_line }}</p>
+{% if contact %}<p class="foot">{{ contact.before }}<a href="tel:{{ contact.tel }}" dir="ltr">{{ contact.phone }}</a></p>{% endif %}
+{% endblock %}
