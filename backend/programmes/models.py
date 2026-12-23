@@ -1,8 +1,10 @@
 """Institution programmes: an association or organisation pays part of the daily wage («حصة الدعم») of work
 opportunities at small businesses, and follows the programme on the web («حساب المؤسسة», /org/).
 
-Wathb never receives, transfers or holds money. The institution pays from its own channel and Wathb only
-records the reference it gives. Every amount is an integer in agorot (ILS only), computed by the server.
+Who pays the businesses (programmes.payout): either the institution itself, from its own channel, and Wathb only
+records the reference it gives; or Wathb on the institution's behalf («وَثْب يدفع عنكم»): the institution transfers
+its budget to Wathb, and Wathb pays the businesses day by day from the programme balance (programmes.wathb). Every
+amount is an integer in agorot (ILS only), computed by the server.
 
 Members sign in like observers (observers app): email and password, a one-time set-password link, no
 mobile apps. Workers appear under a pseudonym fixed within the programme («عامل ١٢»).
