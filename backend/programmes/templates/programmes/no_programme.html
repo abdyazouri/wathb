@@ -2,7 +2,9 @@
 {% block title %}{{ t.no_programme_title }}{% endblock %}
 {% block content %}
 <h1>{{ t.no_programme_title }}</h1>
-<div class="card"><p>{{ t.no_programme_text }}</p>
-  {% if sample_url %}<p><a class="btn" href="{{ sample_url }}">{{ t.sample_button }}</a></p>{% endif %}</div>
-{% include "programmes/_start_steps.html" %}
+<div class="pair" style="margin-top:12px">
+  <section class="card"><p style="margin:0 0 10px">{{ t.no_programme_text }}</p>
+    {% if sample_url %}<a class="btn" href="{{ sample_url }}">{{ t.sample_button }}</a>{% endif %}</section>
+  {% include "programmes/_start_steps.html" %}
+</div>
 {% endblock %}

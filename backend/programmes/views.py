@@ -196,6 +196,7 @@ def _context(request, member, programme, programmes, page, t, fmt):
         nav.append({"name": "sample", "label": t["nav"]["sample"], "url": sample, "current": False})
     return {"t": t, "fmt": fmt, "lang": member.language, "dir": t["dir"], "member": member, "page": page,
             "programme": programme, "programmes": programmes, "nav": nav, "sample_url": sample,
+            "start_steps": [(fmt.n(i + 1), step) for i, step in enumerate(t["steps"])],
             "role_label": t["roles"][member.role],
             "period": fmt.period(programme.start_date, programme.end_date) if programme else "",
             "now": fmt.date(timezone.localdate()), "now_time": fmt.n(timezone.localtime().strftime("%H:%M"))}
@@ -433,15 +434,15 @@ def welcome(request, member, programme, ctx):
         return redirect("programmes:dashboard")
     t, fmt = ctx["t"], ctx["fmt"]
     balance = programme is None or payout.wathb_pays(programme)
-    pages = [{"label": t["nav"][name], "about": t["pages_about"][name]} for name in ABOUT_PAGES
+    pages = [{"name": name, "label": t["nav"][name], "about": t["pages_about"][name]} for name in ABOUT_PAGES
              if member.role in ALLOWED[name] and (name != "balance" or balance)]
     contact = ""
     if settings.ORG_CONTACT_NAME and settings.ORG_CONTACT_PHONE:
-        contact = {"before": t["contact"].format(name=settings.ORG_CONTACT_NAME, phone=""),  # the phone is the link
-                   "phone": settings.ORG_CONTACT_PHONE,
+        contact = {"name": settings.ORG_CONTACT_NAME, "phone": settings.ORG_CONTACT_PHONE,
                    "tel": "".join(ch for ch in settings.ORG_CONTACT_PHONE if ch.isdigit() or ch == "+")}
+    before, _, after = t["welcome_title"].partition("{institution}")  # the name is set apart in the banner
     ctx.update(
-        title=t["welcome_title"].format(institution=member.institution.name),
+        title=t["welcome_title"].format(institution=member.institution.name), hello={"before": before, "after": after},
         sample_text=t["sample_text"].format(amount=format_amount(SAMPLE_BUDGET, grouping=True, arabic=ctx["lang"] == "ar"),
                                             days=fmt.n(SAMPLE_DAYS)),
         account=_account_line(t, fmt, programme), pages=pages,

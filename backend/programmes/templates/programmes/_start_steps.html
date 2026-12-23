@@ -1,4 +1,4 @@
 <section class="card" aria-labelledby="steps-h">
   <h2 id="steps-h">{{ t.steps_title }}</h2>
-  <ol class="steps">{% for step in t.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+  <ol class="how">{% for n, step in start_steps %}<li><i aria-hidden="true">{{ n }}</i><div>{{ step }}</div></li>{% endfor %}</ol>
 </section>

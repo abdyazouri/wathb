@@ -93,15 +93,36 @@
   .langs { text-align: center; margin-top: 14px; } .langs a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 8px; }
   .demo-banner { background: var(--gold); color: var(--fg); text-align: center; font-weight: 700; font-size: 14px;
                  padding: 8px 16px; font-family: "IBM Plex Sans Arabic", system-ui, sans-serif; }
-  .lead { color: var(--muted); font-size: 16px; margin: 0 0 16px; }
-  .choices { margin-bottom: 16px; }
-  .choice { display: flex; flex-direction: column; gap: 8px; } .choice p { margin: 0; }
-  .choice .btn { align-self: flex-start; margin-top: auto; }
-  ol.steps { margin: 0; padding-inline-start: 22px; } ol.steps li { margin: 6px 0; }
+  /* «البداية» (welcome.html) and «حسابكم جاهز» (no_programme.html) */
+  .hello { background: var(--primary); color: #fff; border-radius: 14px; padding: 26px 24px; margin-bottom: 16px; display: flex; gap: 18px; align-items: center; }
+  .hello img { width: 64px; height: 64px; flex: none; }
+  .hello h1 { font-size: 26px; line-height: 1.4; margin: 0 0 6px; }
+  .hello .who { display: inline-block; }
+  .hello p { margin: 0; font-size: 16px; color: #E3F2F1; max-width: 60ch; }
+  .pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .pick .card { margin: 0; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .pick h2 { font-size: 19px; margin: 0; color: var(--ack); }
+  .pick p { margin: 0 0 10px; color: var(--muted); flex: 1; }
+  .pick .btn { align-self: flex-start; min-width: 170px; }
+  .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; align-items: start; }
+  .pair .card { margin: 0; padding: 20px; }
+  .pick.one, .pair.one { grid-template-columns: minmax(0, 1fr); }  /* no empty column */
+  .what, .how { list-style: none; margin: 0; padding: 0; }
+  .what li { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .what li:last-child { border-bottom: 0; }
+  .what svg { width: 22px; height: 22px; color: var(--primary); flex: none; margin-top: 2px; }
+  .what b { display: block; }
+  .what span { color: var(--muted); font-size: 14px; }
+  .how li { display: flex; gap: 12px; padding: 9px 0; }
+  .how i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; background: var(--ack-bg); color: var(--ack); font-weight: 700; display: grid; place-items: center; flex: none; }
+  .side2 { display: grid; gap: 16px; }
+  .contact p { margin: 0 0 10px; color: var(--muted); }
+  .welcome-foot { margin-top: 16px; }
   .demo-banner a { color: var(--fg); font-weight: 700; }
   .ctx a.back { color: #fff; border: 1px solid rgba(255,255,255,.7); border-radius: 10px; padding: 0 12px; min-height: 44px;
                 display: inline-flex; align-items: center; text-decoration: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (max-width: 760px) { .hello { padding: 20px 16px; align-items: flex-start; } .hello img { width: 44px; height: 44px; } .hello h1 { font-size: 21px; } .hello p { font-size: 15px; } .pick, .pair { grid-template-columns: minmax(0, 1fr); } .pick .btn { align-self: stretch; } }
   @media (max-width: 900px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
     nav.side { position: static; display: flex; overflow-x: auto; gap: 4px; }
