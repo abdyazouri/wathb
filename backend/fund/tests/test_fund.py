@@ -106,6 +106,39 @@ class WebhookTests(FundTestBase):
         self.assertEqual(Donation.objects.count(), 1)
         self.assertEqual(self.client.get("/hooks/chuffed").status_code, 405)
 
+    def test_the_payload_chuffed_really_sends(self):
+        """The shape of the first real donation (23 Dec 2026, read in Chuffed's webhook log, all values changed):
+        amounts are strings of minor units, ids are UUIDs, and the optional fields are null."""
+        campaign_id = "01a29bcb-0000-7000-8000-000000000001"
+        Campaign.objects.filter(pk=self.campaign.pk).update(chuffed_campaign_id="")
+        real = {"data": {
+            "id": "01a2a45f-0000-7000-8000-000000000002", "created_at": "2026-12-23T19:27:24Z",
+            "donation": {"amount": "500", "currency": "USD"}, "total": {"amount": "500", "currency": "USD"},
+            "donation_converted": None, "recurring": False, "recurring_period": None, "recurring_iteration": None,
+            "payment_type": "stripe", "visibility": "visible",
+            "payment_vendor": {"name": "stripe", "reference": "pi_000000000000000000000000"},
+            "recipient": {"type": "campaign", "id": campaign_id},
+            "campaign": {"id": campaign_id, "title": "Support a Day of Work in Gaza"}, "perk": None,
+            "identity": {"email": "Ada@Example.com", "first_name": "Ada", "last_name": "Lovelace",
+                         "subscriptions": {"campaign": True}, "address": None, "phone": None}}}
+        raw, good = sign(real)
+        r = self.client.post("/hooks/chuffed", raw, content_type="application/json", HTTP_SIGNATURE=good)
+        self.assertEqual((r.status_code, r.json()["status"]), (200, "created"))
+        donation = Donation.objects.get()
+        self.assertEqual((donation.amount, donation.currency, donation.converted_amount), (500, "USD", 500))
+        self.assertEqual(donation.chuffed_donation_id, real["data"]["id"])
+        self.assertEqual(donation.donated_at, datetime.datetime(2026, 12, 23, 19, 27, 24, tzinfo=datetime.timezone.utc))
+        self.campaign.refresh_from_db()
+        self.assertEqual(self.campaign.chuffed_campaign_id, campaign_id)
+        self.assertEqual(OutboxEmail.objects.get().to_email, "ada@example.com")
+        self.assertEqual(self.post_hook(real).json()["status"], "duplicate")
+
+    def test_amount_strings_that_are_not_minor_units_are_refused(self):
+        for amount in ("5.00", "5,00", "-500", "+500", " 500", "", "5e2", "٥٠٠", 5.0, None):
+            r = self.post_hook(with_data(donation={"amount": amount, "currency": "USD"}))
+            self.assertEqual((r.status_code, r.json()["status"]), (400, "donation_amount_not_integer"), repr(amount))
+        self.assertEqual(Donation.objects.count(), 0)
+
     def test_payload_parsing(self):
         p = chuffed.parse(CONFIRMED)  # no event field needed
         self.assertEqual((p.donation_id, p.campaign_id, p.amount, p.currency, p.converted_amount),
