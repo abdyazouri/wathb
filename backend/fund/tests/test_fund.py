@@ -94,6 +94,18 @@ class WebhookTests(FundTestBase):
         self.assertEqual(Donation.objects.count(), 1)
         self.assertEqual(OutboxEmail.objects.count(), 1)
 
+    def test_accepted_without_the_trailing_slash(self):
+        """Chuffed posts to /hooks/chuffed and follows no redirect: a 301 there lost a real donation."""
+        raw, good = sign(CONFIRMED)
+        post = lambda path, sig: self.client.post(path, raw, content_type="application/json", HTTP_SIGNATURE=sig)
+        self.assertEqual(post("/hooks/chuffed", "0" * 64).status_code, 401)
+        self.assertEqual(Donation.objects.count(), 0)
+        first = post("/hooks/chuffed", good)
+        self.assertEqual((first.status_code, first.json()["status"]), (200, "created"))
+        self.assertEqual(post("/hooks/chuffed/", good).json()["status"], "duplicate")
+        self.assertEqual(Donation.objects.count(), 1)
+        self.assertEqual(self.client.get("/hooks/chuffed").status_code, 405)
+
     def test_payload_parsing(self):
         p = chuffed.parse(CONFIRMED)  # no event field needed
         self.assertEqual((p.donation_id, p.campaign_id, p.amount, p.currency, p.converted_amount),
