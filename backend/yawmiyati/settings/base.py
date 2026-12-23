@@ -188,8 +188,9 @@ NATIONAL_ID_HMAC_KEY = config("NATIONAL_ID_HMAC_KEY", default="")
 
 # App update config — served by /api/v1/app/config/ (no auth).
 # ── Wage payments (Jawwal Pay) ─────────────────────────────────────────────────
-# Money always moves from the business's wallet straight to the worker's wallet;
-# Wathb never receives, holds or forwards funds.
+# A worker's wage never passes through Wathb: it goes straight from the business's wallet to the worker's. Donations
+# to the Wathb Fund and programme budgets are held by Wathb until they are paid out, and every movement is recorded
+# (as site/privacy/index.html says).
 # Off (default): manual mode — the business transfers in its own Jawwal Pay app and
 # confirms in Wathb; the worker's acknowledgement is the proof.
 # On: the server initiates the transfer through PAYMENT_PROVIDER, and only if that
