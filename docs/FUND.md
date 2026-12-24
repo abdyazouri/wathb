@@ -94,7 +94,7 @@
 
 - **الجسم:** كائن JSON له مفتاح واحد في أعلاه هو `data`. **لا حقل حدث أو نوع فيه**، فالإرسال يحدث حين يتأكد دفع التبرع.
 - **ما في `data`:**
-  - `id`: رقم التبرع.
+  - `id`: رقم التبرع، وهو UUID (مثل `01a2a45f-0000-7000-8000-000000000002`)، والرقم نفسه في عمود `ID` بملف التصدير.
   - `created_at`: ISO 8601 بتوقيت UTC.
   - كائنات المال `donation` و`total` و`donation_converted`، كل منها `{"amount": "<أرقام بالوحدة الصغرى>", "currency": "<الرمز>"}`.
   - `recurring`، و`recurring_period` (weekly|monthly|yearly)، و`recurring_iteration`.
