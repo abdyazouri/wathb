@@ -52,7 +52,7 @@ class IncomingAndReturnTests(MoneyBase, TestCase):
         first = mails.filter(body__contains="••••8899").first()
         self.assertIsNotNone(first)
         self.assertNotIn("BANK-778899", first.body)
-        self.assertIn("رسوم وَثْب بفاتورة منفصلة", first.body)
+        self.assertIn("لا تُخصم أي رسوم لوَثْب من هذا الرصيد.", first.body)
 
     def test_a_return_never_includes_what_the_open_days_may_cost(self):
         self.post("incoming/", amount=self.budget, reference="IN-1")

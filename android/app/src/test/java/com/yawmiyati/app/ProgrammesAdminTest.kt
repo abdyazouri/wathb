@@ -179,7 +179,7 @@ class ProgrammesAdminTest {
           "returnable": ${m(returnable)}, "spend_cap": ${m(2_000_000)}, "kept_for_next": ${m(kept)}, "reserved_weeks": ${m(0)},
           "funded_on": $fundedOn, "cancelled_on": $cancelledOn, "last_day": "2027-01-29", "closes_on": "2027-02-05",
           "return_deadline": "2027-02-19", "return_due": $returnDue, "overdue": $overdue, "keep_for_next": $keep,
-          "fee_line": "رسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد."},
+          "fee_line": "لا تُخصم أي رسوم لوَثْب من هذا الرصيد."},
         "entries": [{"id": 1, "kind": "INCOMING", "kind_display": "تحويل وارد", "amount": ${m(2_000_000)},
           "on_date": "2026-12-30", "reference": "TX-1", "note": "", "other_programme": null,
           "recorded_at": "2026-12-30T10:00:00+02:00", "voided": false, "voided_at": null, "void_reason": ""},

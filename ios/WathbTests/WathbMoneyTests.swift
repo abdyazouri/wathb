@@ -31,7 +31,7 @@ final class WathbMoneyTests: XCTestCase {
             + #" "returnable": \#(m(15000)), "spend_cap": \#(m(20000)), "kept_for_next": \#(m(0)),"#
             + #" "funded_on": "2026-11-20", "cancelled_on": null, "last_day": "2026-12-01", "closes_on": "2026-12-08","#
             + #" "return_deadline": "2026-12-15", "return_due": true, "overdue": false, "keep_for_next": null,"#
-            + #" "fee_line": "رسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد."}"#
+            + #" "fee_line": "لا تُخصم أي رسوم لوَثْب من هذا الرصيد."}"#
         let json = #"{"programme": {"id": 1, "name": "ب", "institution": "م"}, "balance": "# + balance
             + #", "entries": [{"id": 3, "kind": "INCOMING", "kind_display": "تحويل من المؤسسة", "amount": \#(m(20000)),"#
             + #" "on_date": "2026-11-19", "reference": "BANK-1", "note": "", "other_programme": null, "recorded_at": "x","#

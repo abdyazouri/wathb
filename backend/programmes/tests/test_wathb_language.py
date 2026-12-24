@@ -48,11 +48,11 @@ class EmailLanguageTests(LanguageBase, TestCase):
         self.assertIn("••••8899", en[0].body)
         self.assertNotIn("BANK-778899", en[0].body)
         for e in en:
-            self.assertTrue(e.body.endswith("Wathb's fee is invoiced separately and never taken from this balance."))
+            self.assertTrue(e.body.endswith("No Wathb fee is taken from this balance."))
             text = e.body.replace(self.programme.name, "")  # names are as their owners wrote them
             self.assertNotRegex(text, "[؀-ۿ]{3,}")  # no Arabic words in an English email
         for e in ar:
-            self.assertTrue(e.body.endswith("رسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد."))
+            self.assertTrue(e.body.endswith("لا تُخصم أي رسوم لوَثْب من هذا الرصيد."))
         self.assertTrue(ar[2].subject.startswith("تصحيح"))
 
 

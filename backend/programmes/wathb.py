@@ -396,8 +396,8 @@ def _last4(reference):
 
 
 SENDER = {"ar": "وَثْب", "en": "Wathb"}  # never the fund's name: this money is not the fund's
-FEE_LINE = {"ar": "رسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد.",
-            "en": "Wathb's fee is invoiced separately and never taken from this balance."}
+FEE_LINE = {"ar": "لا تُخصم أي رسوم لوَثْب من هذا الرصيد.",
+            "en": "No Wathb fee is taken from this balance."}
 
 
 def institution_email(entry, lang, correction=False):

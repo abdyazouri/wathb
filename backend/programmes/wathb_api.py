@@ -22,7 +22,6 @@ from programmes.models import MoneyKind, Programme, ProgrammeMoney
 from programmes.summary import money
 
 NOT_FOUND = {"detail": "غير موجود."}
-FEE_LINE = "رسوم وَثْب بفاتورة منفصلة، ولا تُخصم من هذا الرصيد."
 
 
 def _iso(day):
@@ -39,7 +38,7 @@ def balance_json(programme):
             "return_due": b["return_due"], "overdue": b["overdue"],
             "keep_for_next": {"at": programme.keep_for_next_at.isoformat(), "note": programme.keep_for_next_note}
             if programme.keep_for_next_at else None,
-            "fee_line": FEE_LINE}
+            "fee_line": wathb.FEE_LINE["ar"]}
 
 
 def entry_json(e):
