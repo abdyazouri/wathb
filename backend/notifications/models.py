@@ -77,6 +77,22 @@ class Notification(models.Model):
         return f"{self.notification_type} → {self.recipient.email}"
 
 
+WELCOME_TITLE = "أهلًا بك في وَثْب"
+WELCOME_BODY = ("حسابك مسجّل، وسيوثّقه فريق وَثْب قبل أول فرصة عمل. نحن الآن في مرحلة استقطاب الدعم لأجور عمال اليومية، "
+                "وقد لا ترى فرص عمل بعد. حين يكتمل التنسيق ننشر الفرص، ويصلك إشعار هنا في التطبيق. "
+                "التسجيل مجاني، ولا نطلب منك أي مبلغ.")
+
+
+class WelcomeMessage(models.Model):
+    """One row (pk 1): the message a new worker finds in the bell (notifications.welcome)."""
+    enabled = models.BooleanField(default=True)
+    title = models.CharField(max_length=80, default=WELCOME_TITLE)
+    body = models.CharField(max_length=500, default=WELCOME_BODY)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+
+
 class DevicePlatform(models.TextChoices):
     ANDROID = "ANDROID", "أندرويد"
     IOS = "IOS", "آيفون"

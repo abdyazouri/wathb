@@ -3,7 +3,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from adminweb import (campaigns, fund, institutions, people, people_edit, programme_people, programmes, programmes_edit,
-                      reconciliation, security, sms, views)
+                      reconciliation, security, sms, views, welcome)
 
 app_name = "adminweb"
 
@@ -24,6 +24,7 @@ urlpatterns = [
     path("people/businesses/new/", people_edit.business_new, name="business-new"),
     path("people/businesses/<int:pk>/", people.business, name="business"),
     path("people/businesses/<int:pk>/edit/", people_edit.business_edit, name="business-edit"),
+    path("people/welcome/", welcome.message, name="welcome"),
     path("fund/", RedirectView.as_view(pattern_name="adminweb:fund-campaigns"), name="fund"),
     path("fund/campaigns/", fund.campaigns, name="fund-campaigns"),
     path("fund/campaigns/new/", campaigns.campaign_new, name="fund-campaign-new"),

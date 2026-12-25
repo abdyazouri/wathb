@@ -227,6 +227,18 @@ POST /api/v1/admin/announcements/      ({"title" ≤80, "body" ≤500, "audience
 notification of type `ADMIN_ANNOUNCEMENT`, pushed with the admin's title and text as written (other
 pushes keep the lock-screen-safe fixed line). TESTERS = the is_test accounts. Kept in the audit log.
 
+Messages the server sends workers by itself (no app update needed):
+
+- **«رسالة الترحيب»**: every new worker, whether he registered in the app or an admin created him, finds an in-app
+  notification (`ADMIN_ANNOUNCEMENT`) with the text saved in the web panel (`/ops/people/welcome/`), where it can also
+  be turned off. Workers who already have an account do not get it (`notifications/welcome.py`).
+- **«فرصة عمل جديدة»**: publishing an opportunity, by its business or by an admin, tells the active, verified workers
+  who may apply to it. Type `SUPPORTED_OPPORTUNITIES`, which the apps open the opportunities list for. At most one
+  every 6 hours for each worker (`notifications/opportunities.py`).
+
+`admin/workers/` and `admin/businesses/` answer up to 500 a page and applications up to 100: the apps in the stores show
+the first page only (`yawmiyati/pagination.py`). A worker's opportunities list leaves out those whose day has passed.
+
 ### System
 
 ```

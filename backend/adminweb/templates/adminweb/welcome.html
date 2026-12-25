@@ -1,0 +1,13 @@
+{% extends "adminweb/base.html" %}
+{% block title %}{{ t.tabs.welcome }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.people }}</h1>
+{% include "adminweb/_people_tabs.html" %}
+<div class="card"><p class="note" style="margin-top:0">{{ t.welcome_about }}</p>
+<form method="post" class="filters">{% csrf_token %}
+  <label class="check" for="w-enabled"><input id="w-enabled" type="checkbox" name="enabled" value="1"{% if values.enabled %} checked{% endif %}>{{ t.welcome_enabled }}</label>
+  <label for="w-title" style="flex:1 1 100%">{{ t.welcome_title }}<input id="w-title" name="title" value="{{ values.title }}" maxlength="{{ title_max }}" dir="auto" data-verbatim>{% if errors.title %}<span class="err" role="alert">{{ errors.title }}</span>{% endif %}</label>
+  <label for="w-body" style="flex:1 1 100%">{{ t.welcome_body }}<textarea id="w-body" name="body" rows="6" maxlength="{{ body_max }}" dir="auto" data-verbatim>{{ values.body }}</textarea>{% if errors.body %}<span class="err" role="alert">{{ errors.body }}</span>{% endif %}</label>
+  <button class="btn" type="submit">{{ t.save }}</button>
+</form></div>
+{% endblock %}
