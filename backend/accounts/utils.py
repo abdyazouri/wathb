@@ -31,9 +31,10 @@ def normalize_phone(raw: str) -> str:
       00970599xxxxxx — ITU-T 00 prefix
       +972599xxxxxx  — Israeli SIM, same physical network
 
+    Written as people write them first (tidy_phone): Arabic-Indic digits, spaces and dashes are fine.
     Raises ValueError for invalid or non-Palestinian-mobile numbers.
     """
-    s = raw.strip()
+    s = tidy_phone(raw)
 
     if s.startswith("+972"):
         nine = s[4:]

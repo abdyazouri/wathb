@@ -13,12 +13,13 @@ from unittest import mock
 from django.conf import settings
 from django.test import TestCase, override_settings
 from django.utils import timezone
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from accounts.models import BusinessProfile, Role, User, WorkerProfile
 from audit.models import AuditEvent
 from notifications.models import Notification, NotificationType
 from sms import codes
+from accounts.utils import normalize_phone
 from sms.models import CodePurpose, PhoneCode, SmsMessage, SmsPurpose, SmsState
 from sms.phone_api import REGISTERED
 from sms.tests.helpers import ON, FakeHotSMS, FakeResponse, sent
@@ -27,6 +28,7 @@ OTP = {**ON, "SMS_OTP_ENABLED": True}
 PHONE = "0599123456"
 E164 = "+970599123456"
 PASSWORD = "Strong-Pass-2026"
+WRITTEN = ("٠٥٩٩١٢٣٤٥٦", "059 912 3456", "+970 59-912-3456")  # as people type them, or a contact gives them
 REGISTERED_SIGN_UP = "لهذا الرقم حساب في وَثْب. ارجع إلى شاشة الدخول، وإن نسيت كلمة السر فاضغط «نسيت كلمة السر؟»."
 REGISTERED_SIGN_UP_NO_CODES = "لهذا الرقم حساب في وَثْب. ارجع إلى شاشة الدخول."
 
@@ -485,6 +487,78 @@ class RegistrationTests(CodeBase):
         self.assertEqual(self.register(phone_token=token, full_name="").status_code, 400)
         self.assertIsNone(PhoneCode.objects.get().token_used_at)
         self.assertEqual(self.register(phone_token=token).status_code, 201)
+
+
+class PhoneAsWrittenTests(CodeBase):
+    """A number typed with Arabic digits, spaces or dashes reaches the same account as 0599123456."""
+
+    def test_normalize_phone(self):
+        for written in WRITTEN + ("00970 599 123 456", "\u200e0599123456\u200f", "۰۵۹۹۱۲۳۴۵۶"):
+            self.assertEqual(normalize_phone(written), E164, written)
+        for refused in ("599123456", "059912345", "05991234567", "٠٥٩٩١٢٣٤٥", "deleted-0123456789ab",
+                        "observer-0123456789a", "", None):
+            with self.assertRaises(ValueError, msg=refused):
+                normalize_phone(refused)
+
+    def test_login(self):
+        user = worker()
+        for phone in WRITTEN + (PHONE,):
+            r = self.client.post("/api/v1/auth/login/", {"phone": phone, "password": PASSWORD},
+                                 content_type="application/json")
+            self.assertEqual(r.status_code, 200, phone)
+            self.assertEqual(AccessToken(r.data["access"])["user_id"], str(user.pk))
+        for phone in ("599123456", "059912345", "05991234567"):
+            r = self.client.post("/api/v1/auth/login/", {"phone": phone, "password": PASSWORD},
+                                 content_type="application/json")
+            self.assertEqual(r.status_code, 401, phone)
+
+    def test_the_placeholders_never_sign_in(self):
+        for placeholder in ("deleted-0123456789ab", "observer-0123456789a"):
+            user = User(phone=placeholder, role=Role.WORKER)
+            user.set_password(PASSWORD)
+            user.save()
+            r = self.client.post("/api/v1/auth/login/", {"phone": placeholder, "password": PASSWORD},
+                                 content_type="application/json")
+            self.assertEqual(r.status_code, 401, placeholder)
+
+    def test_registration(self):
+        body = {"password": PASSWORD, "role": "WORKER", "full_name": "سامي", "consent_version": 2}
+        first, *others = WRITTEN
+        r = self.client.post("/api/v1/auth/register/", {**body, "phone": first}, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(User.objects.get().phone, E164)
+        for phone in [*others, PHONE]:  # the same account
+            r = self.client.post("/api/v1/auth/register/", {**body, "phone": phone}, content_type="application/json")
+            self.assertEqual(r.data["fields"]["phone"], [REGISTERED_SIGN_UP], phone)
+        r = self.client.post("/api/v1/auth/register/", {**body, "phone": "599123456"}, content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_send_code(self):
+        for i, phone in enumerate(WRITTEN):
+            self.assertEqual(self.send(phone=phone, minutes=2 * i).status_code, 200, phone)
+        self.assertEqual(set(PhoneCode.objects.values_list("phone", flat=True)), {E164})
+        self.assertEqual(self.sms_sent(), 3)
+        r = self.send(phone="599123456", minutes=10)
+        self.assertEqual((r.status_code, r.data["error"]), (400, "phone"))
+
+    def test_password_reset(self):
+        user = worker()
+        for i, phone in enumerate(WRITTEN):
+            self.assertEqual(self.send(phone=phone, purpose=CodePurpose.RESET_PASSWORD, minutes=2 * i).status_code,
+                             200)
+            self.assertEqual(PhoneCode.objects.order_by("-created_at").first().user, user)
+            token = self.verify(self.last_code(), phone=phone, purpose=CodePurpose.RESET_PASSWORD,
+                                minutes=2 * i).data["phone_token"]
+            new = f"Another-Strong-202{i}"
+            with self.at(minutes=2 * i):
+                r = self.client.post("/api/v1/auth/password/reset/",
+                                     {"phone": phone, "phone_token": token, "new_password": new},
+                                     content_type="application/json")
+            self.assertEqual(r.status_code, 200, r.content)
+            user.refresh_from_db()
+            self.assertTrue(user.check_password(new))
+        self.assertEqual(self.sms_sent(), 3)
 
 
 class MyNumberTests(CodeBase):

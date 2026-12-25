@@ -15,6 +15,7 @@ from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairVi
 from accounts.sessions import app_refresh
 from accounts.models import BusinessProfile, Role, User, WorkerProfile
 from accounts.permissions import IsWorker, IsBusiness, IsAdminRole
+from accounts.utils import normalize_phone
 from accounts.serializers import (
     PhoneTokenObtainPairSerializer,
     RegisterSerializer,
@@ -43,9 +44,13 @@ class _LoginPerPhoneThrottle(SimpleRateThrottle):
     scope = "login_per_phone"
 
     def get_cache_key(self, request, view):
-        phone = (request.data or {}).get("phone", "")
+        phone = str((request.data or {}).get("phone", ""))
         if not phone:
             return None
+        try:  # one number however it is written (Arabic digits, spaces, dashes): one count
+            phone = normalize_phone(phone)
+        except ValueError:
+            pass
         ident = hashlib.sha256(phone.encode()).hexdigest()[:32]
         return self.cache_format % {"scope": self.scope, "ident": ident}
 
