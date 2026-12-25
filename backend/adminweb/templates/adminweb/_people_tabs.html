@@ -1,4 +1,5 @@
 <div class="chips" role="navigation">
   <a class="chip" href="{% url 'adminweb:workers' %}"{% if kind == "workers" %} aria-current="true"{% endif %}>{{ t.tabs.workers }}</a>
   <a class="chip" href="{% url 'adminweb:businesses' %}"{% if kind == "businesses" %} aria-current="true"{% endif %}>{{ t.tabs.businesses }}</a>
+  <a class="chip" href="{% url 'adminweb:welcome' %}"{% if kind == "welcome" %} aria-current="true"{% endif %}>{{ t.tabs.welcome }}</a>
 </div>

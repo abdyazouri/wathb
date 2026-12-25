@@ -66,7 +66,7 @@ TEXT = {
         "totp_disable_about": "بكلمة مرورك الحالية، ومعها رمز من التطبيق أو رقم استرداد. بعدها يكفي الدخول بكلمة المرور.",
         "totp_disabled_done": "أُوقف تطبيق المصادقة. الدخول الآن بكلمة المرور وحدها.",
         # people
-        "tabs": {"workers": "العمال", "businesses": "المنشآت"},
+        "tabs": {"workers": "العمال", "businesses": "المنشآت", "welcome": "رسالة الترحيب"},
         "people_page": "الصفحة {page} من {pages}، والمجموع {count}",
         "search": "بحث", "search_workers": "الاسم أو رقم الهاتف", "search_businesses": "الاسم أو البريد أو رقم الهاتف",
         "f_verified": "التوثيق", "f_status": "الحالة", "all": "الكل", "verified_yes": "موثّق", "verified_no": "غير موثّق",
@@ -465,6 +465,10 @@ TEXT = {
         "recon_support": "جانب الدعم", "recon_support_reserved": "المخصّص للأسبوع", "recon_support_taken": "ما أخذته الدفعات",
         "recon_support_sent": "ما حُوّل", "recon_support_over": "أخذت الدفعات أكثر من المخصّص للأسبوع.",
         "recon_outside": "خارج الأسبوع: التحويلات الواردة والإعادات تخصّ رصيد المنشأة عبر الأسابيع، ورسوم تحويل الأجر على المنشأة تؤخذ من رصيدها الحر.",
+        # the message a new worker finds in the bell
+        "welcome_about": "تصل هذه الرسالة إلى كل عامل جديد في «الإشعارات» داخل التطبيق، لحظة إنشاء حسابه. من عنده حساب لا تصله: أرسل له من «إرسال إشعار» في التطبيق.",
+        "welcome_enabled": "إرسالها إلى كل عامل جديد", "welcome_title": "العنوان", "welcome_body": "النص",
+        "welcome_empty": "لا يُترك فارغًا.", "welcome_saved": "حُفظت الرسالة. تصل بنصها الجديد إلى من يسجّل بعد الآن.",
         # creating and changing workers and businesses
         "new_worker": "عامل جديد", "new_business": "منشأة جديدة", "create_account": "إنشاء الحساب",
         "create_password_note": "يُعطى الحساب كلمة مرور مؤقتة تظهر لك مرة واحدة، ويختار صاحبه كلمة جديدة ويوافق على الشروط عند أول دخول.",
@@ -662,7 +666,7 @@ TEXT = {
         "totp_disable": "Turn off the authenticator",
         "totp_disable_about": "With your current password, and a code from the app or a recovery code. After that, the password alone signs you in.",
         "totp_disabled_done": "The authenticator is off. You now sign in with your password alone.",
-        "tabs": {"workers": "Workers", "businesses": "Businesses"},
+        "tabs": {"workers": "Workers", "businesses": "Businesses", "welcome": "Welcome message"},
         "people_page": "Page {page} of {pages}, {count} in total",
         "search": "Search", "search_workers": "Name or phone number", "search_businesses": "Name, email or phone number",
         "f_verified": "Verification", "f_status": "Status", "all": "All", "verified_yes": "Verified",
@@ -1124,6 +1128,9 @@ TEXT = {
         "recon_support": "The support side", "recon_support_reserved": "Set aside for the week", "recon_support_taken": "Taken by payouts",
         "recon_support_sent": "Sent", "recon_support_over": "Payouts took more than the week set aside.",
         "recon_outside": "Outside the week: incoming transfers and refunds belong to the business's balance across weeks, and a wage transfer fee borne by the business comes from its free balance.",
+        "welcome_about": "Every new worker finds this message under notifications in the app, as soon as the account is created. Workers who already have an account do not get it: send them a notification from the app's admin tools.",
+        "welcome_enabled": "Send it to every new worker", "welcome_title": "Title", "welcome_body": "Text",
+        "welcome_empty": "This cannot be empty.", "welcome_saved": "The message is saved. Whoever registers from now on gets the new text.",
         "new_worker": "New worker", "new_business": "New business", "create_account": "Create the account",
         "create_password_note": "The account gets a temporary password shown to you once; its owner chooses a new one and accepts the terms at the first sign-in.",
         "created_with_password": "{name}'s account is created. The temporary password:", "open_account": "Open the account",

@@ -1,6 +1,7 @@
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
@@ -18,7 +19,9 @@ from jobs.serializers import (
     JobListingCreateSerializer,
     JobApplicationSerializer,
 )
+from notifications import opportunities
 from yawmiyati.money import ar_date
+from yawmiyati.pagination import ApplicantsPagination
 from yawmiyati.request_ip import client_ip
 
 logger = logging.getLogger(__name__)
@@ -39,6 +42,12 @@ def _worker_jobs(worker):
     return _worker_jobs_any_programme(worker).filter(worker_programme_filter(worker))
 
 
+def _upcoming(qs):
+    """An opportunity nobody filled leaves the list when its day has passed. A test opportunity stays: the stores'
+    reviewers look at any time."""
+    return qs.filter(Q(work_date__gte=timezone.localdate()) | Q(business__is_test=True))
+
+
 def _programme_list_only(worker, pk):
     return _worker_jobs_any_programme(worker).filter(pk=pk, programme__isnull=False).exists()
 
@@ -50,7 +59,7 @@ class JobListView(generics.ListCreateAPIView):
     def get_queryset(self):
         user = self.request.user
         if user.role == Role.WORKER:
-            qs = _worker_jobs(user).select_related("business", "programme__institution")
+            qs = _upcoming(_worker_jobs(user)).select_related("business", "programme__institution")
         elif user.role == Role.BUSINESS:
             qs = JobListing.objects.filter(business__user=user).select_related("business")
         elif user.role == Role.ADMIN:
@@ -195,6 +204,7 @@ class JobPublishView(APIView):
         job.published_at = timezone.now()
         job.save(update_fields=["status", "published_at"])
         _refresh_programme(job, request.user)
+        opportunities.announce(job)
         return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
@@ -322,6 +332,7 @@ class AdminJobPublishView(APIView):
         from notifications.models import NotificationType
         _notify_business(job, NotificationType.JOB_PUBLISHED_BY_ADMIN, f"نشر مشرف وَثْب فرصة عملك: {job.title}",
                          f"فرصة عمل يوم {ar_date(job.work_date)} منشورة الآن ويراها العمال. تابع المتقدمين من «فرص العمل».")
+        opportunities.announce(job)
         return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
@@ -445,6 +456,7 @@ class JobCategoryListView(APIView):
 class JobApplicationListView(generics.ListAPIView):
     permission_classes = [IsBusiness]
     serializer_class = JobApplicationSerializer
+    pagination_class = ApplicantsPagination
 
     def get_queryset(self):
         try:
@@ -463,7 +475,7 @@ def applicants_for(job, business_user):
     month_start = timezone.localdate().replace(day=1)
     return (
         exclude_blocked_applicants(JobApplication.objects.filter(job=job), business_user)
-        .select_related("worker", "worker__worker_profile")
+        .select_related("worker", "worker__worker_profile", "job", "assignment")
         .annotate(
             paid_days_this_month=Count(
                 "worker__assignments",
@@ -482,12 +494,13 @@ class WorkerApplicationListView(generics.ListAPIView):
     """Worker's own applications across all jobs."""
     permission_classes = [IsWorker]
     serializer_class = JobApplicationSerializer
+    pagination_class = ApplicantsPagination
 
     def get_queryset(self):
         return (
             JobApplication.objects
             .filter(worker=self.request.user)
-            .select_related("worker", "job")
+            .select_related("worker", "worker__worker_profile", "job", "assignment")
             .order_by("-applied_at")
         )
 
@@ -511,6 +524,9 @@ class JobApplyView(APIView):
                 return Response({"error": "programme_list_only", "detail": PROGRAMME_LIST_ONLY},
                                 status=status.HTTP_400_BAD_REQUEST)
             return Response({"detail": "فرصة العمل غير موجودة أو غير متاحة."}, status=status.HTTP_404_NOT_FOUND)
+
+        if job.work_date < timezone.localdate() and not job.business.is_test:
+            return Response({"detail": "مضى يوم هذه الفرصة، فلا يمكن التقدّم لها."}, status=status.HTTP_400_BAD_REQUEST)
 
         if JobApplication.objects.filter(job=job, worker=request.user).exists():
             return Response({"detail": "لقد تقدّمت لفرصة العمل هذه مسبقاً."}, status=status.HTTP_409_CONFLICT)
@@ -621,6 +637,7 @@ class AdminJobApplicationsView(generics.ListAPIView):
     (the same order: fewest paid days this month first; workers the business blocked left out)."""
     permission_classes = [IsAdminRole]
     serializer_class = JobApplicationSerializer
+    pagination_class = ApplicantsPagination
 
     def get_queryset(self):
         job = JobListing.objects.filter(pk=self.kwargs["pk"]).select_related("business__user").first()

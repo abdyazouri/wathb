@@ -135,6 +135,7 @@ class EnglishPagesTests(PanelBase):
             "/ops/", "/ops/security/", "/ops/people/workers/", "/ops/people/workers/new/",
             f"/ops/people/workers/{w}/", f"/ops/people/workers/{w}/edit/", "/ops/people/businesses/",
             "/ops/people/businesses/new/", f"/ops/people/businesses/{b}/", f"/ops/people/businesses/{b}/edit/",
+            "/ops/people/welcome/",
             "/ops/fund/campaigns/", "/ops/fund/campaigns/new/", f"/ops/fund/campaigns/{self.campaign.pk}/edit/",
             "/ops/fund/donations/", "/ops/fund/donations/direct/",
             f"/ops/fund/donations/{self.donation.pk}/", "/ops/fund/transfers/", "/ops/fund/pools/", "/ops/fund/check/",

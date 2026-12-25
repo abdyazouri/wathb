@@ -25,6 +25,8 @@ from accounts.serializers import (
     BusinessProfileSerializer,
     AdminBusinessProfileSerializer,
 )
+from notifications import welcome
+from yawmiyati.pagination import WholeListPagination
 from yawmiyati.request_ip import client_ip
 
 
@@ -77,6 +79,8 @@ class RegisterView(generics.CreateAPIView):
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():  # the phone_token is used only if the account is created
             user = serializer.save()
+            if user.role == Role.WORKER:
+                welcome.send(user)
         refresh = app_refresh(user)
         return Response(
             {
@@ -145,6 +149,7 @@ class BusinessProfileView(generics.RetrieveUpdateAPIView):
 class AdminBusinessListView(generics.ListAPIView):
     permission_classes = [IsAdminRole]
     serializer_class = AdminBusinessProfileSerializer
+    pagination_class = WholeListPagination
 
     def get_queryset(self):
         from accounts.models import BusinessProfile
@@ -226,6 +231,7 @@ class AdminBusinessVerifyView(APIView):
 class AdminWorkerListView(generics.ListAPIView):
     permission_classes = [IsAdminRole]
     serializer_class = AdminWorkerProfileSerializer
+    pagination_class = WholeListPagination
 
     def get_queryset(self):
         qs = WorkerProfile.objects.select_related("user").order_by("-id")

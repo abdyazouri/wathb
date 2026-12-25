@@ -29,6 +29,7 @@ from accounts import wage_wallet
 from accounts.models import BusinessProfile, Role, User, WalletProvider, WorkerProfile
 from accounts.passwords import end_sessions, reset_password_by_admin
 from accounts.utils import normalize_phone, tidy_phone
+from notifications import welcome
 
 WORKER_FIELDS = ("full_name", "location_city", "location_region", "skills", "experience_summary", "is_available")
 BUSINESS_FIELDS = ("legal_name", "trade_name", "registration_number", "location_address", "location_city",
@@ -128,6 +129,7 @@ def create_worker(admin, phone, values, ip=None):
     _audit(admin, "worker_created_by_admin", "WorkerProfile", profile.pk, ip, user_id=str(user.pk),
            changes={"phone": ["", last4(user.phone)], **{f: ["", _shown(f, getattr(profile, f))]
                                                           for f in WORKER_FIELDS if f in values}})
+    welcome.send(user)
     return profile, reset_password_by_admin(admin, user, ip_address=ip)
 
 
