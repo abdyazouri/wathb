@@ -21,6 +21,26 @@ def tidy_phone(raw):
     return "".join(out)
 
 
+def latin_digits(text):
+    """Every decimal digit (Arabic-Indic ٠١٢…, Persian ۰۱۲…, any other) read as 0-9, as tidy_phone does; nothing else
+    changes."""
+    return "".join(str(unicodedata.decimal(ch, ch)) for ch in text)
+
+
+ARABIC_INDIC = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+
+
+def password_forms(raw):
+    """The forms of a password to check, in order and each once: its digits as 0-9 (how passwords are saved now),
+    as typed, then with Arabic-Indic digits (a password saved before may hold either)."""
+    latin = latin_digits(raw)
+    forms = [latin]
+    for form in (raw, latin.translate(ARABIC_INDIC)):
+        if form not in forms:
+            forms.append(form)
+    return forms
+
+
 def normalize_phone(raw: str) -> str:
     """
     Normalize a Palestinian mobile number to E.164 (+970XXXXXXXXX).

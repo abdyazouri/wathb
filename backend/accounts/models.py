@@ -73,6 +73,22 @@ class User(AbstractBaseUser, PermissionsMixin):
     def __str__(self):
         return f"{self.phone} ({self.role})"
 
+    def set_password(self, raw_password):
+        """Saved with its digits as 0-9, so ٢٠٢٧, ۲۰۲۷ and 2027 are the same password. None: unusable."""
+        from accounts.utils import latin_digits
+        super().set_password(None if raw_password is None else latin_digits(raw_password))
+
+    def check_password(self, raw_password):
+        """Every check (app, /ops/, /org/, /observer/, the wage wallet…): the password with its digits as 0-9, then
+        as typed, then with Arabic-Indic digits (accounts.utils.password_forms), since a password saved before
+        set_password read digits as 0-9 may hold either. An older form that matches is not saved again."""
+        from django.contrib.auth.hashers import check_password
+        from accounts.utils import password_forms
+        if raw_password is None:
+            return super().check_password(raw_password)
+        first, *older = password_forms(str(raw_password))
+        return super().check_password(first) or any(check_password(form, self.password) for form in older)
+
 
 class VerificationStatus(models.TextChoices):
     PENDING = "PENDING", "قيد المراجعة"
