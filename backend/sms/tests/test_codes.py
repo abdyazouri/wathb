@@ -394,8 +394,29 @@ class ResetTests(CodeBase):
         self.assertTrue(all(a == answers[0] for a in answers))
         self.assertEqual(self.sms_sent(), 0)
         self.assertEqual(SmsMessage.objects.count(), 0)
-        for _ in range(5):  # limits too stay silent
+        for _ in range(5):  # the cooldown stays the generic answer
             self.reset_request("0599000999")
+
+    def test_the_fourth_request_in_an_hour_is_told_the_same_with_or_without_an_account(self):
+        worker()
+        bodies = []
+        for phone in (PHONE, "0599000999"):
+            for i in range(3):
+                self.reset_request(phone, minutes=2 * i)
+            r = self.send(phone=phone, purpose=CodePurpose.RESET_PASSWORD, minutes=6)
+            self.assertEqual((r.status_code, r.data["error"]), (429, "hourly"))
+            self.assertEqual(r.data["retry_after"], 54 * 60)
+            self.assertEqual(r.data["detail"], "طلبت رموزًا كثيرة لهذا الرقم. حاول بعد ساعة.")
+            bodies.append(r.data)
+        self.assertEqual(bodies[0], bodies[1])
+        self.assertEqual(self.sms_sent(), 3)  # only the number with an account got its codes
+
+    def test_a_second_request_within_the_minute_says_when_to_ask_again(self):
+        worker()
+        for phone in (PHONE, "0599000999"):
+            self.assertEqual(self.reset_request(phone).data["resend_after"], 60)
+            self.assertEqual(self.reset_request(phone, seconds=20).data["resend_after"], 40)
+        self.assertEqual(self.sms_sent(), 1)
 
     def test_reset_for_a_worker(self):
         user = worker()
