@@ -27,6 +27,9 @@ PUBLIC_PURPOSES = (CodePurpose.REGISTER, CodePurpose.RESET_PASSWORD)
 SENT = "أرسلنا رمزًا إلى رقمك."
 RESET_SENT = "إذا كان الرقم مسجلاً سيصله رمز."
 RESET_FAILED = "تعذّر تغيير كلمة المرور. اطلب رمزًا جديدًا."
+# REGISTER for a number that has an account: what to do instead (people asked here for a code they meant for a reset).
+REGISTERED = ("لهذا الرقم حساب في وَثْب، لذلك لا نرسل رمزًا هنا. ارجع إلى شاشة الدخول، وإن نسيت كلمة السر فاضغط "
+              "«نسيت كلمة السر؟».")
 
 
 def _disabled():
@@ -71,8 +74,8 @@ class PublicView(APIView):
 
 
 class SendCodeView(PublicView):
-    """POST {phone, purpose}. REGISTER: refused when the phone has an account. RESET_PASSWORD: always the same
-    generic answer, sent only to a resettable account."""
+    """POST {phone, purpose}. REGISTER: refused when the phone has an account (REGISTERED). RESET_PASSWORD: always
+    the same generic answer, sent only to a resettable account."""
 
     def post(self, request):
         if not codes.available():
@@ -91,7 +94,7 @@ class SendCodeView(PublicView):
                 # the per-phone and per-IP limits stay silent: never tell whether the number is registered
             return _sent(RESET_SENT)
         if User.objects.filter(phone=phone).exists():
-            return _bad("phone", "رقم الهاتف هذا مسجّل مسبقاً.")
+            return _bad("phone", REGISTERED)
         try:
             codes.issue(phone, purpose, ip=ip)
         except codes.CodeError as exc:
@@ -100,7 +103,8 @@ class SendCodeView(PublicView):
 
 
 class VerifyCodeView(PublicView):
-    """POST {phone, purpose, code} → {phone_token} (15 minutes, single use)."""
+    """POST {phone, purpose, code} → {phone_token} (15 minutes, single use). REGISTER for a number that has an
+    account: REGISTERED, before the code is looked at (no attempt counted)."""
 
     def post(self, request):
         if not codes.available():
@@ -108,6 +112,8 @@ class VerifyCodeView(PublicView):
         phone, purpose, error = _phone_and_purpose(request.data)
         if error:
             return error
+        if purpose == CodePurpose.REGISTER and User.objects.filter(phone=phone).exists():
+            return _bad("phone", REGISTERED)
         try:
             row = codes.verify(phone, purpose, request.data.get("code"), ip=client_ip(request))
         except codes.CodeError as exc:

@@ -20,12 +20,15 @@ from audit.models import AuditEvent
 from notifications.models import Notification, NotificationType
 from sms import codes
 from sms.models import CodePurpose, PhoneCode, SmsMessage, SmsPurpose, SmsState
+from sms.phone_api import REGISTERED
 from sms.tests.helpers import ON, FakeHotSMS, FakeResponse, sent
 
 OTP = {**ON, "SMS_OTP_ENABLED": True}
 PHONE = "0599123456"
 E164 = "+970599123456"
 PASSWORD = "Strong-Pass-2026"
+REGISTERED_SIGN_UP = "لهذا الرقم حساب في وَثْب. ارجع إلى شاشة الدخول، وإن نسيت كلمة السر فاضغط «نسيت كلمة السر؟»."
+REGISTERED_SIGN_UP_NO_CODES = "لهذا الرقم حساب في وَثْب. ارجع إلى شاشة الدخول."
 
 
 def run_now(fn, pk, code, ip):
@@ -170,8 +173,23 @@ class SendAndVerifyTests(CodeBase):
         worker()
         r = self.send()
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.data["detail"], "رقم الهاتف هذا مسجّل مسبقاً.")
+        self.assertEqual(r.data["detail"], REGISTERED)
+        self.assertEqual(r.data, {"error": "phone", "detail": REGISTERED, "phone": [REGISTERED]})
+        self.assertTrue(REGISTERED.startswith("لهذا الرقم حساب في وَثْب، لذلك لا نرسل رمزًا هنا."))
         self.assertEqual(self.sms_sent(), 0)
+        self.assertFalse(PhoneCode.objects.exists())
+
+    def test_register_verify_for_a_registered_phone_counts_no_attempt(self):
+        self.send()
+        code = self.last_code()
+        worker()  # the number got an account meanwhile
+        for attempt in (code, "000000"):
+            r = self.verify(attempt)
+            self.assertEqual(r.data, {"error": "phone", "detail": REGISTERED, "phone": [REGISTERED]})
+            self.assertEqual(r.status_code, 400)
+        row = PhoneCode.objects.get()
+        self.assertEqual((row.wrong_attempts, row.consumed_at), (0, None))
+        self.assertEqual(self.sms_sent(), 1)
 
     def test_sending_failure_is_a_clear_error(self):
         self.fake.answers["POST /messages/send"] = [FakeResponse(401, {"status": False, "code": 1004, "message": "x",
@@ -451,6 +469,16 @@ class RegistrationTests(CodeBase):
     @override_settings(SMS_PHONE_VERIFICATION_REQUIRED=True, SMS_OTP_ENABLED=False)
     def test_required_has_no_effect_without_codes(self):
         self.assertEqual(self.register().status_code, 201)
+
+    def test_a_registered_phone_is_sent_back_to_sign_in(self):
+        worker()
+        r = self.register()
+        self.assertEqual((r.status_code, r.data["error"]), (400, "validation_error"))
+        self.assertEqual(r.data["fields"]["phone"], [REGISTERED_SIGN_UP])
+        with override_settings(SMS_OTP_ENABLED=False):  # no SMS reset: no «نسيت كلمة السر؟»
+            r = self.register()
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.data["fields"]["phone"], [REGISTERED_SIGN_UP_NO_CODES])
 
     def test_a_failed_registration_keeps_the_token(self):
         token = self.token()
