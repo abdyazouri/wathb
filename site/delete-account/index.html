@@ -13,6 +13,20 @@
 <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
 <link rel="manifest" href="../assets/brand/site.webmanifest">
 <meta name="theme-color" content="#006D6B">
+<script>
+/* The page's language, before the first paint: ?lang= in the link, then the visitor's last choice, then the device:
+   Arabic in Palestine or on an Arabic device, English for everyone else (most donors). */
+(function(){
+  var lang = (location.search.match(/[?&]lang=(ar|en)\b/)||[])[1], zone = '';
+  if(!lang){ try{ lang = localStorage.getItem('wathb_lang'); }catch(_){} }
+  if(lang!=='ar' && lang!=='en'){
+    try{ zone = Intl.DateTimeFormat().resolvedOptions().timeZone||''; }catch(_){}
+    lang = /^ar\b/i.test(navigator.language||'') || /^Asia\/(Gaza|Hebron)$/.test(zone) ? 'ar' : 'en';
+  }
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang==='ar' ? 'rtl' : 'ltr';
+})();
+</script>
 <link rel="stylesheet" href="../assets/fonts/fonts.css">
 <title>حذف الحساب — وَثْب | Delete your account — Wathb</title>
 <style>
@@ -108,6 +122,9 @@ html[lang="ar"] .section-label{letter-spacing:0}
 .btn-ghost{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.35)}
 .btn-ghost:hover{background:rgba(255,255,255,.18)}
 .btn-static{cursor:default;white-space:normal}
+.btn-light{background:#fff;color:var(--teal-deep);border-color:#fff}
+.btn-store small{display:block;font-size:.72rem;font-weight:500;opacity:.8;line-height:1.1}
+.btn-store .store-text{display:flex;flex-direction:column;line-height:1.25;text-align:start}
 .btn-static:hover{transform:none;box-shadow:none}
 
 /* =========================================================
@@ -115,9 +132,7 @@ html[lang="ar"] .section-label{letter-spacing:0}
    ========================================================= */
 .site-header{
   position:sticky; top:env(safe-area-inset-top,0px); z-index:100;
-  background:rgba(0,109,107,.96); backdrop-filter:blur(14px);
-  -webkit-backdrop-filter:blur(14px);
-  border-block-end:1px solid rgba(255,255,255,.1);
+  background:var(--teal-deep); /* the same colour as the hero, so nothing separates them */
 }
 .header-inner{
   display:flex; align-items:center; justify-content:space-between;
@@ -148,46 +163,110 @@ html[lang="ar"] .section-label{letter-spacing:0}
 }
 .lang-btn:hover{background:rgba(255,255,255,.22)}
 .lang-btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.get-app{
+  color:#fff; text-decoration:none; font-size:.86rem; font-weight:600; white-space:nowrap;
+  border-block-end:1.5px solid rgba(255,255,255,.45); padding-block:.15rem; transition:border-color .15s;
+}
+.get-app:hover{border-color:#fff}
+.get-app:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
 
 /* =========================================================
-   HERO
+   HERO: the campaign
    ========================================================= */
-.hero{
-  background:var(--teal-deep); color:#fff;
-  position:relative; overflow:hidden;
-  padding-block:0;
+.hero{background:var(--teal-deep);color:#fff;padding-block:0;overflow:hidden}
+.hero-grid{
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+  min-height:clamp(560px,calc(100svh - 64px),720px);
 }
-/* decorative oversized brand word */
-.hero::before{
-  content:'وَثْب';
-  position:absolute; inset-block-start:-1rem; right:-3rem;
-  font-size:clamp(12rem,33vw,26rem); font-weight:700;
-  font-family:var(--font-ar); letter-spacing:0;
-  color:rgba(255,255,255,.042); line-height:1;
-  pointer-events:none; user-select:none;
-}
-.hero-inner{
-  position:relative; z-index:1;
-  padding-block:6rem 5rem;
-  max-width:700px;
+.hero-text{
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  padding-block:4rem;padding-inline-start:max(1.5rem,calc((100vw - 1140px)/2 + 1.5rem));padding-inline-end:4.5rem;
 }
 .hero-pill{
-  display:inline-flex; align-items:center; gap:.45rem;
-  background:rgba(244,180,50,.14); border:1px solid rgba(244,180,50,.35);
-  color:var(--gold); border-radius:var(--r-xl);
-  padding-block:.32rem; padding-inline:.9rem;
-  font-size:.78rem; font-weight:600; margin-block-end:1.4rem;
+  display:inline-flex;align-items:center;gap:.45rem;margin:0 0 1.5rem;
+  background:rgba(244,180,50,.14);border:1px solid rgba(244,180,50,.45);
+  color:var(--gold);border-radius:var(--r-xl);
+  padding-block:.35rem;padding-inline:1rem;font-size:.92rem;font-weight:600;line-height:1.5;
 }
-html[lang="ar"] .hero-pill{letter-spacing:0}
 .hero-title{
-  font-size:clamp(1.9rem,4.5vw,3.4rem); font-weight:700; line-height:1.18;
-  text-wrap:balance; margin:0 0 1.4rem; color:#fff;
+  font-size:clamp(3rem,6.4vw,5.4rem);font-weight:700;line-height:1.16;margin:0 0 1.5rem;color:#fff;
 }
-.hero-sub{
-  font-size:clamp(.97rem,1.8vw,1.15rem); color:rgba(255,255,255,.78);
-  max-width:520px; margin:0 0 2.5rem; font-weight:300;
-}
+html[lang="en"] .hero-title{font-size:clamp(2.6rem,5.2vw,4.5rem);letter-spacing:-.015em;line-height:1.08}
+
+.hero-sub{font-size:clamp(1.05rem,1.5vw,1.22rem);line-height:1.8;color:rgba(255,255,255,.92);max-width:32rem;margin:0 0 2.25rem}
+html[lang="en"] .hero-sub{line-height:1.65}
 .hero-cta{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
+.btn-big{font-size:1.15rem;padding-block:1rem;padding-inline:2.1rem}
+.hero-photo{position:relative;min-width:0}
+.hero-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:35% 62%}
+.hero-photo::before{ /* stitched teeth where the text meets the photo */
+  content:'';position:absolute;z-index:1;inset-block:0;inset-inline-start:-1px;width:55px;
+  background:url(../assets/campaign/stitch-edge.svg) 0 0/55px 70px repeat-y;
+}
+html[dir="rtl"] .hero-photo::before{transform:scaleX(-1)}
+.hero-coin{
+  z-index:2;box-shadow:0 0 0 7px var(--teal-deep),0 0 0 9px var(--gold);
+  position:absolute;inset-inline-start:-4.6rem;inset-block-end:2.6rem;margin:0;
+  width:11.6rem;height:11.6rem;border-radius:50%;background:var(--gold);color:#0d2b2a;
+  display:grid;align-content:center;justify-items:center;text-align:center;font-size:1rem;line-height:1.4;font-weight:600;
+}
+.hero-coin::before{content:'';position:absolute;inset:0;background:url(../assets/campaign/stitch-ring.svg) center/100% no-repeat}
+.hero-coin b{display:block;font-size:1.62rem;line-height:1.25;font-weight:700}
+.hero-coin small{display:block;font-size:1rem;font-weight:600}
+@media (max-width:860px){
+  .hero-grid{grid-template-columns:1fr;min-height:0}
+  .hero-photo{order:-1;height:clamp(190px,31svh,330px)}
+  .hero-photo img{object-position:40% 50%}
+  .hero-photo::before,html[dir="rtl"] .hero-photo::before{
+    inset-block:auto -1px;inset-inline:0;width:auto;height:44px;transform:none;
+    background:url(../assets/campaign/stitch-edge-h.svg) 50% 100%/56px 44px repeat-x;
+  }
+  .hero-text{padding-block:2.4rem 3rem;padding-inline:1.5rem}
+  .hero-coin{width:7.7rem;height:7.7rem;box-shadow:0 0 0 5px var(--teal-deep),0 0 0 6.5px var(--gold);inset-inline:auto;right:1.25rem;inset-block-end:-1.1rem;font-size:.8rem}
+  .hero-coin b{font-size:1.1rem}
+  .hero-coin small{font-size:.8rem}
+  .hero-pill{margin-block-end:1.1rem;font-size:.88rem}
+  .hero-title{margin-block-end:1rem}
+  .hero-sub{margin-block-end:1.6rem;font-size:1.02rem;line-height:1.7}
+}
+
+/* =========================================================
+   CAMPAIGN: how a donation reaches them
+   ========================================================= */
+.campaign{background:var(--cream);scroll-margin-top:4rem}
+.camp-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:3rem 4.5rem;align-items:center}
+.camp-lead{font-size:1.02rem;line-height:1.75;color:var(--fg-muted);max-width:33rem;margin:0 0 1.75rem}
+.camp-figs{display:flex;flex-wrap:wrap;gap:1.25rem 2.75rem;margin:0 0 2rem}
+.camp-fig{margin:0;font-size:.95rem;line-height:1.5;color:var(--fg-muted)}
+.camp-fig b{display:block;font-size:clamp(1.7rem,3.2vw,2.15rem);font-weight:700;line-height:1.25;color:var(--teal-text)}
+.camp-note{font-size:.88rem;line-height:1.75;color:var(--fg-muted);max-width:33rem;margin:1.25rem 0 0}
+.camp-steps{display:grid;gap:2.1rem}
+.camp-step{position:relative;display:flex;gap:1.2rem;align-items:flex-start}
+.camp-step:not(:last-child)::before{
+  content:'';position:absolute;inset-inline-start:23.5px;top:58px;bottom:-1.6rem;
+  border-inline-start:3px dotted var(--teal);
+}
+.camp-num{
+  flex-shrink:0;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;
+  background:var(--teal-deep);color:#fff;font-size:1.25rem;font-weight:700;
+}
+.camp-step:last-child .camp-num{background:var(--gold);color:#0d2b2a}
+.camp-step h3{font-size:1.1rem;font-weight:700;line-height:1.45;margin:.2rem 0;color:var(--fg);text-wrap:balance}
+.camp-step p{font-size:.95rem;line-height:1.65;margin:0;color:var(--fg-muted)}
+@media (max-width:860px){.camp-grid{grid-template-columns:1fr}}
+
+/* =========================================================
+   THE APP
+   ========================================================= */
+.the-app{background:var(--surface);scroll-margin-top:4rem}
+.the-app .section-heading{max-width:52rem;font-size:clamp(1.4rem,2.9vw,2.05rem);line-height:1.35;text-wrap:pretty}
+.app-sub{font-size:1.05rem;color:var(--fg-muted);margin:0 0 2rem}
+.app-cta{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
+.btn-teal{background:var(--teal-deep);color:#fff;border-color:var(--teal-deep)}
+.btn-line{background:transparent;color:var(--teal-text);border-color:var(--teal-text)}
+/* The two store buttons as a pair: the same width (the wider one's), side by side, stacked where both don't fit */
+.store-pair{display:inline-grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:1rem}
+@media (max-width:660px){.store-pair{grid-auto-flow:row}}
 
 /* =========================================================
    AUDIENCE
@@ -440,6 +519,10 @@ html[dir="rtl"] .ws-bar{flex-direction:row-reverse}
 .footer-brand{display:flex;flex-direction:column;gap:.7rem}
 .footer-logo{display:flex;align-items:center;gap:.5rem;text-decoration:none;font-weight:700;font-size:1rem;color:#fff}
 .footer-blurb{font-size:.83rem;margin:0;max-width:200px;color:rgba(255,255,255,.65)}
+/* T4P incubator line (the English <p> stays exactly as copied from the T4P Hub, so it is styled from its wrapper) */
+.footer-brand>.en>p,.footer-brand>p.ar{font-size:.83rem;margin:0;max-width:240px;color:rgba(255,255,255,.65)}
+.footer-brand>.en>p a,.footer-brand>p.ar a{color:rgba(255,255,255,.8);text-decoration:underline;text-underline-offset:2px}
+.footer-brand>.en>p a:hover,.footer-brand>p.ar a:hover{color:var(--gold)}
 .footer-col h4{
   font-size:.75rem;font-weight:600;color:rgba(255,255,255,.45);
   text-transform:uppercase;letter-spacing:.08em;margin:0 0 .5rem;
@@ -548,6 +631,7 @@ html[lang="ar"] .policy ol{list-style:arabic-indic}
         <span class="en"><span class="t4p-full">Member of the <b>Tech for Palestine Incubator</b></span><span class="t4p-short"><b>T4P</b> Incubator member</span></span>
       </a>
     </div>
+    <a class="get-app" href="../#app"><span class="ar">حمّل التطبيق</span><span class="en">Get the app</span></a>
     <button class="lang-btn" id="langBtn" aria-label="Switch to English">EN</button>
   </div>
 </header>
@@ -597,6 +681,8 @@ html[lang="ar"] .policy ol{list-style:arabic-indic}
           <span class="ar">تطبيق للعمل اليومي في غزة.</span>
           <span class="en">An app for daily work in Gaza.</span>
         </p>
+        <div class="en" lang="en" dir="ltr"><p>Wathb (وَثْب) is part of the <a href="https://techforpalestine.org/projects/wathb-341">Tech for Palestine</a> incubator community.</p></div>
+        <p class="ar">وَثْب جزء من حاضنة <a href="https://techforpalestine.org/projects/wathb-341" dir="ltr">Tech for Palestine</a>.</p>
       </div>
 
       <div class="footer-col">
@@ -616,6 +702,15 @@ html[lang="ar"] .policy ol{list-style:arabic-indic}
         <span class="en">© Wathb 2026. All rights reserved.</span>
       </p>
       <div class="footer-links">
+        <a class="footer-link" href="https://apps.apple.com/app/id6849635410" target="_blank" rel="noopener">
+          <span class="ar">وَثْب على App Store</span><span class="en">Wathb on the App Store</span>
+        </a>
+        <a class="footer-link" href="https://play.google.com/store/apps/details?id=ps.wathb.app" target="_blank" rel="noopener">
+          <span class="ar">وَثْب على Google Play</span><span class="en">Wathb on Google Play</span>
+        </a>
+        <a class="footer-link" href="https://chuffed.org/project/221986-support-a-day-of-work-in-gaza" target="_blank" rel="noopener">
+          <span class="ar">حملة صندوق وَثْب</span><span class="en">The Wathb Fund campaign</span>
+        </a>
         <a class="footer-link" href="../privacy/">
           <span class="ar">سياسة الخصوصية</span><span class="en">Privacy Policy</span>
         </a>
@@ -661,7 +756,7 @@ if(numEl) numEl.textContent = WHATSAPP;
 
 /* ── language toggle ─────────────────────────────── */
 function getLang(){
-  try{ return localStorage.getItem('wathb_lang')||'ar'; }catch(_){ return 'ar'; }
+  return document.documentElement.lang==='en' ? 'en' : 'ar';  // set in the head
 }
 function saveLang(l){
   try{ localStorage.setItem('wathb_lang',l); }catch(_){}

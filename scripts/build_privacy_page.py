@@ -12,8 +12,10 @@ The text is copied word for word: only the Markdown is turned into HTML (heading
 lists, bold, links, e-mail links). The script then reads each page back and refuses to write it
 unless its text matches the Markdown exactly. The only text added to the policy is one line after
 its deletion section that links to the deletion page; the check accounts for exactly that line.
-Header, footer, styles and script are taken from site/index.html, so the pages always match the
-home page; rebuild them after changing those.
+It also stops when the page already on the site has a later date than the Markdown: the page was
+then edited by hand, and a rebuild would bring the old policy back.
+Header, footer, styles and scripts are taken from site/index.html, so the pages always match the
+home page and open in the same language as it; rebuild them after changing those.
 
 Expected Markdown layout (both files):
     # <page title, used for the browser tab>
@@ -26,6 +28,7 @@ import html
 import os
 import re
 import sys
+from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLICY = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "docs", "privacy-policy.md")
@@ -149,7 +152,13 @@ html[lang="ar"] .policy ol{list-style:arabic-indic}
 </style>""")
 header = between('<a class="skip"', "</header>")
 footer = between("<!-- ═══════════════════════ FOOTER", "</footer>")
-script = between("<script>", "</script>")
+# The home page has two scripts: a small one in its head that picks the language before the first
+# paint, and the page's own script at the end. These pages need both.
+lang_script = between("<script>", "</script>")
+script = home[home.rindex("<script>"):home.rindex("</script>") + len("</script>")]
+if "documentElement.lang" not in lang_script or "function applyLang" not in script or lang_script == script:
+    sys.exit("site/index.html changed: its language script (in the head) or its own script (at the end) "
+             "was not found; update this script.")
 
 ANCHOR_SCRIPT = """<script>
 /* #delete-account is the deletion section's link in both languages: the Arabic heading carries the id,
@@ -184,6 +193,7 @@ def build(slug, title, description, source, ar_html, en_html, extra_script=""):
 <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
 <link rel="manifest" href="../assets/brand/site.webmanifest">
 <meta name="theme-color" content="#006D6B">
+{lang_script}
 <link rel="stylesheet" href="../assets/fonts/fonts.css">
 <title>{html.escape(title)}</title>
 {style}
@@ -213,10 +223,12 @@ def build(slug, title, description, source, ar_html, en_html, extra_script=""):
 {extra_script}</body>
 </html>
 """
-    # Paths from /<slug>/: assets one level up, the logo goes home, footer links to the other page
-    # go up a level, and the footer link to this page points here.
+    # Paths from /<slug>/: assets one level up, the logo and "Get the app" go to the home page, footer
+    # links to the other page go up a level, and the footer link to this page points here.
     for old, new in [('src="assets/', 'src="../assets/'),
+                     ('url(assets/', 'url(../assets/'),
                      ('<a class="site-logo" href="#"', '<a class="site-logo" href="../"'),
+                     ('<a class="get-app" href="#app"', '<a class="get-app" href="../#app"'),
                      ('<a class="footer-logo" href="#"', '<a class="footer-logo" href="../"'),
                      *[(f'<a class="footer-link" href="{s}/">',
                         f'<a class="footer-link" href="./" aria-current="page">' if s == slug
@@ -240,8 +252,19 @@ def rel(path):
     return os.path.relpath(path, ROOT)
 
 
+def policy_date(text):
+    """The date on the "Last updated: 21 December 2026." line, or None."""
+    m = re.search(r"Last updated: (\d{1,2} \w+ \d{4})", text)
+    return datetime.strptime(m.group(1), "%d %B %Y") if m else None
+
+
 # ── /privacy/ ─────────────────────────────────────────────────────────────
 policy_title, policy_ar, policy_en = read_md(POLICY)
+published_path = os.path.join(ROOT, "site", "privacy", "index.html")
+published = policy_date(open(published_path, encoding="utf-8").read()) if os.path.exists(published_path) else None
+if published and (policy_date(policy_en) or datetime.min) < published:
+    sys.exit(f"The policy on the site is dated {published:%d %B %Y}, later than {rel(POLICY)}. Bring the Markdown "
+             "up to date with the page first; nothing was written.")
 ar_html, en_html = to_html(policy_ar, DELETE_IDS), english(policy_en, DELETE_IDS)
 added = {}
 for lang, text in (("ar", ar_html), ("en", en_html)):
