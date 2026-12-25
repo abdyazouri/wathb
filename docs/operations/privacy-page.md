@@ -19,9 +19,14 @@ writes nothing). Only Python's standard library is needed. Commit the Markdown a
 push to `main`; GitHub Pages deploys `site/` in about a minute.
 
 **Rebuild after any change to `docs/privacy-policy.md`, `docs/delete-account.md`, or the home page's
-header, footer, styles or script** (`site/index.html`): both pages reuse those, taken at build time.
-If the script stops with "site/index.html changed", update the replacements in `build()` in
-`scripts/build_privacy_page.py`.
+header, footer, styles or scripts** (`site/index.html`): both pages reuse those, taken at build time.
+That includes the small script in the home page's head that picks the language, so all three pages open
+in the same language for the same visitor. If the script stops with "site/index.html changed", update
+the replacements in `build()` in `scripts/build_privacy_page.py`.
+
+If it stops with "The policy on the site is dated …", the policy was edited in the HTML and the
+Markdown is older. Copy the page's text into the Markdown first, or the rebuild would bring the old
+policy back.
 
 ## Updating the policy
 
