@@ -145,7 +145,7 @@ class ReviewNumbersTests(APITestCase):
             "phone": "0590000002", "password": "StrongPass123!", "role": Role.WORKER,
             "full_name": "x", "consent_version": 2})
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("مسجّل مسبقاً", str(response.data))
+        self.assertIn("لهذا الرقم حساب في وَثْب", str(response.data))
         fresh = self.client.post(reverse("auth-register"), {
             "phone": "0590000003", "password": "StrongPass123!", "role": Role.WORKER,
             "full_name": "x", "consent_version": 2})

@@ -38,6 +38,14 @@ class PhoneTokenObtainPairSerializer(TokenObtainPairSerializer):
         return data
 
 
+def registered_phone():
+    """Registration with a number that has an account: back to sign-in, and to «نسيت كلمة السر؟» only while codes
+    can be sent (without them there is no SMS reset)."""
+    from sms import codes
+    text = "لهذا الرقم حساب في وَثْب. ارجع إلى شاشة الدخول"
+    return f"{text}، وإن نسيت كلمة السر فاضغط «نسيت كلمة السر؟»." if codes.available() else f"{text}."
+
+
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, validators=[validate_password])
     consent_version = serializers.IntegerField(write_only=True)
@@ -65,7 +73,7 @@ class RegisterSerializer(serializers.ModelSerializer):
     def validate_phone(self, value):
         normalized = _normalize(value)
         if User.objects.filter(phone=normalized).exists():
-            raise serializers.ValidationError("رقم الهاتف هذا مسجّل مسبقاً.")
+            raise serializers.ValidationError(registered_phone())
         return normalized
 
     def validate_email(self, value):

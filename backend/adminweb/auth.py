@@ -14,10 +14,11 @@
 import datetime
 import time
 
+from django.contrib.auth.hashers import make_password
 from django.utils import timezone
 
 from accounts.models import Role, User
-from accounts.utils import normalize_phone
+from accounts.utils import normalize_phone, password_forms
 from audit.models import AuditEvent
 from yawmiyati.request_ip import client_ip
 
@@ -64,7 +65,8 @@ def check_password(phone, password):
     """The active admin with this phone and password, or None (also for any other role)."""
     user = User.objects.filter(phone=phone).first() if phone and password else None
     if user is None:
-        User().set_password(password or "x")  # the same work as a real check, so the timing says nothing
+        for form in password_forms(password or "x"):  # as many hashes as a wrong password, so the timing says nothing
+            make_password(form)
         return None
     if user.is_active and user.role == Role.ADMIN and user.check_password(password):
         return user
