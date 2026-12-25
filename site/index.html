@@ -194,6 +194,9 @@ html[lang="ar"] .hero-pill{letter-spacing:0}
   max-width:520px; margin:0 0 2.5rem; font-weight:300;
 }
 .hero-cta{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
+/* The two store buttons as a pair: the same width (the wider one's), side by side, stacked on a phone */
+.store-pair{display:inline-grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:1rem}
+@media (max-width:500px){.store-pair{grid-auto-flow:row}}
 
 /* =========================================================
    AUDIENCE
@@ -569,6 +572,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
     </p>
 
     <div class="hero-cta">
+      <div class="store-pair">
       <a class="btn btn-light btn-store" href="https://apps.apple.com/app/id6849635410" target="_blank" rel="noopener">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/>
@@ -578,6 +582,16 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <span class="en"><small>For iPhone</small>Download on the App Store</span>
         </span>
       </a>
+      <a class="btn btn-light btn-store" href="https://play.google.com/store/apps/details?id=ps.wathb.app" target="_blank" rel="noopener">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/>
+        </svg>
+        <span class="store-text">
+          <span class="ar"><small>لأندرويد</small>حمّل من Google Play</span>
+          <span class="en"><small>For Android</small>Get it on Google Play</span>
+        </span>
+      </a>
+      </div>
       <span class="btn btn-gold btn-static">
         <svg width="17" height="17" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true">
           <circle cx="8.5" cy="8.5" r="4"/>
@@ -1108,6 +1122,9 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
       <div class="footer-links">
         <a class="footer-link" href="https://apps.apple.com/app/id6849635410" target="_blank" rel="noopener">
           <span class="ar">وَثْب على App Store</span><span class="en">Wathb on the App Store</span>
+        </a>
+        <a class="footer-link" href="https://play.google.com/store/apps/details?id=ps.wathb.app" target="_blank" rel="noopener">
+          <span class="ar">وَثْب على Google Play</span><span class="en">Wathb on Google Play</span>
         </a>
         <a class="footer-link" href="privacy/">
           <span class="ar">سياسة الخصوصية</span><span class="en">Privacy Policy</span>

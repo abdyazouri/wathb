@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<!-- The old trial link: no download any more. The trial APK was signed with another key than the coming Google Play
-     release, so a phone that installed it could never update from Play. Kept out of search engines. -->
+<!-- The old trial link: no download any more, only the way to Google Play. The trial APK was signed with another key
+     than the Google Play release, so a phone that has it never updates from Play: install from Play, then delete the
+     trial (the account is the same). Kept out of search engines. -->
 <meta name="robots" content="noindex, nofollow">
 <title>وَثْب لأندرويد</title>
 <meta name="theme-color" content="#006D6B">
@@ -29,8 +30,11 @@
   .version { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
   .btn { display: block; padding: 14px; border-radius: 12px; background: var(--teal-deep); color: #fff;
          text-decoration: none; font-weight: 700; font-size: 17px; }
-  .soon { margin: 8px 0 18px; font-size: 18px; font-weight: 700; }
-  .en { direction: ltr; color: var(--muted); font-size: 15px; margin: 0 0 22px; }
+  .btn-light { background: transparent; color: var(--teal-deep); border: 2px solid var(--teal-deep); padding: 12px; }
+  @media (prefers-color-scheme: dark) { .btn-light { color: #3dbcba; border-color: #3dbcba; } }
+  .play { margin-top: 18px; }
+  .old { margin: 12px 0 0; font-size: 15px; }
+  .en { direction: ltr; color: var(--muted); font-size: 14px; margin: 6px 0 22px; }
   .other { margin: 18px 0 0; color: var(--muted); font-size: 14px; }
   .other a { color: inherit; }
 </style>
@@ -39,9 +43,10 @@
 <main>
   <img class="logo" src="../assets/brand/icon-192.png" alt="وَثْب">
   <h1>وَثْب لأندرويد</h1>
-  <p class="soon">نسخة أندرويد قادمة إلى Google Play خلال أيام.</p>
-  <p class="en" lang="en">The Android version is coming to Google Play within days.</p>
-  <a class="btn" href="https://apps.apple.com/app/id6849635410">للآيفون: حمّل وَثْب من App Store</a>
+  <a class="btn play" href="https://play.google.com/store/apps/details?id=ps.wathb.app">حمّل وَثْب من Google Play</a>
+  <p class="old">إن كانت النسخة التجريبية القديمة على هاتفك، فاحذفها بعد تثبيت هذه. حسابك نفسه يعمل هنا.</p>
+  <p class="en" lang="en">If you have the old trial version, delete it after you install this one. Your account works here too.</p>
+  <a class="btn btn-light" href="https://apps.apple.com/app/id6849635410">للآيفون: حمّل وَثْب من App Store</a>
   <p class="other"><a href="../">الصفحة الرئيسية</a> · <a href="../" lang="en">Wathb home</a></p>
 </main>
 </body>
