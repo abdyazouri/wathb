@@ -71,6 +71,22 @@ class NewOpportunityTests(APITestCase):
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(self.told(self.worker), [1])
 
+    def test_a_draft_kept_past_its_day_is_neither_published_nor_announced(self):
+        pk = self.draft()
+        self.assertEqual(self.client.post(reverse("job-submit", args=[pk])).status_code, 200)
+        JobListing.objects.filter(pk=pk).update(work_date=timezone.localdate() - DAY)
+        mine = self.client.post(reverse("job-publish", args=[pk]))
+        self.client.force_authenticate(self.admin)
+        admins = self.client.post(reverse("admin-job-publish", args=[pk]), {"expected_version": JobListing.objects.get(pk=pk).version, "reason": "بطلبها"}, format="json")
+        for r in (mine, admins):
+            self.assertEqual((r.status_code, r.data["detail"]), (400, "مضى يوم هذه الفرصة. عدّل تاريخها ثم انشرها."))
+        self.assertNotEqual(JobListing.objects.get(pk=pk).status, JobListingStatus.PUBLISHED)
+        self.assertEqual(self.told(self.worker), [0])
+        JobListing.objects.filter(pk=pk).update(work_date=timezone.localdate())  # its date moved to today
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.post(reverse("job-publish", args=[pk])).status_code, 200)
+        self.assertEqual(self.told(self.worker), [1])
+
     def test_once_every_six_hours_however_many_are_published(self):
         for _ in range(3):
             self.publish()

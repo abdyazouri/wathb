@@ -170,6 +170,9 @@ class JobSubmitView(APIView):
         return Response(JobListingSerializer(job, context={"request": request}).data)
 
 
+PAST_DAY = "مضى يوم هذه الفرصة. عدّل تاريخها ثم انشرها."  # a draft kept past its day: workers would never see it
+
+
 class JobPublishView(APIView):
     permission_classes = [IsVerifiedBusiness]
 
@@ -184,6 +187,9 @@ class JobPublishView(APIView):
                 {"detail": f"لا يمكن نشر فرصة عمل حالتها «{job.get_status_display()}»."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        if job.work_date < timezone.localdate():
+            return Response({"detail": PAST_DAY}, status=status.HTTP_400_BAD_REQUEST)
 
         if job.is_funded:
             from funding.models import FundingAllocation
@@ -309,6 +315,8 @@ class AdminJobPublishView(APIView):
         if job.status not in (JobListingStatus.DRAFT, JobListingStatus.PENDING_REVIEW):
             return Response({"detail": f"لا يمكن نشر فرصة عمل حالتها «{job.get_status_display()}»."},
                             status=status.HTTP_400_BAD_REQUEST)
+        if job.work_date < timezone.localdate():
+            return Response({"detail": PAST_DAY}, status=status.HTTP_400_BAD_REQUEST)
         if job.is_funded:
             from funding.models import FundingAllocation
             if not FundingAllocation.objects.filter(job_listing=job, status__in=["RESERVED", "ALLOCATED"]).exists():
