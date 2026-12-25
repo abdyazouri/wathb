@@ -7,6 +7,10 @@
 <meta property="og:title" content="وَثْب | Wathb">
 <meta property="og:description" content="وَثْب — تطبيق موبايل يطابق العرض والطلب على العمل اليومي في غزة، ويوثّق كل يوم عمل وكل أجر حتى يقرّ العامل باستلامه. | Wathb — a mobile app that matches supply and demand for day work in Gaza, and records every day of work and every wage until the worker confirms payment.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="https://wathb.quotefather.com/assets/campaign/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="628">
+<meta name="twitter:card" content="summary_large_image">
 <!-- iPhone Safari's own banner to open or get the app (Smart App Banner). -->
 <meta name="apple-itunes-app" content="app-id=6849635410">
 <meta property="og:locale" content="ar_PS">
@@ -16,6 +20,20 @@
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
 <link rel="manifest" href="assets/brand/site.webmanifest">
 <meta name="theme-color" content="#006D6B">
+<script>
+/* The page's language, before the first paint: ?lang= in the link, then the visitor's last choice, then the device:
+   Arabic in Palestine or on an Arabic device, English for everyone else (most donors). */
+(function(){
+  var lang = (location.search.match(/[?&]lang=(ar|en)\b/)||[])[1], zone = '';
+  if(!lang){ try{ lang = localStorage.getItem('wathb_lang'); }catch(_){} }
+  if(lang!=='ar' && lang!=='en'){
+    try{ zone = Intl.DateTimeFormat().resolvedOptions().timeZone||''; }catch(_){}
+    lang = /^ar\b/i.test(navigator.language||'') || /^Asia\/(Gaza|Hebron)$/.test(zone) ? 'ar' : 'en';
+  }
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang==='ar' ? 'rtl' : 'ltr';
+})();
+</script>
 <link rel="stylesheet" href="assets/fonts/fonts.css">
 <title>وَثْب | Wathb</title>
 <style>
@@ -121,9 +139,7 @@ html[lang="ar"] .section-label{letter-spacing:0}
    ========================================================= */
 .site-header{
   position:sticky; top:env(safe-area-inset-top,0px); z-index:100;
-  background:rgba(0,109,107,.96); backdrop-filter:blur(14px);
-  -webkit-backdrop-filter:blur(14px);
-  border-block-end:1px solid rgba(255,255,255,.1);
+  background:var(--teal-deep); /* the same colour as the hero, so nothing separates them */
 }
 .header-inner{
   display:flex; align-items:center; justify-content:space-between;
@@ -154,49 +170,110 @@ html[lang="ar"] .section-label{letter-spacing:0}
 }
 .lang-btn:hover{background:rgba(255,255,255,.22)}
 .lang-btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.get-app{
+  color:#fff; text-decoration:none; font-size:.86rem; font-weight:600; white-space:nowrap;
+  border-block-end:1.5px solid rgba(255,255,255,.45); padding-block:.15rem; transition:border-color .15s;
+}
+.get-app:hover{border-color:#fff}
+.get-app:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
 
 /* =========================================================
-   HERO
+   HERO: the campaign
    ========================================================= */
-.hero{
-  background:var(--teal-deep); color:#fff;
-  position:relative; overflow:hidden;
-  padding-block:0;
+.hero{background:var(--teal-deep);color:#fff;padding-block:0;overflow:hidden}
+.hero-grid{
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+  min-height:clamp(560px,calc(100svh - 64px),720px);
 }
-/* decorative oversized brand word */
-.hero::before{
-  content:'وَثْب';
-  position:absolute; inset-block-start:-1rem; right:-3rem;
-  font-size:clamp(12rem,33vw,26rem); font-weight:700;
-  font-family:var(--font-ar); letter-spacing:0;
-  color:rgba(255,255,255,.042); line-height:1;
-  pointer-events:none; user-select:none;
-}
-.hero-inner{
-  position:relative; z-index:1;
-  padding-block:6rem 5rem;
-  max-width:700px;
+.hero-text{
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  padding-block:4rem;padding-inline-start:max(1.5rem,calc((100vw - 1140px)/2 + 1.5rem));padding-inline-end:4.5rem;
 }
 .hero-pill{
-  display:inline-flex; align-items:center; gap:.45rem;
-  background:rgba(244,180,50,.14); border:1px solid rgba(244,180,50,.35);
-  color:var(--gold); border-radius:var(--r-xl);
-  padding-block:.32rem; padding-inline:.9rem;
-  font-size:.78rem; font-weight:600; margin-block-end:1.4rem;
+  display:inline-flex;align-items:center;gap:.45rem;margin:0 0 1.5rem;
+  background:rgba(244,180,50,.14);border:1px solid rgba(244,180,50,.45);
+  color:var(--gold);border-radius:var(--r-xl);
+  padding-block:.35rem;padding-inline:1rem;font-size:.92rem;font-weight:600;line-height:1.5;
 }
-html[lang="ar"] .hero-pill{letter-spacing:0}
 .hero-title{
-  font-size:clamp(1.9rem,4.5vw,3.4rem); font-weight:700; line-height:1.18;
-  text-wrap:balance; margin:0 0 1.4rem; color:#fff;
+  font-size:clamp(3rem,6.4vw,5.4rem);font-weight:700;line-height:1.16;margin:0 0 1.5rem;color:#fff;
 }
-.hero-sub{
-  font-size:clamp(.97rem,1.8vw,1.15rem); color:rgba(255,255,255,.78);
-  max-width:520px; margin:0 0 2.5rem; font-weight:300;
-}
+html[lang="en"] .hero-title{font-size:clamp(2.6rem,5.2vw,4.5rem);letter-spacing:-.015em;line-height:1.08}
+
+.hero-sub{font-size:clamp(1.05rem,1.5vw,1.22rem);line-height:1.8;color:rgba(255,255,255,.92);max-width:32rem;margin:0 0 2.25rem}
+html[lang="en"] .hero-sub{line-height:1.65}
 .hero-cta{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
-/* The two store buttons as a pair: the same width (the wider one's), side by side, stacked on a phone */
+.btn-big{font-size:1.15rem;padding-block:1rem;padding-inline:2.1rem}
+.hero-photo{position:relative;min-width:0}
+.hero-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:35% 62%}
+.hero-photo::before{ /* stitched teeth where the text meets the photo */
+  content:'';position:absolute;z-index:1;inset-block:0;inset-inline-start:-1px;width:55px;
+  background:url(assets/campaign/stitch-edge.svg) 0 0/55px 70px repeat-y;
+}
+html[dir="rtl"] .hero-photo::before{transform:scaleX(-1)}
+.hero-coin{
+  z-index:2;box-shadow:0 0 0 7px var(--teal-deep),0 0 0 9px var(--gold);
+  position:absolute;inset-inline-start:-4.6rem;inset-block-end:2.6rem;margin:0;
+  width:11.6rem;height:11.6rem;border-radius:50%;background:var(--gold);color:#0d2b2a;
+  display:grid;align-content:center;justify-items:center;text-align:center;font-size:1rem;line-height:1.4;font-weight:600;
+}
+.hero-coin::before{content:'';position:absolute;inset:0;background:url(assets/campaign/stitch-ring.svg) center/100% no-repeat}
+.hero-coin b{display:block;font-size:1.62rem;line-height:1.25;font-weight:700}
+.hero-coin small{display:block;font-size:1rem;font-weight:600}
+@media (max-width:860px){
+  .hero-grid{grid-template-columns:1fr;min-height:0}
+  .hero-photo{order:-1;height:clamp(190px,31svh,330px)}
+  .hero-photo img{object-position:40% 50%}
+  .hero-photo::before,html[dir="rtl"] .hero-photo::before{
+    inset-block:auto -1px;inset-inline:0;width:auto;height:44px;transform:none;
+    background:url(assets/campaign/stitch-edge-h.svg) 50% 100%/56px 44px repeat-x;
+  }
+  .hero-text{padding-block:2.4rem 3rem;padding-inline:1.5rem}
+  .hero-coin{width:7.7rem;height:7.7rem;box-shadow:0 0 0 5px var(--teal-deep),0 0 0 6.5px var(--gold);inset-inline:auto;right:1.25rem;inset-block-end:-1.1rem;font-size:.8rem}
+  .hero-coin b{font-size:1.1rem}
+  .hero-coin small{font-size:.8rem}
+  .hero-pill{margin-block-end:1.1rem;font-size:.88rem}
+  .hero-title{margin-block-end:1rem}
+  .hero-sub{margin-block-end:1.6rem;font-size:1.02rem;line-height:1.7}
+}
+
+/* =========================================================
+   CAMPAIGN: how a donation reaches them
+   ========================================================= */
+.campaign{background:var(--cream);scroll-margin-top:4rem}
+.camp-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:3rem 4.5rem;align-items:center}
+.camp-lead{font-size:1.02rem;line-height:1.75;color:var(--fg-muted);max-width:33rem;margin:0 0 1.75rem}
+.camp-figs{display:flex;flex-wrap:wrap;gap:1.25rem 2.75rem;margin:0 0 2rem}
+.camp-fig{margin:0;font-size:.95rem;line-height:1.5;color:var(--fg-muted)}
+.camp-fig b{display:block;font-size:clamp(1.7rem,3.2vw,2.15rem);font-weight:700;line-height:1.25;color:var(--teal-text)}
+.camp-note{font-size:.88rem;line-height:1.75;color:var(--fg-muted);max-width:33rem;margin:1.25rem 0 0}
+.camp-steps{display:grid;gap:2.1rem}
+.camp-step{position:relative;display:flex;gap:1.2rem;align-items:flex-start}
+.camp-step:not(:last-child)::before{
+  content:'';position:absolute;inset-inline-start:23.5px;top:58px;bottom:-1.6rem;
+  border-inline-start:3px dotted var(--teal);
+}
+.camp-num{
+  flex-shrink:0;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;
+  background:var(--teal-deep);color:#fff;font-size:1.25rem;font-weight:700;
+}
+.camp-step:last-child .camp-num{background:var(--gold);color:#0d2b2a}
+.camp-step h3{font-size:1.1rem;font-weight:700;line-height:1.45;margin:.2rem 0;color:var(--fg);text-wrap:balance}
+.camp-step p{font-size:.95rem;line-height:1.65;margin:0;color:var(--fg-muted)}
+@media (max-width:860px){.camp-grid{grid-template-columns:1fr}}
+
+/* =========================================================
+   THE APP
+   ========================================================= */
+.the-app{background:var(--surface);scroll-margin-top:4rem}
+.the-app .section-heading{max-width:52rem;font-size:clamp(1.4rem,2.9vw,2.05rem);line-height:1.35;text-wrap:pretty}
+.app-sub{font-size:1.05rem;color:var(--fg-muted);margin:0 0 2rem}
+.app-cta{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
+.btn-teal{background:var(--teal-deep);color:#fff;border-color:var(--teal-deep)}
+.btn-line{background:transparent;color:var(--teal-text);border-color:var(--teal-text)}
+/* The two store buttons as a pair: the same width (the wider one's), side by side, stacked where both don't fit */
 .store-pair{display:inline-grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:1rem}
-@media (max-width:500px){.store-pair{grid-auto-flow:row}}
+@media (max-width:660px){.store-pair{grid-auto-flow:row}}
 
 /* =========================================================
    AUDIENCE
@@ -541,6 +618,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         <span class="en"><span class="t4p-full">Member of the <b>Tech for Palestine Incubator</b></span><span class="t4p-short"><b>T4P</b> Incubator member</span></span>
       </a>
     </div>
+    <a class="get-app" href="#app"><span class="ar">حمّل التطبيق</span><span class="en">Get the app</span></a>
     <button class="lang-btn" id="langBtn" aria-label="Switch to English">EN</button>
   </div>
 </header>
@@ -548,32 +626,124 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 <!-- ═══════════════════════ MAIN ═══════════════════════════ -->
 <main id="main">
 
-<!-- ── HERO ───────────────────────────────────────────── -->
+<!-- ── HERO: the campaign ──────────────────────────────── -->
 <section class="hero" aria-labelledby="hero-title">
-  <div class="container hero-inner">
-
-    <div class="hero-pill" aria-hidden="true">
-      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
-        <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.4"/>
-        <path d="M6.5 3.5v3l1.8 1.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-      </svg>
-      <span class="ar">تطبيق غزة للعمل اليومي</span>
-      <span class="en">Gaza · Daily Work App</span>
+  <div class="hero-grid">
+    <div class="hero-text">
+      <p class="hero-pill">
+        <span class="ar">حملتنا: ادعم يوم عمل في غزة</span>
+        <span class="en">Our campaign: Support a Day of Work in Gaza</span>
+      </p>
+      <h1 class="hero-title" id="hero-title">
+        <span class="ar">دعمك لهم،<br>وليس لنا</span>
+        <span class="en">Your support is<br>for them, not us</span>
+      </h1>
+      <p class="hero-sub">
+        <span class="ar">تبرعك يدفع جزءًا من أجر عامل يومية في غزة، بعد أن يؤكد العامل أنه استلم أجره كاملًا. ووَثْب لا يأخذ منه شيئًا.</span>
+        <span class="en">Your donation pays part of a day worker’s wage in Gaza, once the worker confirms they were paid in full. Wathb takes none of it.</span>
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-gold btn-big" href="https://chuffed.org/project/221986-support-a-day-of-work-in-gaza" target="_blank" rel="noopener">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.8 5.6a5.3 5.3 0 0 0-7.5 0L12 6.9l-1.3-1.3a5.3 5.3 0 1 0-7.5 7.5L12 21.8l8.8-8.7a5.3 5.3 0 0 0 0-7.5Z"/>
+          </svg>
+          <span class="ar">ادعم يوم عمل</span>
+          <span class="en">Support a day of work</span>
+        </a>
+        <a class="btn btn-ghost" href="#campaign">
+          <span class="ar">كيف يصل تبرعك إليهم؟</span>
+          <span class="en">How does it reach them?</span>
+        </a>
+      </div>
     </div>
+    <div class="hero-photo">
+      <picture>
+        <source media="(max-width:860px)" srcset="assets/campaign/day-of-work-small.webp" type="image/webp">
+        <img src="assets/campaign/day-of-work.webp" width="1400" height="1319" alt="يد عامل تثني قضيب حديد في ورشة في غزة | A worker’s hand bending a steel bar at a workshop in Gaza">
+      </picture>
+      <p class="hero-coin">
+        <span class="ar"><b>8–8.5 دولار</b><small>تدعم يوم عمل</small></span>
+        <span class="en"><b>$8–8.5</b><small>supports one<br>work day</small></span>
+      </p>
+    </div>
+  </div>
+</section>
 
-    <h1 class="hero-title" id="hero-title">
+<!-- ── CAMPAIGN: how a donation reaches them ───────────── -->
+<section class="campaign" id="campaign" aria-labelledby="camp-h">
+  <div class="container camp-grid">
+    <div>
+      <p class="section-label ar">حملة صندوق وَثْب</p>
+      <p class="section-label en">The Wathb Fund campaign</p>
+      <h2 class="section-heading" id="camp-h">
+        <span class="ar">كيف يصل تبرعك إليهم</span>
+        <span class="en">How your donation reaches them</span>
+      </h2>
+      <p class="camp-lead">
+        <span class="ar">تشغّل منشأة صغيرة عامل يومية وتدفع له أجره كاملًا. ثم يعيد لها صندوق وَثْب جزءًا من هذا الأجر، حتى تستطيع التشغيل من جديد.</span>
+        <span class="en">A small business hires a day worker and pays the full wage. The Wathb Fund then pays part of it back, so the business can hire again.</span>
+      </p>
+      <div class="camp-figs">
+        <p class="camp-fig">
+          <span class="ar"><b>8–8.5 دولار</b>تدعم يوم عمل واحدًا</span>
+          <span class="en"><b>$8–8.5</b>supports one work day</span>
+        </p>
+        <p class="camp-fig">
+          <span class="ar"><b>500 دولار</b>تدعم أسبوع عمل لـ10 عمال</span>
+          <span class="en"><b>$500</b>supports a week of work for 10 workers</span>
+        </p>
+      </div>
+      <a class="btn btn-gold" href="https://chuffed.org/project/221986-support-a-day-of-work-in-gaza" target="_blank" rel="noopener">
+        <span class="ar">تبرّع على Chuffed</span>
+        <span class="en">Donate on Chuffed</span>
+      </a>
+      <p class="camp-note">
+        <span class="ar">كل متبرع يصله رمز يتابع به أين ذهب تبرعه. لا يأخذ وَثْب شيئًا. رسوم البطاقة من 0 إلى&nbsp;3%، ومكتب الصرافة في غزة من 8 إلى&nbsp;10%، وكلها محسوبة في الـ8–8.5&nbsp;دولار. والتبرعات لا تُخصم من الضريبة.</span>
+        <span class="en">Every donor gets a code to follow where their money went. Wathb takes 0%. Card fees (0–3%) and the exchange office in Gaza (8–10%) are already counted in the $8–8.5. Donations are not tax-deductible.</span>
+      </p>
+    </div>
+    <ol class="camp-steps">
+      <li class="camp-step">
+        <span class="camp-num" aria-hidden="true"><span class="ar">١</span><span class="en">1</span></span>
+        <div>
+          <h3><span class="ar">المنشأة تدفع للعامل أجره كاملًا</span><span class="en">The business pays the worker the full wage</span></h3>
+          <p><span class="ar">من 40 إلى 50&nbsp;شيكلًا في اليوم.</span><span class="en">40–50&nbsp;shekels a day.</span></p>
+        </div>
+      </li>
+      <li class="camp-step">
+        <span class="camp-num" aria-hidden="true"><span class="ar">٢</span><span class="en">2</span></span>
+        <div>
+          <h3><span class="ar">العامل يؤكد الاستلام في التطبيق</span><span class="en">The worker confirms it in the app</span></h3>
+          <p><span class="ar">إن لم يستلم أجره كاملًا يبلّغ عن ذلك، ويتوقف الدعم حتى تُحلّ المشكلة.</span><span class="en">If they were not paid in full, they report it, and the support is held until the problem is solved.</span></p>
+        </div>
+      </li>
+      <li class="camp-step">
+        <span class="camp-num" aria-hidden="true"><span class="ar">٣</span><span class="en">3</span></span>
+        <div>
+          <h3><span class="ar">صندوق وَثْب يعيد للمنشأة 25&nbsp;شيكلًا</span><span class="en">The Wathb Fund pays the business 25&nbsp;shekels back</span></h3>
+          <p><span class="ar">بعد تأكيد العامل فقط. جرّبناه بمال حقيقي يوم 12&nbsp;ديسمبر&nbsp;2026.</span><span class="en">Only after the worker confirms. We tested it with real money on 12&nbsp;December&nbsp;2026.</span></p>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ── THE APP ─────────────────────────────────────────── -->
+<section class="the-app" id="app" aria-labelledby="app-h">
+  <div class="container">
+    <p class="section-label ar">تطبيق غزة للعمل اليومي</p>
+    <p class="section-label en">Gaza’s daily work app</p>
+    <h2 class="section-heading" id="app-h">
       <span class="ar">وَثْب — تطبيق موبايل يطابق العرض والطلب على العمل اليومي في غزة، ويوثّق كل يوم عمل وكل أجر حتى يقرّ العامل باستلامه.</span>
       <span class="en">Wathb — a mobile app that matches supply and demand for day work in Gaza, and records every day of work and every wage until the worker confirms payment.</span>
-    </h1>
-
-    <p class="hero-sub">
+    </h2>
+    <p class="app-sub">
       <span class="ar">عمل موثّق. أجر مضمون. لكل طرف.</span>
       <span class="en">Documented work. Secured wages. For everyone involved.</span>
     </p>
-
-    <div class="hero-cta">
+    <div class="app-cta">
       <div class="store-pair">
-      <a class="btn btn-light btn-store" href="https://apps.apple.com/app/id6849635410" target="_blank" rel="noopener">
+      <a class="btn btn-teal btn-store" href="https://apps.apple.com/app/id6849635410" target="_blank" rel="noopener">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/>
         </svg>
@@ -582,7 +752,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <span class="en"><small>For iPhone</small>Download on the App Store</span>
         </span>
       </a>
-      <a class="btn btn-light btn-store" href="https://play.google.com/store/apps/details?id=ps.wathb.app" target="_blank" rel="noopener">
+      <a class="btn btn-teal btn-store" href="https://play.google.com/store/apps/details?id=ps.wathb.app" target="_blank" rel="noopener">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/>
         </svg>
@@ -592,14 +762,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         </span>
       </a>
       </div>
-      <span class="btn btn-gold btn-static">
-        <svg width="17" height="17" viewBox="0 0 17 17" fill="currentColor" aria-hidden="true">
-          <circle cx="8.5" cy="8.5" r="4"/>
-        </svg>
-        <span class="ar">التجربة الأولى جارية في غزة منذ 1 ديسمبر 2026</span>
-        <span class="en">First trial underway in Gaza since 1 December 2026</span>
-      </span>
-      <a class="btn btn-ghost" id="waHeroBtn" href="#footer">
+      <a class="btn btn-line" id="waHeroBtn" href="#footer">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 2C6.48 2 2 6.48 2 12c0 1.85.5 3.58 1.37 5.07L2 22l5.07-1.35A9.96 9.96 0 0 0 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2Zm4.9 14.1c-.2.57-1.17 1.1-1.62 1.17-.44.07-.98.1-1.57-.1a14.6 14.6 0 0 1-1.42-.52C9.9 15.76 8.5 13.9 8.4 13.77c-.1-.14-.83-1.1-.83-2.1 0-1 .52-1.49.7-1.7.18-.2.4-.25.53-.25h.38c.12 0 .28-.04.44.34.17.38.57 1.4.62 1.5.05.1.08.22.02.35-.07.12-.1.2-.2.3l-.3.33c-.1.1-.2.2-.09.4.12.18.52.86 1.12 1.4.77.69 1.42.9 1.62 1 .2.1.32.08.43-.05.12-.13.5-.58.63-.78.14-.2.27-.16.46-.1.18.07 1.17.55 1.37.65.2.1.33.14.38.22.05.08.05.47-.15 1.04Z"/>
         </svg>
@@ -607,7 +770,6 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         <span class="en">Get in touch</span>
       </a>
     </div>
-
   </div>
 </section>
 
@@ -1126,6 +1288,9 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         <a class="footer-link" href="https://play.google.com/store/apps/details?id=ps.wathb.app" target="_blank" rel="noopener">
           <span class="ar">وَثْب على Google Play</span><span class="en">Wathb on Google Play</span>
         </a>
+        <a class="footer-link" href="https://chuffed.org/project/221986-support-a-day-of-work-in-gaza" target="_blank" rel="noopener">
+          <span class="ar">حملة صندوق وَثْب</span><span class="en">The Wathb Fund campaign</span>
+        </a>
         <a class="footer-link" href="privacy/">
           <span class="ar">سياسة الخصوصية</span><span class="en">Privacy Policy</span>
         </a>
@@ -1171,7 +1336,7 @@ if(numEl) numEl.textContent = WHATSAPP;
 
 /* ── language toggle ─────────────────────────────── */
 function getLang(){
-  try{ return localStorage.getItem('wathb_lang')||'ar'; }catch(_){ return 'ar'; }
+  return document.documentElement.lang==='en' ? 'en' : 'ar';  // set in the head
 }
 function saveLang(l){
   try{ localStorage.setItem('wathb_lang',l); }catch(_){}
