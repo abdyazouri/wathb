@@ -516,6 +516,24 @@ html[dir="rtl"] .ws-bar{flex-direction:row-reverse}
 }
 
 /* =========================================================
+   PARTNERS
+   ========================================================= */
+.partners{background:var(--cream)}
+.partners-lead{font-size:.97rem;color:var(--fg-muted);max-width:720px;margin:0 0 2.5rem;line-height:1.75}
+.partners-grid{display:flex;flex-wrap:wrap;gap:1.5rem}
+.partner-card{
+  flex:1 1 240px;max-width:320px;
+  display:flex;flex-direction:column;align-items:center;gap:1rem;
+  padding:2rem 1.5rem;text-decoration:none;
+  background:#fff;border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-sm);
+  transition:box-shadow .2s,transform .2s;
+}
+.partner-card:hover{box-shadow:var(--shadow-md);transform:translateY(-3px)}
+.partner-card:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.partner-card img{height:56px;width:auto}
+.partner-name{font-size:1rem;font-weight:700;color:var(--teal-deep)}
+
+/* =========================================================
    FOOTER
    ========================================================= */
 .site-footer{background:var(--teal-deep);color:rgba(255,255,255,.72);padding-block:3rem}
@@ -1242,6 +1260,32 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
       <span class="en">The app works fully without this feature. The figures above are illustrative only.</span>
     </p>
 
+  </div>
+</section>
+
+<!-- ── PARTNERS ───────────────────────────────────────── -->
+<section class="partners" id="partners" aria-labelledby="pt-h">
+  <div class="container">
+    <p class="section-label ar">شركاؤنا</p>
+    <p class="section-label en">Our partners</p>
+    <h2 class="section-heading" id="pt-h">
+      <span class="ar">شركاء النجاح</span>
+      <span class="en">Success partners</span>
+    </h2>
+    <p class="partners-lead">
+      <span class="ar">جهات من غزة نعمل معها ونتبادل الدعم.</span>
+      <span class="en">Organisations from Gaza we work with and support each other.</span>
+    </p>
+    <div class="partners-grid">
+      <a class="partner-card" href="https://yallasawa.app/" target="_blank" rel="noopener">
+        <img src="assets/partners/yalla-sawa.webp" width="480" height="161" loading="lazy" alt="Yalla Sawa">
+        <span class="partner-name"><span class="ar">يلا سوا</span><span class="en">Yalla Sawa</span></span>
+      </a>
+      <a class="partner-card" href="https://quranik.org/" target="_blank" rel="noopener">
+        <img src="assets/partners/quranik.webp" width="120" height="120" loading="lazy" alt="Quranik">
+        <span class="partner-name" dir="ltr">Quranik</span>
+      </a>
+    </div>
   </div>
 </section>
 
