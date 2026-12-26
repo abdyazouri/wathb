@@ -512,20 +512,13 @@ html[dir="rtl"] .ws-bar{flex-direction:row-reverse}
 /* =========================================================
    PARTNERS
    ========================================================= */
-.partners{background:var(--cream)}
-.partners-lead{font-size:.97rem;color:var(--fg-muted);max-width:720px;margin:0 0 2.5rem;line-height:1.75}
-.partners-grid{display:flex;flex-wrap:wrap;gap:1.5rem}
-.partner-card{
-  flex:1 1 240px;max-width:320px;
-  display:flex;flex-direction:column;align-items:center;gap:1rem;
-  padding:2rem 1.5rem;text-decoration:none;
-  background:#fff;border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-sm);
-  transition:box-shadow .2s,transform .2s;
-}
-.partner-card:hover{box-shadow:var(--shadow-md);transform:translateY(-3px)}
-.partner-card:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
-.partner-card img{height:56px;width:auto}
-.partner-name{font-size:1rem;font-weight:700;color:var(--teal-deep)}
+.partners{background:var(--cream);text-align:center}
+.partners-lead{font-size:.97rem;color:var(--fg-muted);max-width:720px;margin:0 auto 2.5rem;line-height:1.75}
+.partners-grid{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3rem}
+.partner-logo{display:flex;flex-direction:column;align-items:center;gap:.75rem;text-decoration:none;border-radius:var(--r-sm)}
+.partner-logo:focus-visible{outline:3px solid var(--gold);outline-offset:6px}
+.partner-logo img{height:56px;width:auto}
+.partner-name{font-size:1rem;font-weight:700;color:var(--teal-text)}
 
 /* =========================================================
    FOOTER
@@ -597,6 +590,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 @media (max-width:500px){
   .steps-grid{grid-template-columns:1fr}
   .audience-grid{grid-template-columns:1fr}
+  .partners-grid{flex-direction:column}
 }
 
 /* skip link */
@@ -1259,8 +1253,6 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 <!-- ── PARTNERS ───────────────────────────────────────── -->
 <section class="partners" id="partners" aria-labelledby="pt-h">
   <div class="container">
-    <p class="section-label ar">شركاؤنا</p>
-    <p class="section-label en">Our partners</p>
     <h2 class="section-heading" id="pt-h">
       <span class="ar">شركاء النجاح</span>
       <span class="en">Success partners</span>
@@ -1270,11 +1262,10 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
       <span class="en">Organisations from Gaza we work with and support each other.</span>
     </p>
     <div class="partners-grid">
-      <a class="partner-card" href="https://yallasawa.app/" target="_blank" rel="noopener">
+      <a class="partner-logo" href="https://yallasawa.app/" target="_blank" rel="noopener">
         <img src="assets/partners/yalla-sawa.webp" width="480" height="161" loading="lazy" alt="Yalla Sawa">
-        <span class="partner-name"><span class="ar">يلا سوا</span><span class="en">Yalla Sawa</span></span>
       </a>
-      <a class="partner-card" href="https://quranik.org/" target="_blank" rel="noopener">
+      <a class="partner-logo" href="https://quranik.org/" target="_blank" rel="noopener">
         <img src="assets/partners/quranik.webp" width="120" height="120" loading="lazy" alt="Quranik">
         <span class="partner-name" dir="ltr">Quranik</span>
       </a>
