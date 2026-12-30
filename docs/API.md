@@ -125,6 +125,43 @@ POST   /api/v1/admin/specialities/                (admin) {"name_ar", "name_en",
 PATCH  /api/v1/admin/specialities/{id}/           (admin) edit, stop ("active": false) or reactivate
 ```
 
+Phase 2 (section 8), the same 404 while off:
+
+```
+GET/POST placements/placements/                   host: its placements (POST: a draft, {programme?, title, description?,
+                                                   speciality?, category?, location_address?, location_city?, start_date,
+                                                   end_date, working_weekdays [0 Monday .. 6 Sunday], start_time, end_time,
+                                                   daily_wage (agorot), seat_count?}); worker: the open placements of
+                                                   programmes whose list they are on; admin: all
+GET/PATCH placements/placements/{id}/             detail (with monthly_estimate, computed, never stored); PATCH a draft
+POST   placements/placements/{id}/publish/        host; the posting rules: in the programme and its dates, hours under the
+                                                   programme's daily and weekly caps, a future start
+POST   placements/placements/{id}/cancel/         host, before the start and before any accepted seat
+POST   placements/placements/{id}/apply/          worker, once (409 on a second)
+GET    placements/placements/{id}/applications/   host, admin
+POST   placements/placements/{id}/applications/{app}/offer/ | reject/     host, admin (one offer: a seat OFFERED)
+POST   placements/placements/{id}/applications/{app}/withdraw/            worker, while pending
+GET    placements/placements/{id}/seats/          host, admin; the worker sees only their own
+GET    placements/seats/                          worker: own seats; host: the seats on its placements
+GET    placements/seats/{id}/                     parties and admin, with the days
+POST   placements/seats/{id}/accept/ | decline/   worker; acceptance freezes the terms and the wage wallet for the whole
+                                                   seat and refuses a second held seat («لديك مقعد نشط...»)
+GET    placements/seats/{id}/days/                the generated days with their state: UPCOMING, ATTENDED, DONE,
+                                                   RECORDED, VERIFIED
+GET    org/programmes/{id}/placements/            institution API (MANAGER, ME): placements, seats, days, pseudonyms
+```
+
+Each work day of an active seat is a real `JobListing` + `JobApplication` + `Assignment` in the accepted state, linked by
+`JobListing.placement_seat`, generated one day ahead by the scheduled cycle (`run_cycle`, and `manage.py
+generate_placement_days`): today's missing days always, tomorrow's from 20:00 Gaza time. Generated days never appear
+in `jobs/`, `admin/businesses/{id}/jobs/`, `workers/applications/`, the observer dashboard or the pilot summary; they
+are seen through the seat's days and counted in the programme's records like any supported day. Attendance,
+completion («أتممت يوم عملي»: the assignment JSON carries `completion_label` and `placement_seat_id` while on), the
+host's confirmation or dispute and the 24-hour auto-confirm are the existing endpoints. On confirmation the day's wage
+is created in status `PENDING` («recorded») with `due_date` at the end of the pay period plus the grace; declaring its
+payment day by day is refused (`placement_period`) and it is left out of the same-day reminders and the unpaid list.
+Paying by period is phase 4.
+
 While on, `GET /api/v1/app/config/` carries `placements_enabled: true`, `GET /api/v1/app/rules/` carries a
 `placements` object (lists, defaults, texts) and the admin programme JSON carries `placements` (the programme's
 kind and settings). Trust has three levels and never a score: `declared`, `document_checked` (per programme, who and
