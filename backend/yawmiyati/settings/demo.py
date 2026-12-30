@@ -95,6 +95,9 @@ SMS_OTP_ENABLED = False
 SMS_PHONE_VERIFICATION_REQUIRED = False
 JAWWAL_PAY_AUTOMATIC = False
 PAYMENT_PROVIDER = "jawwal"
+# Placements (docs/PLACEMENTS.md): off on the demo until a sample placement programme exists (phase 9).
+PLACEMENTS_ENABLED = False
+QUALIFICATION_DOCUMENTS_ENABLED = False
 
 # Fingerprints of the fictional list's phone numbers: derived from the secret key, so no extra variable.
 ELIGIBILITY_HASH_KEY = hashlib.sha256(b"wathb-demo-eligibility:" + SECRET_KEY.encode()).hexdigest()  # noqa: F405

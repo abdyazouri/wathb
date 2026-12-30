@@ -1,0 +1,27 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.candidates }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.candidates }}</h1>
+<p class="meta">{{ candidates_line }}</p>
+{% if notice %}<div class="ok" role="status">{{ notice }}</div>{% endif %}
+<section class="card"><p class="note">{{ t.candidates_about }}</p>
+  <form method="get" class="filters">
+    <label for="speciality">{{ t.q_speciality }}<select id="speciality" name="speciality"><option value="">{{ t.all }}</option>{% for s in specialities %}<option value="{{ s.value }}"{% if s.value == chosen %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></label>
+    <button class="btn ghost" type="submit">{{ t.filter }}</button>
+  </form>
+</section>
+<form method="post">{% csrf_token %}
+<div class="frame card" style="padding:0">
+<table>
+  <thead><tr><th scope="col"></th><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.city }}</th><th scope="col">{{ t.q_speciality }}</th><th scope="col">{{ t.q_education }}</th><th scope="col">{{ t.q_years }}</th><th scope="col">{{ t.trust_checked }}</th><th scope="col">{{ t.trust_proven_short }}</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td><input type="checkbox" name="worker" value="{{ r.id }}" aria-label="{{ r.name }}"></td><td>{{ r.name }}</td><td>{{ r.city }}</td><td>{{ r.speciality }}</td><td>{{ r.education }}</td><td>{{ r.years }}</td><td>{{ r.checked }}</td><td>{{ r.proven }}</td></tr>
+  {% empty %}<tr><td colspan="8">{{ t.candidates_empty }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% if rows %}<div class="actions" style="margin-top:12px"><button class="btn" type="submit">{{ t.candidates_add }}</button></div>{% endif %}
+</form>
+<p class="foot">{{ t.candidates_order_note }}</p>
+{% endblock %}

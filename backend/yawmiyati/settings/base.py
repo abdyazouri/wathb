@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "reporting",
     "observers",
     "programmes",
+    "placements",
     "fund",
     "reserve",
     "moderation",
@@ -203,6 +204,13 @@ WAGE_WALLET_CHOICE_ENABLED = config("WAGE_WALLET_CHOICE_ENABLED", default=False,
 # «وَثْب يدفع عنكم» (programmes.wathb): while off, the server refuses payer=WATHB on create and edit. Turn on only
 # after the apps that name the payer in «دفعات الدعم» are required (docs/play-store/release-day.md).
 WATHB_PAYS_ENABLED = config("WATHB_PAYS_ENABLED", default=False, cast=bool)
+# Placements (docs/PLACEMENTS.md): programme kinds, host kinds and worker qualifications. While off, no new endpoint
+# answers, no new field appears in any API response and no new form field shows; the suite passes unchanged.
+PLACEMENTS_ENABLED = config("PLACEMENTS_ENABLED", default=False, cast=bool)
+# The qualification certificate upload (placements.api). Off until the server has external storage: files go to
+# MEDIA_ROOT, which does not survive a redeploy on the production host. DOCUMENT_CHECKED never needs the file: a
+# member of the institution marks the qualification checked after seeing the certificate outside the app.
+QUALIFICATION_DOCUMENTS_ENABLED = config("QUALIFICATION_DOCUMENTS_ENABLED", default=False, cast=bool)
 # «حساب المؤسسة»'s welcome page (/org/welcome/, programmes.views.welcome). ORG_SAMPLE_URL: the sample programme on the
 # demo service (empty: every trace of the sample is hidden). ORG_CONTACT_NAME and ORG_CONTACT_PHONE: the contact line
 # (either empty: no contact line).

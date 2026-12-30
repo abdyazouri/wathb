@@ -47,5 +47,9 @@ SMS_WAGE_REMINDERS_ENABLED = False
 SMS_OTP_ENABLED = False
 SMS_PHONE_VERIFICATION_REQUIRED = False
 
+# Placements: off; the placements tests turn it on with override_settings.
+PLACEMENTS_ENABLED = False
+QUALIFICATION_DOCUMENTS_ENABLED = False
+
 # Resets in-memory state (the HotSMS circuit breaker) before every test.
 TEST_RUNNER = "yawmiyati.test_runner.Runner"

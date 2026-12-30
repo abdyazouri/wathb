@@ -65,6 +65,32 @@ def _job_payment_footnote():
 def rules():
     labels = dict(LABELS)
     labels["category"] = categories.labels()  # every category, stopped ones too: old records still show theirs
+    out = _rules(labels)
+    from django.conf import settings
+    if settings.PLACEMENTS_ENABLED:  # docs/PLACEMENTS.md: the key exists only while on, so older apps never see it
+        out["placements"] = _placements()
+    return out
+
+
+def _placements():
+    """What a placement programme reads (section 5) and the qualification lists (section 7), so the apps never
+    hardcode 3 days or a month. Per-programme values come with the programme itself (admin API programme_json)."""
+    from placements.models import EducationLevel
+    from placements.services import TRUST_LABELS, speciality_options
+    from programmes.models import PayPeriod, ProgrammeKind
+    return {
+        "lists": {"programme_kind": _options(ProgrammeKind.choices), "pay_period": _options(PayPeriod.choices),
+                  "education_level": _options(EducationLevel.choices), "speciality": speciality_options(),
+                  "trust_level": [{"value": k, "label": v} for k, v in TRUST_LABELS.items()]},
+        "defaults": {"pay_period": PayPeriod.MONTH, "pay_grace_days": 3, "absence_threshold_days": 3,
+                     "daily_hours_cap": 8, "weekly_hours_cap": 45, "retention_months": 3},
+        "texts": {"placement_programme": "برنامج تشغيل ممتد", "placement": "فرصة عمل ممتدة", "day": "يوم عمل",
+                  "recorded": "مسجَّل", "verified": "موثّق", "pay_period": "فترة الدفع", "grace": "مهلة الدفع",
+                  "host": "الجهة المستضيفة"},
+    }
+
+
+def _rules(labels):
     return {
         "version": 1,
         "labels": labels,

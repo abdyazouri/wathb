@@ -1,5 +1,6 @@
 from django.urls import path
 
+from placements import portal
 from programmes import views
 
 app_name = "programmes"
@@ -21,6 +22,10 @@ urlpatterns = [
     path("reports/days.csv", views.report_days_csv, name="report-days-csv"),
     path("reports/print/", views.report_print, name="report-print"),
     path("settings/", views.settings_page, name="settings"),
+    # Placements (docs/PLACEMENTS.md): 404 while PLACEMENTS_ENABLED is off.
+    path("workers/<int:pk>/qualification/", portal.qualification, name="qualification"),
+    path("workers/<int:pk>/qualification/document/", portal.qualification_document, name="qualification-document"),
+    path("candidates/", portal.candidates, name="candidates"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("set-password/<str:uidb64>/<str:token>/", views.set_password_view, name="set-password"),

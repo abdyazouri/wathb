@@ -6,6 +6,7 @@ it and is never written to a log or to the audit trail.
 """
 import datetime
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -91,6 +92,9 @@ def programme_json(p, with_businesses=False, user=None):
         "worker_visibility": p.worker_visibility, "mou_signed": p.mou_signed,
         "data_sharing_signed": p.data_sharing_signed,
     }
+    if settings.PLACEMENTS_ENABLED:  # placements (docs/PLACEMENTS.md): the keys exist only while on
+        from placements.services import placement_settings_json
+        data["placements"] = placement_settings_json(p)
     if with_businesses:
         data["businesses"] = [membership_json(m) for m in
                               p.memberships.select_related("business").order_by("business__legal_name")]
@@ -274,6 +278,23 @@ def _parse(field, value):
     if field in ("funding_path", "eligibility", "payer"):
         choices = {"funding_path": FundingPath.values, "eligibility": Eligibility.values, "payer": Payer.values}[field]
         if value not in choices:
+            raise ValueError(field)
+        return value
+    if field in editing.PLACEMENT_FIELDS:  # placements (docs/PLACEMENTS.md): only while on
+        from programmes.models import PayPeriod, ProgrammeKind
+        if not settings.PLACEMENTS_ENABLED:
+            raise ValueError(field)
+        if field == "kind":
+            if value not in ProgrammeKind.values:
+                raise ValueError(field)
+            return value
+        if field == "pay_period":
+            if value not in PayPeriod.values:
+                raise ValueError(field)
+            return value
+        if value is None and field in ("daily_hours_cap", "weekly_hours_cap"):
+            return None
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 200:
             raise ValueError(field)
         return value
     if not isinstance(value, str):

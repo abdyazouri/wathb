@@ -29,6 +29,8 @@ class AppConfigView(APIView):
             # «وَثْب يدفع عنكم» offered in the admin's programme form (optional for the apps).
             "wathb_pays_enabled": bool(settings.WATHB_PAYS_ENABLED),
         }
+        if settings.PLACEMENTS_ENABLED:  # placements (docs/PLACEMENTS.md): the key exists only while on
+            data["placements_enabled"] = True
         if getattr(settings, "DEMO_MODE", False):  # the demo service only; production never sends the key
             data["demo_mode"] = True
         return Response(data)

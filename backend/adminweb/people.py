@@ -145,6 +145,26 @@ def worker(request, admin, ctx, pk):
             ctx["temporary_password"] = reset_password_by_admin(admin, profile.user, ip_address=client_ip(request))
             ctx["reset_for"] = t["reset_done"].format(name=name)
 
+    if action in ("check", "uncheck"):
+        from django.conf import settings as dj_settings
+        from placements import services as placement_services
+        from programmes.models import Programme
+        if not dj_settings.PLACEMENTS_ENABLED:
+            raise Http404
+        q = placement_services.worker_qualification_for(profile.user)
+        programme = Programme.objects.filter(pk=request.POST.get("programme", "")).first() \
+            if str(request.POST.get("programme", "")).isdigit() else None
+        if q is None or programme is None or programme not in placement_services.listing_programmes(profile.user):
+            ctx["error"] = t["field_errors"]["choice"]
+        else:
+            with transaction.atomic():
+                if action == "check":
+                    placement_services.mark_checked(q, programme, admin, note=request.POST.get("note", "").strip(),
+                                                    ip=client_ip(request))
+                else:
+                    placement_services.unmark_checked(q, programme, admin, ip=client_ip(request))
+            return _done(request, here, t["q_check_saved"].format(name=name))
+
     if action == "wallet":
         assignment = request.POST.get("assignment", "")
         provider = request.POST.get("provider", WalletProvider.JAWWAL_PAY)
@@ -186,7 +206,8 @@ def worker(request, admin, ctx, pk):
                providers=_providers(t),
                payable=[{**r, "work_day": fmt.date(datetime.date.fromisoformat(r["work_date"])),
                          "wallet_line": f"{provider_label(t, r['worker_wallet_provider'])} {local_phone(r['worker_wallet'])}"}
-                        for r in payable_assignments(profile)])
+                        for r in payable_assignments(profile)],
+               qualification=_qualification_ctx(t, fmt, profile))
     return render(request, "adminweb/worker.html", ctx, status=400 if ctx["error"] else 200)
 
 
@@ -222,6 +243,51 @@ def businesses(request, admin, ctx):
     return render(request, "adminweb/people_list.html", ctx)
 
 
+def _qualification_ctx(t, fmt, profile):
+    """Placements (docs/PLACEMENTS.md, section 7) on the admin's worker page: what the worker declared (no reference
+    phone), the trust levels, the document link while uploads are on, and «رأيت الشهادة» per listing programme."""
+    from django.conf import settings as dj_settings
+    from placements import services as ps
+    if not dj_settings.PLACEMENTS_ENABLED:
+        return None
+    q = ps.worker_qualification_for(profile.user)
+    programmes = ps.listing_programmes(profile.user)
+    if q is None:
+        return {"filled": False, "programmes": []}
+    linked = ps.reference_business(q)
+    rows = [(t["q_labels"]["education"], t["education_levels"][q.education_level]),
+            (t["q_labels"]["speciality"], (q.speciality.name_en if t["dir"] == "ltr" else q.speciality.name_ar) if q.speciality else ""),
+            (t["q_labels"]["graduation_year"], fmt.n(q.graduation_year) if q.graduation_year else ""),
+            (t["q_labels"]["years"], fmt.n(q.years_experience) if q.years_experience is not None else ""),
+            (t["q_labels"]["syndicate"], " ".join(x for x in (q.syndicate_name, q.syndicate_number) if x)),
+            (t["q_labels"]["reference"], (q.reference_name or "") + (f" ({t['q_labels']['linked']}: {linked.legal_name})" if linked else ""))]
+    trust = ps.trust(q)
+    checked = {c["programme_id"]: c for c in trust["document_checked"]}
+    return {"filled": True, "rows": [(k, v) for k, v in rows if v],
+            "proven": t["q_proven"].format(n=fmt.n(trust["proven_by_work_days"])),
+            "document": {"name": q.document_name, "url": reverse("adminweb:worker-qualification-document", args=[profile.pk])}
+            if q.document and ps.documents_enabled() else None,
+            "consents": [(t["consent_kinds"][k], ps.consent_given(profile.user, k)) for k in ("DOCUMENT_UPLOAD", "CANDIDATE_VISIBILITY")],
+            "programmes": [{"pk": p.pk, "name": p.name, "checked": checked.get(p.pk),
+                            "checked_line": t["q_checked_on"].format(
+                                date=fmt.date(datetime.date.fromisoformat(checked[p.pk]["checked_at"][:10])))
+                            if p.pk in checked else ""}
+                           for p in programmes]}
+
+
+@panel_page("worker_qualification_document", section="people")
+def worker_qualification_document(request, admin, ctx, pk):
+    from django.conf import settings as dj_settings
+    from django.http import FileResponse
+    from placements import services as ps
+    profile = WorkerProfile.objects.select_related("user").filter(pk=pk).first()
+    q = ps.worker_qualification_for(profile.user) if profile else None
+    if not dj_settings.PLACEMENTS_ENABLED or q is None or not q.document or not ps.documents_enabled():
+        raise Http404
+    ps.audit(admin, "qualification_document_viewed", "WorkerQualification", q.pk, ip=client_ip(request), viewer="admin")
+    return FileResponse(q.document.open("rb"), content_type=q.document_content_type)
+
+
 @panel_page("business", section="people")
 def business(request, admin, ctx, pk):
     t, fmt = ctx["t"], ctx["fmt"]
@@ -250,6 +316,20 @@ def business(request, admin, ctx, pk):
                 BUSINESS_ACTIONS[action](admin, bp, reason)
             return _done(request, here, t[f"business_{action}_done"].format(name=name))
 
+    if action == "host_kind":
+        from django.conf import settings as dj_settings
+        from placements.services import set_host_kind
+        if not dj_settings.PLACEMENTS_ENABLED:
+            raise Http404
+        try:
+            with transaction.atomic():
+                changed = set_host_kind(admin, bp, request.POST.get("host_kind", ""), ip=client_ip(request))
+        except ValueError:
+            ctx["error"] = t["field_errors"]["choice"]
+        else:
+            return _done(request, here, t["host_kind_saved"].format(name=name) if changed else t["nothing_changed"],
+                         "ok" if changed else "warn")
+
     if action == "reset":
         what = f"business:{pk}:reset"
         if request.POST.get("confirm") != "1":
@@ -270,6 +350,11 @@ def business(request, admin, ctx, pk):
               (labels["contact_phone"], local_phone(bp.contact_phone) if bp.contact_phone else ""),
               (labels["verified_at"], fmt.date(bp.verified_at.date()) if bp.verified_at else ""),
               (labels["suspension_reason"], bp.suspension_reason)]
+    from django.conf import settings as dj_settings
+    if dj_settings.PLACEMENTS_ENABLED:  # placements (docs/PLACEMENTS.md, section 6)
+        from accounts.models import HostKind
+        fields.append((labels["host_kind"], t["host_kinds"][bp.host_kind]))
+        ctx["host_kind"] = {"value": bp.host_kind, "options": [(v, t["host_kinds"][v]) for v in HostKind.values]}
     ctx.update(kind="businesses", person={"pk": bp.pk, "is_test": bp.is_test, "name": name,
                                            "status": bp.verification_status,
                                            "status_label": t["business_status"][bp.verification_status]},

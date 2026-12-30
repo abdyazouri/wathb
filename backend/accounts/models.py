@@ -132,6 +132,18 @@ class WorkerProfile(models.Model):
         return f"Worker: {self.full_name}"
 
 
+class HostKind(models.TextChoices):
+    """What kind of body a business is, as a host of placements (docs/PLACEMENTS.md, section 6). Set by the Wathb
+    admin when verifying the account; shown in the institution portal; changes no permission."""
+    PRIVATE_BUSINESS = "PRIVATE_BUSINESS", "منشأة خاصة"
+    COMPANY = "COMPANY", "شركة"
+    PROFESSIONAL_OFFICE = "PROFESSIONAL_OFFICE", "مكتب مهني"
+    ASSOCIATION = "ASSOCIATION", "جمعية"
+    MUNICIPALITY = "MUNICIPALITY", "بلدية"
+    PUBLIC_BODY = "PUBLIC_BODY", "جهة حكومية"
+    OTHER = "OTHER", "أخرى"
+
+
 class BusinessProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="business_profile")
     # Test data (e.g. the Google Play review business): see accounts/test_data.py.
@@ -162,6 +174,9 @@ class BusinessProfile(models.Model):
     # For institution programmes; only the admin sets them (admin programme-profile endpoint).
     category = models.CharField(max_length=20, blank=True, help_text="A JobCategory value.")
     capacity = models.PositiveIntegerField(null=True, blank=True, help_text="Wathb workers per day.")
+    # The kind of host (placements, docs/PLACEMENTS.md section 6). Every row before it was added is PRIVATE_BUSINESS.
+    host_kind = models.CharField(max_length=20, choices=HostKind.choices, default=HostKind.PRIVATE_BUSINESS,
+                                 db_default=HostKind.PRIVATE_BUSINESS)
     # The donor portal shows the business's name only with this (set by the admin); otherwise «Construction
     # business 2».
     public_name_consent = models.BooleanField(default=False)

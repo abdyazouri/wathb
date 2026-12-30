@@ -18,6 +18,7 @@ urlpatterns = [
     path("notifications/", include("notifications.urls")),
     path("moderation/", include("moderation.urls")),
     path("programmes/", include("programmes.api_urls")),
+    path("placements/", include("placements.urls")),
     path("org/", include("programmes.org_api_urls")),
     path("admin/", include("reporting.admin_urls")),
 ]
