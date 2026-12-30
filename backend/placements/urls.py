@@ -24,4 +24,10 @@ urlpatterns = [
     path("seats/<int:pk>/days/", pa.SeatDaysView.as_view(), name="placements-seat-days"),
     path("seats/<int:pk>/accept/", pa.SeatAcceptView.as_view(), name="placements-seat-accept"),
     path("seats/<int:pk>/decline/", pa.SeatDeclineView.as_view(), name="placements-seat-decline"),
+    # phase 3 (section 9)
+    path("seats/<int:pk>/absences/", pa.SeatAbsencesView.as_view(), name="placements-seat-absences"),
+    path("seats/<int:pk>/withdraw/", pa.SeatWithdrawView.as_view(), name="placements-seat-withdraw"),
+    path("seats/<int:pk>/termination-requests/", pa.SeatTerminationRequestsView.as_view(),
+         name="placements-seat-termination-requests"),
+    path("absences/<int:pk>/excuse/", pa.AbsenceExcuseView.as_view(), name="placements-absence-excuse"),
 ]

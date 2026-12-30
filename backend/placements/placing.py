@@ -384,7 +384,8 @@ def seat_json(s, with_days=False):
             "offered_at": s.offered_at.isoformat(), "accepted_at": s.accepted_at.isoformat() if s.accepted_at else None,
             "ended_at": s.ended_at.isoformat() if s.ended_at else None, "terms_snapshot": s.terms_snapshot,
             "payee_wallet_last4": (s.payee_wallet or "")[-4:], "payee_wallet_provider": s.payee_wallet_provider,
-            "days_generated": s.day_listings.count()}
+            "days_generated": s.day_listings.count(), "end_reason": s.end_reason,
+            "days_absent": s.absences.count(), "days_excused": s.absences.exclude(excuse_kind="").count()}
     if with_days:
         data["days"] = days.seat_days(s)
     return data

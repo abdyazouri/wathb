@@ -15,6 +15,13 @@ GET      placements/seats/                          worker: own seats; host: sea
 GET      placements/seats/<id>/                     parties and admin, with the days
 POST     placements/seats/<id>/accept/ | decline/   worker
 GET      placements/seats/<id>/days/                parties and admin
+
+Phase 3 (section 9):
+GET      placements/seats/<id>/absences/            parties and admin: absent days with excuses, the unexcused run,
+                                                     the threshold, may_request_termination, the requests
+POST     placements/absences/<id>/excuse/           worker, once per absent day: {"kind", "note"?}
+POST     placements/seats/<id>/withdraw/            worker: {"reason"}
+GET/POST placements/seats/<id>/termination-requests/ host (POST, at the threshold), parties and admin (GET)
 """
 import datetime
 
@@ -26,10 +33,12 @@ from rest_framework.views import APIView
 
 from accounts.models import Role
 from accounts.permissions import IsBusiness, IsVerifiedBusiness, IsWorker
+from placements import absence as absence_rules
 from placements import days as day_rules
+from placements import ending
 from placements import placing
 from placements.api import PlacementsSwitchMixin
-from placements.models import Placement, PlacementApplication, PlacementSeat, Speciality
+from placements.models import Placement, PlacementAbsence, PlacementApplication, PlacementSeat, Speciality
 from programmes.models import Programme
 from yawmiyati.request_ip import client_ip
 
@@ -320,3 +329,75 @@ class SeatDeclineView(PlacementsSwitchMixin, APIView):
         except placing.PlacementError as exc:
             return _refused(exc)
         return Response(placing.application_json(application))
+
+
+# ── phase 3: absences, excuses, termination requests, withdrawal ─────────────────
+
+def _refused_rule(exc):
+    body = {"error": exc.code, "detail": exc.detail}
+    if exc.field:
+        body["fields"] = {exc.field: [exc.detail]}
+    return Response(body, status=status.HTTP_400_BAD_REQUEST)
+
+
+class SeatAbsencesView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        seat = _seat_for(request.user, pk)
+        if seat is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response(ending.seat_absences_json(seat))
+
+
+class AbsenceExcuseView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsWorker]
+
+    def post(self, request, pk):
+        absence = PlacementAbsence.objects.select_related("seat").filter(pk=pk, seat__worker=request.user).first()
+        if absence is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            absence_rules.excuse(absence, request.user, str(request.data.get("kind", "")), str(request.data.get("note", "")),
+                                 ip=client_ip(request))
+        except absence_rules.AbsenceError as exc:
+            return _refused_rule(exc)
+        absence.refresh_from_db()
+        return Response(absence_rules.absence_json(absence))
+
+
+class SeatWithdrawView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsWorker]
+
+    def post(self, request, pk):
+        seat = _seat_for(request.user, pk)
+        if seat is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            ending.withdraw_seat(seat, request.user, str(request.data.get("reason", "")), ip=client_ip(request))
+        except ending.EndingError as exc:
+            return _refused_rule(exc)
+        seat.refresh_from_db()
+        return Response(placing.seat_json(seat, with_days=True))
+
+
+class SeatTerminationRequestsView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        seat = _seat_for(request.user, pk)
+        if seat is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response([ending.request_json(r) for r in seat.termination_requests.select_related("seat__placement")])
+
+    def post(self, request, pk):
+        if request.user.role != Role.BUSINESS:
+            return Response({"detail": "ليس لديك صلاحية للقيام بهذا الإجراء."}, status=status.HTTP_403_FORBIDDEN)
+        seat = _seat_for(request.user, pk)
+        if seat is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            req = ending.request_termination(seat, request.user, reason=str(request.data.get("reason", "")), ip=client_ip(request))
+        except ending.EndingError as exc:
+            return _refused_rule(exc)
+        return Response(ending.request_json(req), status=status.HTTP_201_CREATED)
