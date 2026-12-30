@@ -89,6 +89,25 @@ def _fund_state(t, fmt, programme, weeks):
     return t["fund_state_settling"] if current else t["fund_state_collecting"]
 
 
+def _placement_fields(t, fmt, p):
+    """The kind and, for a placement programme, its settings, read-only (docs/PLACEMENTS.md, section 5). Nothing
+    while PLACEMENTS_ENABLED is off and the programme is an ordinary one."""
+    from django.conf import settings
+    from programmes.models import PayPeriod, ProgrammeKind
+    if not (settings.PLACEMENTS_ENABLED or p.is_placement):
+        return []
+    labels = t["programme_labels"]
+    rows = [(labels["kind"], choice(t, ProgrammeKind, p.kind))]
+    if p.is_placement:
+        rows += [(labels["pay_period"], choice(t, PayPeriod, p.pay_period)),
+                 (labels["pay_grace_days"], fmt.n(p.pay_grace_days)),
+                 (labels["absence_threshold_days"], fmt.n(p.absence_threshold_days)),
+                 (labels["daily_hours_cap"], fmt.n(p.daily_hours_cap) if p.daily_hours_cap else t["no_cap"]),
+                 (labels["weekly_hours_cap"], fmt.n(p.weekly_hours_cap) if p.weekly_hours_cap else t["no_cap"]),
+                 (labels["retention_months"], fmt.n(p.retention_months))]
+    return rows
+
+
 @panel_page("programme", section="programmes")
 def programme(request, admin, ctx, pk):
     t, fmt, lang = ctx["t"], ctx["fmt"], ctx["lang"]
@@ -127,7 +146,7 @@ def programme(request, admin, ctx, pk):
               (labels["wage"], fmt.money(p.reference_daily_wage)), (labels["support"], fmt.money(p.support_per_day)),
               (labels["days"], fmt.n(p.operating_days_per_week)), (labels["budget"], fmt.money(p.support_budget)),
               (labels["eligibility"], choice(t, Eligibility, p.eligibility)), (labels["share"], p.share_payment_method),
-              (labels["cancelled"], fmt.date(p.cancelled_on) if p.cancelled_on else "")]
+              (labels["cancelled"], fmt.date(p.cancelled_on) if p.cancelled_on else "")] + _placement_fields(t, fmt, p)
     ctx.update(
         programme={"pk": p.pk, "name": p.name, "can_cancel": services.can_cancel(p), "cancel_title": t["cancel_programme"]},
         fields=[(k, v) for k, v in fields if v],

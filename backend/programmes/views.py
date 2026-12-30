@@ -62,6 +62,7 @@ PAGES = [
     ("reports", {M, ME, F}, "programmes:reports"),
     ("settings", {M}, "programmes:settings"),
     ("balance", {M, F}, "programmes:balance"),  # «وَثْب يدفع عنكم» programmes only (_context)
+    ("candidates", {M}, "programmes:candidates"),  # placement programmes only, while PLACEMENTS_ENABLED (_context)
 ]
 ALLOWED = {name: roles for name, roles, _ in PAGES}
 LOGGED_FILTERS = ("programme", "week", "business", "filter", "month", "page")
@@ -183,9 +184,11 @@ def in_sample(request):
 
 def _context(request, member, programme, programmes, page, t, fmt):
     if programmes:
+        from placements.services import candidates_available
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
                for name, roles, url in PAGES if member.role in roles
-               and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))]
+               and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))
+               and (name != "candidates" or candidates_available(programme))]
     else:  # no programme yet: no page would have anything (/org/ opens «حسابكم جاهز» for every role)
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
                for name, _, url in PAGES if name in ("welcome", "dashboard")]
@@ -525,6 +528,11 @@ def businesses(request, member, programme, ctx):
     for business_id, category in Assignment.objects.filter(job__programme=programme).values_list("job__business_id", "job__category"):
         categories[business_id][category] += 1
     labels = sectors.labels()
+    from accounts.models import BusinessProfile
+    from placements.services import enabled as placements_enabled
+    show_host_kind = placements_enabled()
+    host_kinds = dict(BusinessProfile.objects.filter(pk__in=ledger.business_names).values_list("pk", "host_kind")) \
+        if show_host_kind else {}
     rows, total = [], L.Counts()
     total_due = total_disputes = 0
     for business_id, name in sorted(ledger.business_names.items(), key=lambda kv: kv[1]):
@@ -533,6 +541,7 @@ def businesses(request, member, programme, ctx):
             total.add(d)
         top = categories[business_id].most_common(1)
         rows.append({"name": name, "category": labels.get(top[0][0], "—") if top and ctx["lang"] == "ar" else (top[0][0].title() if top else "—"),
+                     "host_kind": t["host_kinds"].get(host_kinds.get(business_id, ""), "") if show_host_kind else "",
                      "verified": fmt.n(c.verified), "other": fmt.n(c.other_proof), "pending": fmt.n(c.pending),
                      "wages": fmt.money(c.wages_paid), "due": fmt.money(due[business_id]),
                      "disputes": fmt.n(disputes.get(business_id, 0))})
@@ -542,7 +551,7 @@ def businesses(request, member, programme, ctx):
     ctx.update(rows=rows, total={"verified": fmt.n(total.verified), "other": fmt.n(total.other_proof),
                                  "pending": fmt.n(total.pending), "wages": fmt.money(total.wages_paid),
                                  "due": fmt.money(total_due), "disputes": fmt.n(total_disputes)},
-               how_approved=t["how_approved_open"] if open_programme else t["how_approved"],
+               how_approved=t["how_approved_open"] if open_programme else t["how_approved"], show_host_kind=show_host_kind,
                what_counts=t["what_counts_wathb"] if payout.wathb_pays(programme) else t["what_counts"])
     return render(request, "programmes/businesses.html", ctx)
 
@@ -574,10 +583,14 @@ def workers(request, member, programme, ctx):
         per_worker[d.worker_id].append(d)
     open_programme = programme.eligibility == Eligibility.OPEN
     listed = list(EligibleWorker.objects.filter(programme=programme).select_related("worker__worker_profile").order_by("pseudonym"))
+    from placements.services import REVIEWING_ROLES, enabled as placements_enabled
+    show_qualification = placements_enabled() and member.role in REVIEWING_ROLES
     rows = []
     for e in listed:
         mine = per_worker.get(e.worker_id, []) if e.worker_id else []
         rows.append({"label": worker_label(programme, t, fmt, e, e.worker), "days": fmt.n(len(mine)),
+                     "qualification_url": reverse("programmes:qualification", args=[e.pk])
+                     if show_qualification and e.worker_id and not e.via_task else "",
                      "verified": fmt.n(sum(1 for d in mine if d.kind == L.VERIFIED)),
                      "businesses": fmt.n(len({d.business_id for d in mine})),
                      "last": fmt.date(max(d.work_date for d in mine)) if mine else "—",
@@ -586,7 +599,7 @@ def workers(request, member, programme, ctx):
                      "n": len(mine)})
     worked = [r["n"] for r in rows if r["n"]]
     # An open programme has no list: no upload, no list status, no reference.
-    ctx.update(rows=rows, can_upload=member.role == M and not open_programme,
+    ctx.update(rows=rows, can_upload=member.role == M and not open_programme, show_qualification=show_qualification,
                workers_line=t["workers_line_open"] if open_programme
                else t["workers_line"].format(n=fmt.n(sum(1 for e in listed if not e.via_task))),
                distribution=t["distribution"].format(worked=fmt.n(len(worked)), idle=fmt.n(len(rows) - len(worked)),
@@ -1011,6 +1024,23 @@ def report_print(request, member, programme, ctx):
 
 # ── 7. إعدادات البرنامج ──────────────────────────────────────────────────────────
 
+def _placement_rows(t, fmt, p):
+    """The kind, and a placement programme's settings, read-only (docs/PLACEMENTS.md, section 5). Nothing while
+    PLACEMENTS_ENABLED is off and the programme is an ordinary one."""
+    from placements.services import enabled as placements_enabled
+    if not (placements_enabled() or p.is_placement):
+        return []
+    rows = [(t["f_kind"], t["kinds"][p.kind])]
+    if p.is_placement:
+        rows += [(t["f_pay_period"], t["pay_periods"][p.pay_period]),
+                 (t["f_pay_grace_days"], fmt.n(p.pay_grace_days)),
+                 (t["f_absence_threshold_days"], fmt.n(p.absence_threshold_days)),
+                 (t["f_daily_hours_cap"], fmt.n(p.daily_hours_cap) if p.daily_hours_cap else t["no_cap"]),
+                 (t["f_weekly_hours_cap"], fmt.n(p.weekly_hours_cap) if p.weekly_hours_cap else t["no_cap"]),
+                 (t["f_retention_months"], fmt.n(p.retention_months))]
+    return rows
+
+
 @org_page("settings")
 def settings_page(request, member, programme, ctx):
     t, fmt = ctx["t"], ctx["fmt"]
@@ -1022,7 +1052,8 @@ def settings_page(request, member, programme, ctx):
                 (t["f_reference_wage"], fmt.money(p.reference_daily_wage)), (t["f_share"], fmt.money(p.support_per_day)),
                 (t["f_cap"], fmt.money(p.support_cap_per_day)), (t["f_budget"], fmt.money(p.support_budget)),
                 (t["f_weekly_cap"], fmt.n(p.weekly_days_cap_per_business) if p.weekly_days_cap_per_business else t["no_cap"]),
-                (t["f_method"], p.share_payment_method), (t["f_visibility"], t["visibility"][p.worker_visibility])],
+                (t["f_method"], p.share_payment_method), (t["f_visibility"], t["visibility"][p.worker_visibility])]
+               + _placement_rows(t, fmt, p),
         users=[{"name": m.display_name, "email": m.user.email, "role": t["roles"][m.role],
                 "sees": sees.get(m.role, t["role_sees"][m.role]), "does": does.get(m.role, t["role_does"][m.role])}
                for m in p.institution.members.select_related("user").filter(user__is_active=True).order_by("role", "display_name")],

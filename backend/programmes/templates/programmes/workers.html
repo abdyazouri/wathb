@@ -25,7 +25,7 @@
   <thead><tr><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.work_days }}</th><th scope="col">{{ t.of_them_verified }}</th><th scope="col">{{ t.businesses_count }}</th><th scope="col">{{ t.last_day }}</th>{% if can_upload %}<th scope="col">{{ t.list_status }}</th><th scope="col">{{ t.ref }}</th>{% endif %}</tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><td>{{ r.label }}</td><td>{{ r.days }}</td><td>{{ r.verified }}</td><td>{{ r.businesses }}</td><td>{{ r.last }}</td>{% if can_upload %}<td>{{ r.status }}</td><td dir="ltr">{{ r.ref }}</td>{% endif %}</tr>
+    <tr><td>{{ r.label }}{% if r.qualification_url %} <a href="{{ r.qualification_url }}">{{ t.q_link }}</a>{% endif %}</td><td>{{ r.days }}</td><td>{{ r.verified }}</td><td>{{ r.businesses }}</td><td>{{ r.last }}</td>{% if can_upload %}<td>{{ r.status }}</td><td dir="ltr">{{ r.ref }}</td>{% endif %}</tr>
   {% empty %}<tr><td colspan="7">{{ t.empty }}</td></tr>{% endfor %}
   </tbody>
 </table>

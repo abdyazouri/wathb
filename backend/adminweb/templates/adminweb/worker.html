@@ -16,6 +16,33 @@
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reset"><button class="btn ghost" type="submit">{{ t.reset_password }}</button></form>
   <a class="btn ghost" href="{% url 'adminweb:worker-edit' person.pk %}">{{ t.edit_details }}</a>
 </div></div>
+{% if qualification %}
+<div class="card" id="qualification">
+  <h2>{{ t.q_title }}</h2>
+  {% if not qualification.filled %}<p class="note">{{ t.q_not_filled }}</p>
+  {% else %}
+  <dl class="fields">{% for label, value in qualification.rows %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+  <p class="note">{{ qualification.proven }}</p>
+  <p><b>{{ t.q_document }}:</b> {% if qualification.document %}<a href="{{ qualification.document.url }}">{{ qualification.document.name }}</a>{% else %}{{ t.q_no_document }}{% endif %}</p>
+  <p class="note">{% for label, given in qualification.consents %}{{ label }}: {% if given %}{{ t.q_given }}{% else %}{{ t.q_not_given }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  <h3>{{ t.q_programmes_title }}</h3>
+  <p class="note">{{ t.q_check_about }}</p>
+  {% for p in qualification.programmes %}
+  <div class="card">
+    <b>{{ p.name }}</b>
+    {% if p.checked %}<p class="note">{{ p.checked_line }}</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="uncheck"><input type="hidden" name="programme" value="{{ p.pk }}"><button class="btn ghost" type="submit">{{ t.q_uncheck }}</button></form>
+    {% else %}
+    <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="check"><input type="hidden" name="programme" value="{{ p.pk }}">
+      <label>{{ t.q_note }}<input name="note" maxlength="300"></label>
+      <button class="btn" type="submit">{{ t.q_check }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% empty %}<p class="note">{{ t.q_no_programmes }}</p>{% endfor %}
+  {% endif %}
+</div>
+{% endif %}
 <div class="card" id="wallet">
   <h2>{{ t.wallet_title }}</h2>
   <p class="meta">{{ t.wallet_intro }}</p>

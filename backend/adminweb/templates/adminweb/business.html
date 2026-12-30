@@ -8,6 +8,16 @@
 {% include "adminweb/_temporary_password.html" %}
 {% if ask %}{% include "adminweb/_ask.html" %}{% endif %}
 {% if fields %}<div class="card"><dl class="fields">{% for label, value in fields %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></div>{% endif %}
+{% if host_kind %}
+<div class="card">
+  <h2>{{ t.host_kind_title }}</h2>
+  <p class="note">{{ t.host_kind_about }}</p>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="host_kind">
+    <label for="host_kind">{{ t.business_fields.host_kind }}<select id="host_kind" name="host_kind">{% for value, label in host_kind.options %}<option value="{{ value }}"{% if value == host_kind.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <button class="btn" type="submit">{{ t.save }}</button>
+  </form>
+</div>
+{% endif %}
 {% if choices %}
 <div class="card">
   <h2>{{ t.change_status }}</h2>

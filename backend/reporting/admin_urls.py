@@ -11,6 +11,7 @@ from funding.urls import admin_urlpatterns as funding_admin_urls
 from wages.views import AdminStaleWageListView, AdminUnpaidWageListView
 from audit.client_errors import AdminListView as ClientErrorListView
 from jobs.admin_categories import CategoriesView, CategoryDetailView
+from placements.admin_api import SpecialitiesView, SpecialityDetailView
 from jobs.views import AdminApplicationActionView, AdminBusinessJobsView, AdminJobApplicationsView, AdminJobPublishView
 from moderation.views import AdminReportListView, AdminReportResolveView
 from notifications.announcements import AdminAnnouncementView
@@ -40,6 +41,8 @@ urlpatterns = [
     path("observers/", include("observers.api_urls")),
     path("reserve/", include("reserve.admin_urls")),
     path("categories/", CategoriesView.as_view(), name="admin-categories"),
+    path("specialities/", SpecialitiesView.as_view(), name="admin-specialities"),
+    path("specialities/<int:pk>/", SpecialityDetailView.as_view(), name="admin-speciality"),
     path("app-errors/", ClientErrorListView.as_view(), name="admin-app-errors"),
     path("categories/<int:pk>/", CategoryDetailView.as_view(), name="admin-category"),
     path("jobs/<uuid:pk>/publish/", AdminJobPublishView.as_view(), name="admin-job-publish"),

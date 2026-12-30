@@ -8,6 +8,9 @@ admin web panel (adminweb/programmes_edit.py), so the two can never differ.
 - A weekly cap (the programme-wide one, or a business's own) changed after the start counts from the next week only
   (ProgrammeCapChange; programmes.ledger reads the cap in force for each week), so it never changes what is owed for
   days already worked.
+- Placements (docs/PLACEMENTS.md): the kind is fixed once the programme started, like the payer, and so is the pay
+  period; the other placement settings (grace, absence threshold, hours caps, retention) may change at any time.
+  A PLACEMENT kind is refused while PLACEMENTS_ENABLED is off.
 - Every change is audited with each changed field's old and new value.
 """
 import datetime
@@ -18,7 +21,7 @@ from django.utils import timezone
 
 from programmes import services
 from programmes.models import (
-    Eligibility, FundingPath, InstitutionKind, Payer, ProgrammeCapChange, ProgrammeMoney, Stage,
+    Eligibility, FundingPath, InstitutionKind, Payer, ProgrammeCapChange, ProgrammeKind, ProgrammeMoney, Stage,
 )
 
 DEFAULT_SHARE_METHOD = {
@@ -29,16 +32,22 @@ DEFAULT_SHARE_METHOD = {
 WATHB_SHARE_METHOD = ("يدفع وَثْب حصة المؤسسة لكل منشأة يوميًا من رصيد البرنامج الذي حوّلته المؤسسة إليه، بعد أن "
                       "يؤكد العمال استلام أجورهم.")
 PAYER_DISABLED = "«وَثْب يدفع عنكم» غير متاح بعد."
+PLACEMENTS_DISABLED = "برامج التشغيل الممتد غير متاحة بعد."
 CANCELLED_LOCKED = "أُلغي البرنامج قبل بدايته، فلا يُعدَّل ولا تُضاف إليه منشآت."
 PAYER_LOCKED = "لا يتغيّر الدافع بعد بداية البرنامج أو بعد تسجيل أي تحويل."
 STARTED_LOCKED = "بدأ البرنامج: يمكن فقط تأخير تاريخ النهاية أو زيادة الميزانية."
 
 DESCRIPTIVE = ("donor", "region", "worker_visibility", "mou_signed", "data_sharing_signed")
+# Placement settings (section 5 of docs/PLACEMENTS.md). PLACEMENT_FIXED are fixed once started, like the payer.
+PLACEMENT_FIXED = ("kind", "pay_period")
+PLACEMENT_TUNABLE = ("pay_grace_days", "absence_threshold_days", "daily_hours_cap", "weekly_hours_cap",
+                     "retention_months")
+PLACEMENT_FIELDS = (*PLACEMENT_FIXED, *PLACEMENT_TUNABLE)
 # Fields the admin sets. Before the start date any of them may change; after it, only AFTER_START.
 EDITABLE = ("name", "institution", "funding_path", "payer", "category", "start_date", "end_date",
             "reference_daily_wage", "support_per_day", "operating_days_per_week", "support_budget", "eligibility",
-            "share_payment_method", "weekly_days_cap_per_business", *DESCRIPTIVE)
-AFTER_START = ("end_date", "support_budget", "weekly_days_cap_per_business", *DESCRIPTIVE)
+            "share_payment_method", "weekly_days_cap_per_business", *DESCRIPTIVE, *PLACEMENT_FIELDS)
+AFTER_START = ("end_date", "support_budget", "weekly_days_cap_per_business", *DESCRIPTIVE, *PLACEMENT_TUNABLE)
 REQUIRED = ("name", "institution", "category", "start_date", "end_date", "reference_daily_wage", "support_per_day",
             "support_budget")
 SATURDAY = 5
@@ -95,8 +104,11 @@ def create_programme(values, actor=None):
     values.setdefault("eligibility", Eligibility.OPEN)
     values.setdefault("operating_days_per_week", 6)
     values.setdefault("payer", Payer.INSTITUTION)
+    values.setdefault("kind", ProgrammeKind.DAILY)
     if values["payer"] == Payer.WATHB and not settings.WATHB_PAYS_ENABLED:
         raise EditError("payer_disabled", PAYER_DISABLED)
+    if values["kind"] == ProgrammeKind.PLACEMENT and not settings.PLACEMENTS_ENABLED:
+        raise EditError("placements_disabled", PLACEMENTS_DISABLED)
     values["share_payment_method"] = values.get("share_payment_method") or default_share_method(
         values["funding_path"], values["payer"])
     try:
@@ -122,6 +134,9 @@ def update_programme(programme, values, actor=None, ip=None, today=None):
     if "payer" in values and values["payer"] != programme.payer and (
             started or ProgrammeMoney.objects.filter(programme=programme).exists()):
         raise EditError("payer", PAYER_LOCKED, locked_fields=["payer"])
+    if values.get("kind") == ProgrammeKind.PLACEMENT and programme.kind != ProgrammeKind.PLACEMENT \
+            and not settings.PLACEMENTS_ENABLED:
+        raise EditError("placements_disabled", PLACEMENTS_DISABLED)
     if started:
         locked = [k for k in values if k not in AFTER_START]
         if "end_date" in values and values["end_date"] <= programme.end_date:

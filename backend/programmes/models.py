@@ -83,6 +83,20 @@ class Eligibility(models.TextChoices):
     OPEN = "OPEN", "مفتوح لكل عامل موثّق"
 
 
+class ProgrammeKind(models.TextChoices):
+    """DAILY: day opportunities, as every programme so far. PLACEMENT («برنامج تشغيل ممتد», docs/PLACEMENTS.md): long
+    opportunities at one host, paid by period; its days are still ordinary day records. Set at creation by the Wathb
+    admin and fixed once the programme has started, like the payer (programmes.editing)."""
+    DAILY = "DAILY", "فرص عمل يومية"
+    PLACEMENT = "PLACEMENT", "برنامج تشغيل ممتد"
+
+
+class PayPeriod(models.TextChoices):
+    """The span a placement's wages are paid in: the calendar week (Saturday to Friday, Gaza time) or the month."""
+    WEEK = "WEEK", "أسبوع"
+    MONTH = "MONTH", "شهر"
+
+
 class Stage(models.TextChoices):
     """The one wording of a programme's state, in the apps (app_rules programme_stage) and the admin API alike."""
     BEFORE_START = "BEFORE_START", "قبل البدء"
@@ -133,6 +147,27 @@ class Programme(models.Model):
     mou_signed = models.BooleanField(default=False, help_text="مذكرة التفاهم موقّعة")
     data_sharing_signed = models.BooleanField(default=False, help_text="اتفاقية مشاركة البيانات موقّعة")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Placements (docs/PLACEMENTS.md, section 5). The settings below kind are read only when kind is PLACEMENT; a
+    # DAILY programme keeps their defaults and never shows them.
+    kind = models.CharField(max_length=10, choices=ProgrammeKind.choices, default=ProgrammeKind.DAILY,
+                            db_default=ProgrammeKind.DAILY)
+    pay_period = models.CharField(max_length=5, choices=PayPeriod.choices, default=PayPeriod.MONTH,
+                                  db_default=PayPeriod.MONTH)
+    pay_grace_days = models.PositiveSmallIntegerField(
+        default=3, db_default=3, validators=[MaxValueValidator(60)],
+        help_text="Days after the pay period's last day before a wage is late.")
+    absence_threshold_days = models.PositiveSmallIntegerField(
+        default=3, db_default=3, validators=[MinValueValidator(1), MaxValueValidator(30)],
+        help_text="Consecutive unexcused absent days that allow a termination request.")
+    daily_hours_cap = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=8, db_default=8, validators=[MinValueValidator(1), MaxValueValidator(24)],
+        help_text="Most hours in one placement day. Empty: no cap.")
+    weekly_hours_cap = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=45, db_default=45, validators=[MinValueValidator(1), MaxValueValidator(168)],
+        help_text="Most hours in one placement week (hours times working days). Empty: no cap.")
+    retention_months = models.PositiveSmallIntegerField(
+        default=3, db_default=3, validators=[MaxValueValidator(24)],
+        help_text="Months after the end during which the institution still sees who stayed at the same host.")
 
     class Meta:
         ordering = ["-start_date", "name"]
@@ -143,6 +178,10 @@ class Programme(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.institution})"
+
+    @property
+    def is_placement(self):
+        return self.kind == ProgrammeKind.PLACEMENT
 
     @property
     def support_rate(self):
@@ -188,6 +227,11 @@ class Programme(models.Model):
                 errors["funding_path"] = "مسار FUND لبرامج صندوق وَثْب فقط، وبرامج صندوق وَثْب مسارها FUND دائمًا."
         if self.funding_path == FundingPath.FUND and self.payer == Payer.WATHB:
             errors["payer"] = "«وَثْب يدفع عنكم» لبرامج المؤسسات فقط."
+        if self.kind == ProgrammeKind.PLACEMENT:
+            if self.eligibility != Eligibility.LIST:
+                errors["eligibility"] = "برنامج التشغيل الممتد يعمل بقائمة المؤسسة فقط."
+            if self.funding_path == FundingPath.FUND:
+                errors["kind"] = "برنامج التشغيل الممتد لا يكون على مسار صندوق وَثْب."
         if errors:
             raise ValidationError(errors)
 

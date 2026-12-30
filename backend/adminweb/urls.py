@@ -20,6 +20,8 @@ urlpatterns = [
     path("people/workers/new/", people_edit.worker_new, name="worker-new"),
     path("people/workers/<int:pk>/", people.worker, name="worker"),
     path("people/workers/<int:pk>/edit/", people_edit.worker_edit, name="worker-edit"),
+    path("people/workers/<int:pk>/qualification/document/", people.worker_qualification_document,
+         name="worker-qualification-document"),  # placements: 404 while off
     path("people/businesses/", people.businesses, name="businesses"),
     path("people/businesses/new/", people_edit.business_new, name="business-new"),
     path("people/businesses/<int:pk>/", people.business, name="business"),

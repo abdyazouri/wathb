@@ -1,0 +1,45 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.q_title }}{% endblock %}
+{% block content %}
+<h1>{{ t.q_title }}: {{ label }}</h1>
+<p class="meta"><a href="{% url 'programmes:workers' %}">{{ t.nav.workers }}</a></p>
+{% if notice %}<div class="ok" role="status">{{ notice }}</div>{% endif %}
+{% if not has_qualification %}
+<div class="card"><p class="note">{{ t.q_not_filled }}</p></div>
+{% else %}
+<div class="two">
+  <section class="card" aria-labelledby="q-h"><h2 id="q-h">{{ t.q_data }}</h2>
+    <dl class="fields">{% for label, value in rows %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+    <p class="note">{{ t.q_privacy }}</p>
+  </section>
+  <section class="card" aria-labelledby="tr-h"><h2 id="tr-h">{{ t.trust_title }}</h2>
+    <ul class="note">
+      <li><span class="badge ack">{{ trust.declared }}</span></li>
+      <li>{% if trust.checked %}<span class="badge ack">{{ t.trust_checked }}</span> {{ t.q_checked_by }} {{ check.by }} · {{ check.at }}{% if check.note %} · {{ check.note }}{% endif %}{% else %}<span class="badge wait">{{ t.trust_checked }}</span> {{ t.q_not_checked }}{% endif %}</li>
+      <li><span class="badge other">{{ trust.proven }}</span></li>
+    </ul>
+    <p class="note">{{ t.trust_about }}</p>
+  </section>
+</div>
+<section class="card" aria-labelledby="doc-h"><h2 id="doc-h">{{ t.q_document }}</h2>
+  {% if document %}<p><a href="{{ document.url }}">{{ document.name }}</a> · {{ document.uploaded }}</p>
+  {% elif documents_enabled %}<p class="note">{{ t.q_no_document }}</p>
+  {% else %}<p class="note">{{ t.q_documents_off }}</p>{% endif %}
+  <p class="note">{{ t.q_wathb_holds_nothing }}</p>
+</section>
+{% if can_check %}
+<section class="card" aria-labelledby="ck-h"><h2 id="ck-h">{{ t.q_check_title }}</h2>
+  <p class="note">{{ t.q_check_about }}</p>
+  {% if trust.checked %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="uncheck"><button class="btn ghost" type="submit">{{ t.q_uncheck }}</button></form>
+  {% else %}
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="check">
+    <label for="note">{{ t.q_check_note }}<input id="note" name="note" maxlength="300"></label>
+    <button class="btn" type="submit">{{ t.q_check }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endif %}
+<p class="foot">{{ t.privacy_line }}</p>
+{% endblock %}

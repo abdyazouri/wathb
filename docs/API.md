@@ -104,6 +104,33 @@ GET   /api/v1/workers/profile/
 PATCH /api/v1/workers/profile/
 ```
 
+### Placements (phase 1, behind `PLACEMENTS_ENABLED`)
+
+Every endpoint below answers `404` while `PLACEMENTS_ENABLED` is `False` (the default), and no existing response
+carries a new key then. See `docs/PLACEMENTS.md`.
+
+```
+GET    /api/v1/workers/qualification/             the worker's own record (created empty on first read), consents,
+                                                   trust levels, the choice lists and the consent texts
+PATCH  /api/v1/workers/qualification/             education_level, speciality (code), graduation_year, years_experience,
+                                                   syndicate_name, syndicate_number, reference_name, reference_phone
+POST   /api/v1/workers/qualification/consents/    {"kind": DOCUMENT_UPLOAD | CANDIDATE_VISIBILITY, "given": true|false}
+POST   /api/v1/workers/qualification/document/    multipart "file" (JPEG, PNG, PDF); 410 while
+                                                   QUALIFICATION_DOCUMENTS_ENABLED is False; 400 without the consent
+GET    /api/v1/workers/qualification/document/    the worker's own file
+DELETE /api/v1/workers/qualification/document/
+GET    /api/v1/placements/specialities/           active specialities (any signed-in user)
+GET    /api/v1/admin/specialities/                (admin) every speciality
+POST   /api/v1/admin/specialities/                (admin) {"name_ar", "name_en", "category"?, "sort_order"?}
+PATCH  /api/v1/admin/specialities/{id}/           (admin) edit, stop ("active": false) or reactivate
+```
+
+While on, `GET /api/v1/app/config/` carries `placements_enabled: true`, `GET /api/v1/app/rules/` carries a
+`placements` object (lists, defaults, texts) and the admin programme JSON carries `placements` (the programme's
+kind and settings). Trust has three levels and never a score: `declared`, `document_checked` (per programme, who and
+when; a member of the institution or the admin marks it after seeing the certificate, no upload needed) and
+`proven_by_work_days` (verified days in the speciality's category). Nothing orders workers by any of it.
+
 ### Businesses
 
 ```

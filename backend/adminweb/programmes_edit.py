@@ -20,18 +20,43 @@ from adminweb.views import panel_page
 from jobs import categories
 from observers.models import ObserverLevel
 from programmes import editing
-from programmes.models import Eligibility, FundingPath, Institution, Payer, Programme
+from programmes.models import Eligibility, FundingPath, Institution, Payer, PayPeriod, Programme, ProgrammeKind
 from yawmiyati.request_ip import client_ip
 
 MONEY = ("reference_daily_wage", "support_per_day", "support_budget")
 DATES = ("start_date", "end_date")
-CHOICES = {"funding_path": FundingPath, "payer": Payer, "eligibility": Eligibility, "worker_visibility": ObserverLevel}
+CHOICES = {"funding_path": FundingPath, "payer": Payer, "eligibility": Eligibility, "worker_visibility": ObserverLevel,
+           "kind": ProgrammeKind, "pay_period": PayPeriod}
 BOOLEANS = ("mou_signed", "data_sharing_signed")
 TEXTS = ("name", "donor", "region", "share_payment_method", "category")
-FORM_FIELDS = ("name", "institution", "donor", "region", "category", "start_date", "end_date",
+# Placements (docs/PLACEMENTS.md, section 5): the kind shows only while PLACEMENTS_ENABLED; the settings only when the
+# kind is PLACEMENT. A whole number's allowed range; None means the field may be empty (no cap).
+PLACEMENT_RANGES = {"pay_grace_days": (0, 60, False), "absence_threshold_days": (1, 30, False),
+                    "daily_hours_cap": (1, 24, True), "weekly_hours_cap": (1, 168, True), "retention_months": (0, 24, False)}
+FORM_FIELDS = ("name", "institution", "kind", "donor", "region", "category", "start_date", "end_date",
                "reference_daily_wage", "support_per_day", "support_budget", "weekly_days_cap_per_business",
                "operating_days_per_week", "funding_path", "payer", "eligibility", "worker_visibility",
-               "share_payment_method", "mou_signed", "data_sharing_signed")
+               "share_payment_method", "mou_signed", "data_sharing_signed", *editing.PLACEMENT_FIELDS[1:])
+
+
+def placements_on():
+    from django.conf import settings
+    return bool(settings.PLACEMENTS_ENABLED)
+
+
+def shown_fields(kind, programme=None):
+    """The fields the form shows: the kind while placements are on (or for a placement programme), the placement
+    settings for a PLACEMENT kind. Hidden fields keep their defaults."""
+    show_kind = placements_on() or (programme is not None and programme.is_placement)
+    out = []
+    for f in FORM_FIELDS:
+        if f == "kind" and not show_kind:
+            continue
+        if f in editing.PLACEMENT_TUNABLE or f == "pay_period":
+            if kind != ProgrammeKind.PLACEMENT:
+                continue
+        out.append(f)
+    return out
 
 
 def form_values(programme):
@@ -73,6 +98,12 @@ def parse(post, t, fields):
                 if v is None:
                     errors.add(f, msg["required"])
                     continue
+            elif f in PLACEMENT_RANGES:
+                low, high, optional = PLACEMENT_RANGES[f]
+                v = whole_number(raw, low=low, high=high)
+                if v is None and not optional:
+                    errors.add(f, msg["required"])
+                    continue
             elif f == "institution":
                 v = Institution.objects.filter(pk=raw).first() if str(raw).isdigit() else None
                 if v is None:
@@ -100,7 +131,7 @@ def parse(post, t, fields):
 KINDS = {**{f: "money" for f in MONEY}, **{f: "date" for f in DATES}, **{f: "select" for f in CHOICES},
          **{f: "check" for f in BOOLEANS}, "institution": "select", "category": "select",
          "weekly_days_cap_per_business": "number", "operating_days_per_week": "number",
-         "share_payment_method": "textarea"}
+         "share_payment_method": "textarea", **{f: "number" for f in PLACEMENT_RANGES}}
 
 
 def _form_ctx(ctx, programme, values, errors, locked=()):
@@ -114,8 +145,9 @@ def _form_ctx(ctx, programme, values, errors, locked=()):
     help_text = dict(t["programme_help"])
     if started:
         help_text["weekly_days_cap_per_business"] = t["cap_next_week"].format(week=ctx["fmt"].date(editing.next_week()))
+    kind = values.get("kind") or (programme.kind if programme else ProgrammeKind.DAILY)
     fields = []
-    for f in FORM_FIELDS:
+    for f in shown_fields(kind, programme):
         raw = values.get(f, "")
         value = raw if not isinstance(raw, bool) else raw
         locked_here = f in locked
@@ -127,9 +159,11 @@ def _form_ctx(ctx, programme, values, errors, locked=()):
         fields.append({"name": f, "label": t["programme_labels"][f], "kind": KINDS.get(f, "text"),
                        "value": "" if value is None else value, "shown": "" if shown is None else shown,
                        "options": options.get(f, []), "error": errors.get(f), "locked": locked_here,
-                       "help": help_text.get(f, ""), "checked": value in (True, "True", "1")})
+                       "help": help_text.get(f, ""), "checked": value in (True, "True", "1"),
+                       "placement_only": f in editing.PLACEMENT_FIELDS and f != "kind"})
     ctx.update(fields=fields, form_error=errors.get("__all__"), programme=programme, started=started,
-               locked_any=bool(locked), cancelled=bool(programme and programme.cancelled_on))
+               locked_any=bool(locked), cancelled=bool(programme and programme.cancelled_on),
+               kind_select="kind" in shown_fields(kind, programme) and "kind" not in locked)
     from adminweb.programmes import _tabs
     return _tabs(ctx, "programmes")
 
@@ -159,7 +193,9 @@ def create(request, admin, ctx):
                    "worker_visibility": ObserverLevel.PSEUDONYMISED,
                    "institution": request.GET.get("institution", "")}
         return render(request, "adminweb/programme_form.html", _form_ctx(ctx, None, initial, FieldErrors()))
-    values, errors = parse(request.POST, t, FORM_FIELDS)
+    posted_kind = request.POST.get("kind") if placements_on() else ProgrammeKind.DAILY
+    values, errors = parse(request.POST, t, shown_fields(posted_kind if posted_kind in ProgrammeKind.values
+                                                         else ProgrammeKind.DAILY))
     if "category" in values and not values["category"]:
         errors.add("category", t["field_errors"]["required"])
     if errors:
@@ -170,7 +206,8 @@ def create(request, admin, ctx):
         with transaction.atomic():
             programme = editing.create_programme(values, actor=admin)
     except editing.EditError as exc:
-        errors = _model_errors(t, exc) if exc.code == "invalid" else FieldErrors({"payer": _edit_error(t, exc)})
+        errors = _model_errors(t, exc) if exc.code == "invalid" else FieldErrors(
+            {"kind" if exc.code == "placements_disabled" else "payer": _edit_error(t, exc)})
         return render(request, "adminweb/programme_form.html",
                       _form_ctx(ctx, None, request.POST, errors), status=400)
     return done(request, reverse("adminweb:programme", args=[programme.pk]),
@@ -197,7 +234,9 @@ def edit(request, admin, ctx, pk):
                           _form_ctx(ctx, programme, form_values(programme), FieldErrors(),
                                     editing.locked_fields(programme)), status=409)
         locked = editing.locked_fields(programme)
-        open_fields = [f for f in FORM_FIELDS if f not in locked]
+        posted_kind = request.POST.get("kind") if "kind" not in locked and placements_on() else programme.kind
+        shown = shown_fields(posted_kind if posted_kind in ProgrammeKind.values else programme.kind, programme)
+        open_fields = [f for f in shown if f not in locked]
         values, errors = parse(request.POST, t, open_fields)
         if errors:
             ctx["stamp"] = stamp(programme)
@@ -213,6 +252,8 @@ def edit(request, admin, ctx, pk):
             programme = Programme.objects.select_related("institution").get(pk=pk)
             if exc.code == "invalid":
                 errors = _model_errors(t, exc)
+            elif exc.code == "placements_disabled":
+                errors = FieldErrors({"kind": _edit_error(t, exc)})
             else:
                 errors = FieldErrors({f: _edit_error(t, exc) for f in (exc.locked_fields or ["__all__"])})
             ctx["stamp"] = stamp(programme)
