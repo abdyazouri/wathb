@@ -7,7 +7,9 @@ most once a minute, as a backup. Steps, each one isolated (a failure is logged a
    retries, dispute holds, week close and refunds);
 2. assignments.supported_days.open_completions: a supported day's completion opens when the day ends;
 3. assignments.supported_days.auto_confirm_all: the 24-hour auto-confirm of attendance and completion;
-4. audit.client_errors.purge: the apps' unreadable-answer reports older than 30 days are deleted.
+4. audit.client_errors.purge: the apps' unreadable-answer reports older than 30 days are deleted;
+5. placements.days.generate: the day records of active placement seats, one day ahead (nothing while
+   PLACEMENTS_ENABLED is off).
 
 A scheduled run writes its heartbeat (audit.SchedulerHeartbeat "run_cycle") at its start and its end, whether or not it
 did anything: the admin web panel's overview reads it, so a stopped scheduler shows within about half an hour.
@@ -28,6 +30,7 @@ def run(now=None, scheduled=False):
     from assignments import supported_days
     from audit import client_errors
     from fund import weekly
+    from placements import days as placement_days
     now = now or timezone.now()
     if scheduled:
         _beat(started_at=now, finished_at=None)
@@ -36,7 +39,8 @@ def run(now=None, scheduled=False):
         weekly.lazy(when, scheduled=scheduled)
 
     failed = 0
-    for step in (fund_lazy, supported_days.open_completions, supported_days.auto_confirm_all, client_errors.purge):
+    for step in (fund_lazy, supported_days.open_completions, supported_days.auto_confirm_all, client_errors.purge,
+                 placement_days.generate):
         try:
             step(now)
         except Exception:

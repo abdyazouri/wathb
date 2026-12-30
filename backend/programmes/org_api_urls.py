@@ -11,6 +11,7 @@ urlpatterns = [
     path("me/", org_api.OrgMeView.as_view(), name="org-me"),
     path("programmes/<int:pk>/summary/", org_api.OrgSummaryView.as_view(), name="org-programme-summary"),
     path("programmes/<int:pk>/businesses/", org_api.OrgBusinessesView.as_view(), name="org-programme-businesses"),
+    path("programmes/<int:pk>/placements/", org_api.OrgPlacementsView.as_view(), name="org-programme-placements"),
     path("programmes/<int:pk>/days/", org_api.OrgDaysView.as_view(), name="org-programme-days"),
     path("programmes/<int:pk>/statements/", org_api.OrgStatementsView.as_view(), name="org-programme-statements"),
     path("programmes/<int:pk>/reports/", org_api.OrgReportsView.as_view(), name="org-programme-reports"),

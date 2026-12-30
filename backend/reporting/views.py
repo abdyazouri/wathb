@@ -46,7 +46,8 @@ def _compute_pilot_summary():
 
     verified_workers = User.objects.filter(role=Role.WORKER, is_verified=True).exclude(test_worker()).count()
 
-    published_jobs = JobListing.objects.exclude(status=JobListingStatus.DRAFT).exclude(test_business("business__")).count()
+    from placements.days import exclude_generated
+    published_jobs = exclude_generated(JobListing.objects.exclude(status=JobListingStatus.DRAFT)).exclude(test_business("business__")).count()
     applications = JobApplication.objects.exclude(test_work()).count()
     assignments = Assignment.objects.exclude(test_work())
     accepted_assignments = assignments.exclude(

@@ -117,12 +117,20 @@ class JobListing(models.Model):
     programme = models.ForeignKey("programmes.Programme", on_delete=models.PROTECT, null=True, blank=True,
                                   related_name="jobs")
     published_at = models.DateTimeField(null=True, blank=True)
+    # Placements (docs/PLACEMENTS.md, section 8): a day the server generated for a seat. Set once, never changed.
+    # The one link between a seat and its days: a seat's days are its day_listings (each with one assignment), and a
+    # day's seat is its listing's. Every list of opportunities leaves these rows out (placements.days.exclude_generated).
+    placement_seat = models.ForeignKey("placements.PlacementSeat", on_delete=models.PROTECT, null=True, blank=True,
+                                       related_name="day_listings")
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["placement_seat", "work_date"],
+                                               condition=models.Q(placement_seat__isnull=False),
+                                               name="one_generated_day_per_seat_and_date")]
 
     def __str__(self):
         return f"{self.title} — {self.business.legal_name} ({self.work_date})"

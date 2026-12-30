@@ -75,6 +75,7 @@ class WageObligationDetailView(generics.RetrieveAPIView):
 
 
 RESERVED_DETAIL = "يدفع وَثْب هذا الأجر من رصيدكم المحجوز، فلا تحوّله بنفسك."
+PLACEMENT_PERIOD_DETAIL = "يُدفع أجر فرصة العمل الممتدة عن الفترة كاملة بعد نهايتها، لا يومًا بيوم."
 
 
 class DeclarePaymentView(APIView):
@@ -100,6 +101,9 @@ class DeclarePaymentView(APIView):
             return Response({"detail": "توجد عملية تحويل آلي جارية لهذا الأجر."}, status=status.HTTP_409_CONFLICT)
         if hasattr(obligation, "reserve_payout"):
             return Response({"error": "wathb_pays", "detail": RESERVED_DETAIL}, status=status.HTTP_409_CONFLICT)
+        if obligation.assignment.job.placement_seat_id is not None:  # a placement day is paid by period (phase 4)
+            return Response({"error": "placement_period", "detail": PLACEMENT_PERIOD_DETAIL},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         serializer = PaymentDeclarationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -498,7 +502,7 @@ class AdminUnpaidWageListView(APIView):
         obligations = WageObligation.objects.filter(
             status__in=[WageObligationStatus.PENDING, WageObligationStatus.DUE],
             created_at__lte=cutoff,
-        ).filter(reserve_payout__isnull=True).select_related(
+        ).filter(reserve_payout__isnull=True, assignment__job__placement_seat__isnull=True).select_related(
             "assignment", "assignment__worker", "assignment__job", "assignment__job__business__user"
         ).prefetch_related("declarations").order_by("created_at")
         return Response(WageObligationSerializer(obligations, many=True).data)

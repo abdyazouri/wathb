@@ -83,6 +83,15 @@ class AssignmentSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        from django.conf import settings
+        if settings.PLACEMENTS_ENABLED:  # placements (docs/PLACEMENTS.md): the keys exist only while on
+            seat_id = obj.job.placement_seat_id
+            data["placement_seat_id"] = seat_id
+            data["completion_label"] = "أتممت يوم عملي" if seat_id else "أتممت يوم عملي واطلب أجري"
+        return data
+
 
 class AttendanceRecordSerializer(serializers.ModelSerializer):
     submitted_by_phone = serializers.CharField(source="submitted_by.phone", read_only=True)

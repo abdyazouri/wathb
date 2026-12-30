@@ -34,7 +34,7 @@ from programmes import payout, wathb_support
 from programmes import views as web
 from programmes.backends import InstitutionEmailBackend
 from programmes.i18n import text
-from programmes.models import MemberRole
+from programmes.models import EligibleWorker, MemberRole
 from programmes.summary import money, summary
 from programmes.tokens import institution_refresh
 from yawmiyati.money import to_arabic_indic
@@ -161,6 +161,37 @@ class OrgSummaryView(OrgView):
         if programme is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         return Response({"programme": {"id": programme.pk, "name": programme.name}, **summary(programme)})
+
+
+class OrgPlacementsView(OrgView):
+    """GET /api/v1/org/programmes/<id>/placements/ (placements, docs/PLACEMENTS.md section 8): the programme's
+    placements with their seats and each seat's days. MANAGER and ME. 404 while PLACEMENTS_ENABLED is off or for a
+    programme that is not a placement programme. Workers under their programme pseudonym."""
+    page = "placements"
+    roles = {M, ME}
+
+    def get(self, request, pk):
+        from placements import days as day_rules
+        from placements.models import Placement
+        from placements.services import candidates_available
+        programme = self.programme(request, pk)
+        if programme is None or not candidates_available(programme):
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
+        out = []
+        for p in Placement.objects.filter(programme=programme).select_related("business").prefetch_related("seats").order_by("start_date", "pk"):
+            seats = []
+            for s in p.seats.all():
+                number, label = _pseudonym(by_worker.get(s.worker_id))
+                seats.append({"id": s.pk, "worker": label, "pseudonym": number, "status": s.status,
+                              "status_display": s.get_status_display(),
+                              "accepted_at": s.accepted_at.isoformat() if s.accepted_at else None,
+                              "days": [{k: d[k] for k in ("work_date", "state", "state_display")} for d in day_rules.seat_days(s)]})
+            out.append({"id": p.pk, "title": p.title, "host": p.business.legal_name, "host_kind": p.business.host_kind,
+                        "start_date": p.start_date.isoformat(), "end_date": p.end_date.isoformat(),
+                        "working_weekdays": p.weekdays, "daily_wage": money(p.daily_wage), "seat_count": p.seat_count,
+                        "status": p.status, "status_display": p.get_status_display(), "seat_rows": seats})
+        return Response({"programme": {"id": programme.pk, "name": programme.name}, "placements": out})
 
 
 class OrgBusinessesView(OrgView):

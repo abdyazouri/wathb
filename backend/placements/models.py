@@ -127,3 +127,143 @@ class QualificationCheck(models.Model):
 
     def __str__(self):
         return f"Check of {self.qualification_id} for programme {self.programme_id}"
+
+
+# ── Phase 2: placements, applications, seats (docs/PLACEMENTS.md, section 8) ────────
+
+class PlacementStatus(models.TextChoices):
+    DRAFT = "DRAFT", "مسودة"
+    PUBLISHED = "PUBLISHED", "منشورة"
+    RUNNING = "RUNNING", "جارية"
+    ENDED = "ENDED", "منتهية"
+    CANCELLED = "CANCELLED", "ملغاة"
+
+
+class PlacementApplicationStatus(models.TextChoices):
+    PENDING = "PENDING", "قيد الانتظار"
+    OFFERED = "OFFERED", "معروضة"
+    REJECTED = "REJECTED", "مرفوضة"
+    WITHDRAWN = "WITHDRAWN", "مسحوبة"
+
+
+class SeatStatus(models.TextChoices):
+    OFFERED = "OFFERED", "مقعد معروض"
+    ACCEPTED = "ACCEPTED", "مقبول"
+    ACTIVE = "ACTIVE", "نشط"
+    PAUSED_UNPAID = "PAUSED_UNPAID", "متوقف: أجر متأخر"
+    WITHDRAWN = "WITHDRAWN", "انسحب"
+    TERMINATED = "TERMINATED", "أُنهي"
+    COMPLETED = "COMPLETED", "مكتمل"
+
+
+OPEN_SEAT_STATUSES = (SeatStatus.OFFERED, SeatStatus.ACCEPTED, SeatStatus.ACTIVE, SeatStatus.PAUSED_UNPAID)
+HELD_SEAT_STATUSES = (SeatStatus.ACCEPTED, SeatStatus.ACTIVE, SeatStatus.PAUSED_UNPAID)  # one per worker at a time
+
+
+class Placement(models.Model):
+    """«فرصة عمل ممتدة»: one long opportunity a host posts inside a PLACEMENT programme. Its days are ordinary day
+    records (JobListing + JobApplication + Assignment) the server generates one day ahead for each active seat
+    (placements.days), linked back through JobListing.placement_seat. Hours are validated against the programme's
+    caps; the wage is per day and the monthly figure is only ever computed for display."""
+
+    programme = models.ForeignKey("programmes.Programme", on_delete=models.PROTECT, related_name="placements")
+    business = models.ForeignKey("accounts.BusinessProfile", on_delete=models.PROTECT, related_name="placements",
+                                 help_text="The host («الجهة المستضيفة»).")
+    title = models.CharField(max_length=300)
+    description = models.TextField(blank=True, default="")
+    speciality = models.ForeignKey(Speciality, on_delete=models.PROTECT, null=True, blank=True, related_name="placements")
+    category = models.CharField(max_length=20, default="OTHER", help_text="A jobs.Category code.")
+    location_address = models.CharField(max_length=500, blank=True, default="")
+    location_city = models.CharField(max_length=100, blank=True, default="")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    working_weekdays = models.JSONField(default=list, help_text="Python weekdays (0 Monday .. 6 Sunday) worked each week.")
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    daily_wage = models.PositiveBigIntegerField(help_text="Agorot, per work day.")
+    seat_count = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1), MaxValueValidator(200)],
+                                                  help_text="How many workers the placement takes (its seats).")
+    status = models.CharField(max_length=10, choices=PlacementStatus.choices, default=PlacementStatus.DRAFT)
+    published_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancellation_reason = models.CharField(max_length=300, blank=True, default="")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.CheckConstraint(condition=models.Q(end_date__gte=models.F("start_date")),
+                                              name="placement_end_after_start")]
+
+    def __str__(self):
+        return f"{self.title} ({self.business_id}, {self.start_date} to {self.end_date})"
+
+    @property
+    def weekdays(self):
+        return sorted({int(d) for d in (self.working_weekdays or []) if str(d).isdigit() and 0 <= int(d) <= 6})
+
+    def is_working_day(self, day):
+        return self.start_date <= day <= self.end_date and day.weekday() in self.weekdays
+
+    def daily_hours(self):
+        """Hours between start and end time, as a Decimal; None when the times are missing or reversed."""
+        import datetime
+        from decimal import Decimal
+        if not self.start_time or not self.end_time or self.end_time <= self.start_time:
+            return None
+        delta = datetime.datetime.combine(self.start_date, self.end_time) - datetime.datetime.combine(self.start_date, self.start_time)
+        return Decimal(delta.seconds) / Decimal(3600)
+
+    def weekly_hours(self):
+        hours = self.daily_hours()
+        return hours * len(self.weekdays) if hours is not None else None
+
+    def monthly_estimate(self):
+        """Daily wage times the working days in an average month: for information only, never stored."""
+        return int(round(self.daily_wage * len(self.weekdays) * 52 / 12)) if self.daily_wage else 0
+
+
+class PlacementApplication(models.Model):
+    """One application per worker per placement; the host offers once; the seat carries the rest."""
+
+    placement = models.ForeignKey(Placement, on_delete=models.PROTECT, related_name="applications")
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="placement_applications")
+    status = models.CharField(max_length=10, choices=PlacementApplicationStatus.choices,
+                              default=PlacementApplicationStatus.PENDING)
+    cover_note = models.TextField(blank=True, default="")
+    applied_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["applied_at", "pk"]
+        constraints = [models.UniqueConstraint(fields=["placement", "worker"], name="one_application_per_placement")]
+
+    def __str__(self):
+        return f"Application of {self.worker_id} to {self.placement_id} ({self.status})"
+
+
+class PlacementSeat(models.Model):
+    """One accepted worker in a placement (a «مقعد», never shown by that name). Acceptance freezes the terms and
+    the worker's wage wallet for the whole seat, as Assignment.terms_snapshot and payee_wallet do for one day;
+    every generated day copies them. A worker holds one seat in HELD_SEAT_STATUSES at a time, across programmes."""
+
+    placement = models.ForeignKey(Placement, on_delete=models.PROTECT, related_name="seats")
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="placement_seats")
+    application = models.OneToOneField(PlacementApplication, on_delete=models.PROTECT, related_name="seat")
+    status = models.CharField(max_length=15, choices=SeatStatus.choices, default=SeatStatus.OFFERED)
+    terms_snapshot = models.JSONField(default=dict, blank=True, help_text="Frozen at acceptance.")
+    payee_wallet = models.CharField(max_length=20, blank=True, default="")
+    payee_wallet_provider = models.CharField(max_length=30, blank=True, default="")
+    offered_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["offered_at", "pk"]
+        constraints = [models.UniqueConstraint(fields=["placement", "worker"], name="one_seat_per_worker_per_placement")]
+
+    def __str__(self):
+        return f"Seat of {self.worker_id} in {self.placement_id} ({self.status})"

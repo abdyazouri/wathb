@@ -31,8 +31,11 @@ PROGRAMME_LIST_ONLY = "هذه الفرصة ضمن برنامج دعم، والت
 
 
 def _worker_jobs_any_programme(worker):
-    """Published work opportunities on the worker's side (test or real), no blocked business."""
-    return exclude_blocked_jobs(jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), worker), worker)
+    """Published work opportunities on the worker's side (test or real), no blocked business, never a generated
+    placement day (placements.days)."""
+    from placements.days import exclude_generated
+    return exclude_generated(exclude_blocked_jobs(
+        jobs_for_worker(JobListing.objects.filter(status=JobListingStatus.PUBLISHED), worker), worker))
 
 
 def _worker_jobs(worker):
@@ -66,6 +69,8 @@ class JobListView(generics.ListCreateAPIView):
             qs = JobListing.objects.all().select_related("business")
         else:
             qs = JobListing.objects.none()
+        from placements.days import exclude_generated
+        qs = exclude_generated(qs)  # a placement's days are seen through the placement, never in a list
 
         city = self.request.query_params.get("city")
         if city:
@@ -252,7 +257,8 @@ class AdminBusinessJobsView(APIView):
         business = self._business(pk)
         if business is None:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        jobs = JobListing.objects.filter(business=business).select_related("business").order_by("-created_at")
+        from placements.days import exclude_generated
+        jobs = exclude_generated(JobListing.objects.filter(business=business)).select_related("business").order_by("-created_at")
         return Response(JobListingSerializer(jobs, many=True, context={"request": request}).data)
 
     @transaction.atomic
@@ -505,9 +511,9 @@ class WorkerApplicationListView(generics.ListAPIView):
     pagination_class = ApplicantsPagination
 
     def get_queryset(self):
+        from placements.days import exclude_generated
         return (
-            JobApplication.objects
-            .filter(worker=self.request.user)
+            exclude_generated(JobApplication.objects.filter(worker=self.request.user), "job__")
             .select_related("worker", "worker__worker_profile", "job", "assignment")
             .order_by("-applied_at")
         )
