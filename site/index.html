@@ -455,22 +455,76 @@ html[dir="rtl"] .ws-bar{flex-direction:row-reverse}
 }
 
 /* =========================================================
-   PARTNERS
+   PARTNERS: sponsorship and success partners
    ========================================================= */
-.partners{background:var(--cream);text-align:center;padding-block:2rem}
-.partners-lead{font-size:.97rem;color:var(--fg-muted);max-width:720px;margin:0 auto 2.5rem;line-height:1.75}
-.partners-grid{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3rem}
+.partners{background:var(--cream);text-align:center;padding-block:3rem}
+.partners-row{display:grid;grid-template-columns:2fr 1fr;gap:3rem;align-items:stretch}
+.partners-block{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+  padding:2rem 1.25rem;display:flex;flex-direction:column;min-width:0;
+}
+.partners-heading{font-size:clamp(1.3rem,2.2vw,1.7rem);margin:0 0 .5rem}
+.partners-lead{font-size:.95rem;color:var(--fg-muted);max-width:720px;margin:0 auto 1.5rem;line-height:1.7}
+
+/* a logo track: centred when its items fit, a native horizontal scroller when they do not */
+.logo-track-wrap{position:relative;margin-block:auto;min-width:0}
+.logo-track{
+  display:flex;align-items:center;gap:1.5rem;
+  overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;
+  padding-block:.5rem;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 var(--fade-l,0px),#000 calc(100% - var(--fade-r,0px)),transparent 100%);
+  mask-image:linear-gradient(to right,transparent 0,#000 var(--fade-l,0px),#000 calc(100% - var(--fade-r,0px)),transparent 100%);
+}
+.logo-track::-webkit-scrollbar{display:none}
+.logo-track:focus-visible{outline:3px solid var(--gold);outline-offset:4px;border-radius:var(--r-sm)}
+.logo-track-featured{gap:2rem}
+.track-item{flex:0 0 auto;scroll-snap-align:center;display:flex;justify-content:center}
+.track-item:first-child{margin-inline-start:auto}
+.track-item:last-child{margin-inline-end:auto}
+.is-overflowing .logo-track{padding-inline:2.75rem;scroll-padding-inline:2.75rem}
+.track-btn{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:2;
+  width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+  background:var(--surface);border:1.5px solid var(--teal-deep);color:var(--teal-text);
+  cursor:pointer;padding:0;transition:opacity .15s;
+}
+.track-prev{inset-inline-start:0}
+.track-next{inset-inline-end:0}
+.track-btn svg{width:18px;height:18px}
+html[dir="rtl"] .track-btn svg{transform:scaleX(-1)}
+.track-btn:hover{background:var(--cream)}
+.track-btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.track-btn:disabled{opacity:.35;cursor:default}
+.track-btn:disabled:hover{background:var(--surface)}
+.track-btn[hidden]{display:none}
+
 .partner-logo{display:flex;flex-direction:column;align-items:center;gap:.75rem;text-decoration:none;border-radius:var(--r-sm)}
 .partner-logo:focus-visible{outline:3px solid var(--gold);outline-offset:6px}
 .partner-logo img{width:auto;box-sizing:content-box}
 .partner-yalla img{height:48px}
 .partner-quranik img{height:88px}
+/* below the full-width container the 1/3 column is narrower: the two logos scale down together, keeping their proportions */
+@media (max-width:1199px){
+  .partner-yalla img{height:40px}
+  .partner-quranik img{height:72px}
+}
+.logo-track-featured .partner-logo img{height:88px}
 /* dark mode: each logo on its own small white pad, so it stays readable */
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]) .partner-logo img{background:#fff;padding:12px;border-radius:var(--r-sm)}
 }
 :root[data-theme="dark"] .partner-logo img{background:#fff;padding:12px;border-radius:var(--r-sm)}
 .partner-name{font-size:1rem;font-weight:700;color:var(--teal-text)}
+.partner-caption{font-size:.8rem;color:var(--fg-muted)}
+
+/* the sponsor's wordmark card, until a logo file replaces it */
+.sponsor-card{
+  background:var(--cream);border:1px solid var(--border);border-radius:var(--r-md);
+  padding:1.25rem 2.5rem;gap:.5rem;
+}
+.wordmark{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.wordmark-ar{font-family:var(--font-ar);font-size:2rem;font-weight:700;color:var(--teal-text)}
+.wordmark-en{font-family:var(--font-en);font-size:1rem;font-weight:600;letter-spacing:.08em;color:var(--fg-muted)}
 
 /* =========================================================
    FOOTER
@@ -522,6 +576,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
    ========================================================= */
 @media (max-width:768px){
   section{padding-block:3.5rem}
+  .partners-row{grid-template-columns:1fr;gap:1.5rem}
   .principles-grid{grid-template-columns:1fr;gap:2.25rem}
   .stats-grid{grid-template-columns:1fr}
 .footer-inner{flex-direction:column}
@@ -542,7 +597,6 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 @media (max-width:500px){
   .steps-grid{grid-template-columns:1fr}
   .audience-grid{grid-template-columns:1fr}
-  .partners-grid{flex-direction:column}
 }
 
 /* skip link */
@@ -1075,26 +1129,62 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
   </div>
 </section>
 
-<!-- ── PARTNERS ───────────────────────────────────────── -->
-<section class="partners" id="partners" aria-labelledby="pt-h">
-  <div class="container">
-    <h2 class="section-heading" id="pt-h">
-      <span class="ar">شركاء النجاح</span>
-      <span class="en">Success partners</span>
-    </h2>
-    <p class="partners-lead">
-      <span class="ar">جهات من غزة نعمل معها ونتبادل الدعم.</span>
-      <span class="en">Organisations from Gaza we work with and support each other.</span>
-    </p>
-    <div class="partners-grid">
-      <a class="partner-logo partner-yalla" href="https://yallasawa.app/" target="_blank" rel="noopener">
-        <img src="assets/partners/yalla-sawa.webp" width="480" height="161" loading="lazy" alt="Yalla Sawa">
-      </a>
-      <a class="partner-logo partner-quranik" href="https://quranik.org/" target="_blank" rel="noopener">
-        <img src="assets/partners/quranik.webp" width="120" height="120" loading="lazy" alt="Quranik">
-        <span class="partner-name" dir="ltr">Quranik</span>
-      </a>
+<!-- ── PARTNERS: sponsorship and success partners ────── -->
+<section class="partners" id="partners" aria-labelledby="sp-h">
+  <div class="container partners-row">
+
+    <div class="partners-block" role="group" aria-labelledby="sp-h">
+      <h2 class="section-heading partners-heading" id="sp-h">
+        <span class="ar">الرعاية</span>
+        <span class="en">Sponsorship</span>
+      </h2>
+      <p class="partners-lead">
+        <span class="ar">وَثْب برعاية شركة إنبات (رام الله).</span>
+        <span class="en">Wathb is sponsored by Enbat (Ramallah).</span>
+      </p>
+      <div class="logo-track-wrap">
+        <button type="button" class="track-btn track-prev" aria-label="السابق | Previous" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <ul class="logo-track logo-track-featured">
+          <li class="track-item">
+            <!-- When the logo file exists, replace the .wordmark span with <img src="assets/partners/enbat.webp" alt="إنبات | Enbat"> and keep the caption. -->
+            <div class="partner-logo sponsor-card">
+              <span class="wordmark"><span class="wordmark-ar" lang="ar" dir="rtl">إنبات</span><span class="wordmark-en" lang="en" dir="ltr">Enbat</span></span>
+              <span class="partner-caption"><span class="ar">رام الله</span><span class="en">Ramallah</span></span>
+            </div>
+          </li>
+        </ul>
+        <button type="button" class="track-btn track-next" aria-label="التالي | Next" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
     </div>
+
+    <div class="partners-block" role="group" aria-labelledby="pt-h">
+      <h2 class="section-heading partners-heading" id="pt-h">
+        <span class="ar">شركاء النجاح</span>
+        <span class="en">Success partners</span>
+      </h2>
+      <p class="partners-lead">
+        <span class="ar">جهات من غزة نعمل معها ونتبادل الدعم.</span>
+        <span class="en">Organisations from Gaza we work with and support each other.</span>
+      </p>
+      <div class="logo-track-wrap">
+        <button type="button" class="track-btn track-prev" aria-label="السابق | Previous" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <ul class="logo-track">
+          <li class="track-item">
+            <a class="partner-logo partner-yalla" href="https://yallasawa.app/" target="_blank" rel="noopener">
+              <img src="assets/partners/yalla-sawa.webp" width="480" height="161" loading="lazy" alt="Yalla Sawa">
+            </a>
+          </li>
+          <li class="track-item">
+            <a class="partner-logo partner-quranik" href="https://quranik.org/" target="_blank" rel="noopener">
+              <img src="assets/partners/quranik.webp" width="120" height="120" loading="lazy" alt="Quranik">
+              <span class="partner-name" dir="ltr">Quranik</span>
+            </a>
+          </li>
+        </ul>
+        <button type="button" class="track-btn track-next" aria-label="التالي | Next" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </div>
+
   </div>
 </section>
 
@@ -1235,6 +1325,49 @@ if(wsSlider){
   wsSlider.addEventListener('input', function(){ updateWageBar(+this.value); });
   updateWageBar(+wsSlider.value);
 }
+
+/* ── logo tracks: centred when the items fit, a scroller with arrows when they do not ── */
+var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+document.querySelectorAll('.logo-track').forEach(function(track){
+  var wrap = track.parentElement;
+  var prev = wrap.querySelector('.track-prev'), next = wrap.querySelector('.track-next');
+  var FADE = 40;
+  function isRtl(){ return getComputedStyle(track).direction === 'rtl'; }
+  // distance scrolled from the start edge, positive in both directions
+  function fromStart(){ return Math.abs(track.scrollLeft); }
+  function maxScroll(){ return Math.max(0, track.scrollWidth - track.clientWidth); }
+  function update(){
+    // the items' width alone: the padding added while overflowing must not keep the track in that state
+    var cs = getComputedStyle(track);
+    var pad = (parseFloat(cs.paddingInlineStart) || 0) + (parseFloat(cs.paddingInlineEnd) || 0);
+    var over = track.scrollWidth - pad > track.clientWidth + 1;
+    wrap.classList.toggle('is-overflowing', over);
+    if(over){ track.setAttribute('tabindex','0'); } else { track.removeAttribute('tabindex'); }
+    prev.hidden = next.hidden = !over;
+    var atStart = !over || fromStart() <= 1, atEnd = !over || fromStart() >= maxScroll() - 1;
+    prev.disabled = atStart; next.disabled = atEnd;
+    // fade only the side that has more content; the end side is on the left in RTL
+    var startFade = atStart ? 0 : FADE, endFade = atEnd ? 0 : FADE;
+    track.style.setProperty('--fade-l', (isRtl() ? endFade : startFade) + 'px');
+    track.style.setProperty('--fade-r', (isRtl() ? startFade : endFade) + 'px');
+  }
+  function step(){
+    var item = track.firstElementChild;
+    return item ? item.getBoundingClientRect().width + parseFloat(getComputedStyle(track).columnGap || 0) : track.clientWidth;
+  }
+  function scrollByItems(sign){
+    var towardEnd = isRtl() ? -1 : 1;
+    track.scrollBy({left: sign * towardEnd * step(), behavior: reduceMotion && reduceMotion.matches ? 'auto' : 'smooth'});
+  }
+  prev.addEventListener('click', function(){ scrollByItems(-1); });
+  next.addEventListener('click', function(){ scrollByItems(1); });
+  track.addEventListener('scroll', update, {passive:true});
+  track.querySelectorAll('img').forEach(function(img){ img.addEventListener('load', update); });
+  if('ResizeObserver' in window){ new ResizeObserver(update).observe(track); }
+  window.addEventListener('resize', update);
+  if(document.fonts && document.fonts.ready){ document.fonts.ready.then(update); }
+  update();
+});
 
 /* ── scroll animations ───────────────────────────── */
 if('IntersectionObserver' in window){
