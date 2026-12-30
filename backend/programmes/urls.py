@@ -26,6 +26,7 @@ urlpatterns = [
     path("workers/<int:pk>/qualification/", portal.qualification, name="qualification"),
     path("workers/<int:pk>/qualification/document/", portal.qualification_document, name="qualification-document"),
     path("candidates/", portal.candidates, name="candidates"),
+    path("placements/", portal.placements_page, name="placements"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("set-password/<str:uidb64>/<str:token>/", views.set_password_view, name="set-password"),

@@ -63,6 +63,7 @@ PAGES = [
     ("settings", {M}, "programmes:settings"),
     ("balance", {M, F}, "programmes:balance"),  # «وَثْب يدفع عنكم» programmes only (_context)
     ("candidates", {M}, "programmes:candidates"),  # placement programmes only, while PLACEMENTS_ENABLED (_context)
+    ("placements", {M, ME}, "programmes:placements"),  # the same gate
 ]
 ALLOWED = {name: roles for name, roles, _ in PAGES}
 LOGGED_FILTERS = ("programme", "week", "business", "filter", "month", "page")
@@ -188,7 +189,7 @@ def _context(request, member, programme, programmes, page, t, fmt):
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
                for name, roles, url in PAGES if member.role in roles
                and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))
-               and (name != "candidates" or candidates_available(programme))]
+               and (name not in ("candidates", "placements") or candidates_available(programme))]
     else:  # no programme yet: no page would have anything (/org/ opens «حسابكم جاهز» for every role)
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
                for name, _, url in PAGES if name in ("welcome", "dashboard")]

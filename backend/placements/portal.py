@@ -142,3 +142,36 @@ def candidates(request, member, programme, ctx):
     ctx.update(rows=rows, specialities=services.speciality_options(lang), chosen=wanted,
                candidates_line=t["candidates_line"].format(n=fmt.n(len(rows))))
     return render(request, "programmes/candidates.html", ctx)
+
+
+# ── phase 2: the programme's placements and seats, read-only (section 8) ───────────
+
+@org_page("placements")
+def placements_page(request, member, programme, ctx):
+    _gate()
+    if not services.candidates_available(programme):
+        raise Http404
+    t, fmt = ctx["t"], ctx["fmt"]
+    from placements import days as day_rules
+    from placements.models import Placement
+    from programmes.models import EligibleWorker
+    by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
+    rows = []
+    for p in Placement.objects.filter(programme=programme).select_related("business").prefetch_related("seats__worker").order_by("start_date", "pk"):
+        seats = []
+        for s in p.seats.all():
+            counts = {"generated": 0, "attended": 0, "recorded": 0}
+            for d in day_rules.seat_days(s):
+                counts["generated"] += 1
+                counts["attended"] += d["state"] in (day_rules.ATTENDED, day_rules.DONE, day_rules.RECORDED, day_rules.VERIFIED)
+                counts["recorded"] += d["state"] in (day_rules.RECORDED, day_rules.VERIFIED)
+            seats.append({"label": worker_label(programme, t, fmt, by_worker.get(s.worker_id), s.worker),
+                          "status": t["seat_statuses"].get(s.status, s.status),
+                          "generated": fmt.n(counts["generated"]), "attended": fmt.n(counts["attended"]),
+                          "recorded": fmt.n(counts["recorded"])})
+        rows.append({"title": p.title, "host": p.business.legal_name, "dates": fmt.period(p.start_date, p.end_date),
+                     "days_per_week": fmt.n(len(p.weekdays)), "wage": fmt.money(p.daily_wage),
+                     "seats": f"{fmt.n(sum(1 for s in p.seats.all() if s.status in ('ACCEPTED', 'ACTIVE', 'PAUSED_UNPAID')))} / {fmt.n(p.seat_count)}",
+                     "status": t["placement_statuses"].get(p.status, p.status), "seat_rows": seats})
+    ctx.update(rows=rows)
+    return render(request, "programmes/placements.html", ctx)

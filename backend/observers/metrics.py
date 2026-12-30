@@ -108,8 +108,9 @@ class Records:
         return qs.filter(self.f.dates("date_joined"), self.f.text(*WORKER_TEXT)).distinct()
 
     def jobs(self):
-        return JobListing.objects.filter(self._scope(""), self.f.dates("work_date", is_date=True),
-                                         self.f.text(*JOB_TEXT)).exclude(test_business("business__")).distinct()
+        from placements.days import exclude_generated
+        return exclude_generated(JobListing.objects.filter(self._scope(""), self.f.dates("work_date", is_date=True),
+                                                           self.f.text(*JOB_TEXT))).exclude(test_business("business__")).distinct()
 
     def tasks(self):
         return Assignment.objects.filter(self._scope("job__"), self.f.dates("job__work_date", is_date=True),

@@ -1,0 +1,19 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.placements }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.placements }}</h1>
+<p class="meta">{{ t.placements_about }}</p>
+{% for p in rows %}
+<section class="card">
+  <h2>{{ p.title }} <small class="note">· {{ p.host }} · {{ p.status }}</small></h2>
+  <p class="note">{{ p.dates }} · {{ t.days_per_week }}: {{ p.days_per_week }} · {{ t.daily_wage }}: {{ p.wage }} · {{ t.seats_held }}: {{ p.seats }}</p>
+  <div class="frame"><table>
+    <thead><tr><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.seat_status }}</th><th scope="col">{{ t.days_generated }}</th><th scope="col">{{ t.days_attended }}</th><th scope="col">{{ t.days_recorded }}</th></tr></thead>
+    <tbody>{% for s in p.seat_rows %}<tr><td>{{ s.label }}</td><td>{{ s.status }}</td><td>{{ s.generated }}</td><td>{{ s.attended }}</td><td>{{ s.recorded }}</td></tr>
+    {% empty %}<tr><td colspan="5">{{ t.no_seats }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% empty %}<div class="card"><p class="note">{{ t.no_placements }}</p></div>{% endfor %}
+<p class="foot">{{ t.recorded_def }}</p>
+<p class="foot">{{ t.privacy_line }}</p>
+{% endblock %}

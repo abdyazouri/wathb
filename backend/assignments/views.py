@@ -373,8 +373,11 @@ class CompletionView(APIView):
         if assignment.status not in (AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE):
             return Response({"detail": "يمكن تسجيل إتمام العمل للمهام المقبولة أو النشطة فقط."}, status=status.HTTP_400_BAD_REQUEST)
 
+        from placements.days import is_placement_day
+        placement_day = is_placement_day(assignment)
         if timezone.localdate() < assignment.job.work_date:
-            return Response({"detail": "لا يمكن طلب الأجر قبل يوم العمل."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "لا يمكن تسجيل إتمام اليوم قبل يوم العمل." if placement_day
+                             else "لا يمكن طلب الأجر قبل يوم العمل."}, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = CompletionSubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -385,7 +388,15 @@ class CompletionView(APIView):
 
         worker = assignment.worker
         biz_user = assignment.job.business.user
-        if request.user == worker:
+        if request.user == worker and placement_day:  # «أتممت يوم عملي»: no wage is asked for day by day
+            _notify(
+                biz_user, "COMPLETION_SUBMITTED",
+                f"أتمّ العامل يوم عمله: {assignment.job.title}",
+                "أتمّ العامل يوم عمله في فرصة العمل الممتدة. اختر «تأكيد» أو «لم يتم العمل». "
+                "إن لم ترد خلال ٢٤ ساعة يتأكد الإتمام تلقائيًا.",
+                "Assignment", str(assignment.pk),
+            )
+        elif request.user == worker:
             amount = format_money(assignment.terms_snapshot.get("wage_amount", assignment.job.wage_amount))
             _notify(
                 biz_user, "COMPLETION_SUBMITTED",
@@ -452,10 +463,12 @@ class CompletionConfirmView(APIView):
         _create_wage_obligation(assignment)
         _audit(user, "completion_confirmed", "CompletionRecord", record.pk, {"by": user.role})
 
+        from placements.days import is_placement_day
         _notify(
             assignment.worker, "COMPLETION_CONFIRMED",
             f"تم تأكيد إنهاء العمل: {assignment.job.title}",
-            "تم تأكيد إنهاء العمل. سيتم معالجة أجرك قريباً.",
+            "سُجِّل يوم عملك. يُدفع أجر الفترة بعد نهايتها." if is_placement_day(assignment)
+            else "تم تأكيد إنهاء العمل. سيتم معالجة أجرك قريباً.",
             "Assignment", str(assignment.pk),
         )
 
@@ -634,11 +647,13 @@ def _create_wage_obligation(assignment):
     wage_amount = snapshot.get("wage_amount", 0)
     wage_currency = snapshot.get("wage_currency", "ILS")
 
-    # Wathb pays daily: the wage is due the day the work is confirmed finished.
-    due_date = timezone.localdate()
-
     from wages.models import WageObligationStatus
     from wages.not_created import WageNotCreated
+    # Wathb pays daily: the wage is due the day the work is confirmed finished. A placement day (docs/PLACEMENTS.md,
+    # section 8) is only «recorded»: due at the end of its pay period plus the grace, PENDING until phase 4 pays it.
+    from placements import days as placement_days
+    placement_terms = placement_days.wage_terms(assignment)
+    due_date, wage_status = placement_terms or (timezone.localdate(), WageObligationStatus.DUE)
     try:
         # The amount comes only from the agreed terms, in integer agorot.
         with transaction.atomic():  # savepoint: callers are often inside a transaction
@@ -647,11 +662,13 @@ def _create_wage_obligation(assignment):
                 amount=int(wage_amount),
                 currency=wage_currency,
                 due_date=due_date,
-                status=WageObligationStatus.DUE,
+                status=wage_status,
             )
             # A supported day under the reserved balance: Wathb pays the full wage (reserve.payouts), created with it.
-            from reserve import payouts
-            payouts.create_for(obligation)
+            # Never for a placement day: its period is paid as one amount (phase 4).
+            if placement_terms is None:
+                from reserve import payouts
+                payouts.create_for(obligation)
     except IntegrityError as exc:
         if WageObligation.objects.filter(assignment=assignment).exists():
             return  # the same wage, created at the same moment by another request

@@ -1,0 +1,322 @@
+"""Placements, phase 2 (docs/PLACEMENTS.md, section 8): the API for the apps. 404 for everything while
+PLACEMENTS_ENABLED is off (after authentication and permissions, as the phase 1 views).
+
+GET/POST placements/placements/                     the host's placements (business), the visible ones (worker: on the
+                                                     programme's list, by list and by id), all (admin); POST: a draft
+GET/PATCH placements/placements/<id>/               detail; PATCH a draft (host)
+POST     placements/placements/<id>/publish/        host
+POST     placements/placements/<id>/cancel/         host, before the start and before any accepted seat
+POST     placements/placements/<id>/apply/          worker, once
+GET      placements/placements/<id>/applications/   host, admin
+POST     placements/placements/<id>/applications/<app>/offer/ | reject/   host, admin
+POST     placements/placements/<id>/applications/<app>/withdraw/          worker (pending only)
+GET      placements/placements/<id>/seats/          host, admin, the worker (own)
+GET      placements/seats/                          worker: own seats; host: seats on its placements
+GET      placements/seats/<id>/                     parties and admin, with the days
+POST     placements/seats/<id>/accept/ | decline/   worker
+GET      placements/seats/<id>/days/                parties and admin
+"""
+import datetime
+
+from django.db.models import Q
+from rest_framework import serializers, status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.models import Role
+from accounts.permissions import IsBusiness, IsVerifiedBusiness, IsWorker
+from placements import days as day_rules
+from placements import placing
+from placements.api import PlacementsSwitchMixin
+from placements.models import Placement, PlacementApplication, PlacementSeat, Speciality
+from programmes.models import Programme
+from yawmiyati.request_ip import client_ip
+
+NOT_FOUND = {"detail": "غير موجود."}
+
+
+def _refused(exc):
+    body = {"error": exc.code, "detail": exc.detail}
+    if exc.field:
+        body["fields"] = {exc.field: [exc.detail]}
+    return Response(body, status=status.HTTP_400_BAD_REQUEST)
+
+
+class PlacementWriteSerializer(serializers.Serializer):
+    programme = serializers.PrimaryKeyRelatedField(queryset=Programme.objects.all(), required=False)
+    title = serializers.CharField(max_length=300)
+    description = serializers.CharField(allow_blank=True, required=False, default="")
+    speciality = serializers.SlugRelatedField(slug_field="code", queryset=Speciality.objects.filter(active=True),
+                                              allow_null=True, required=False)
+    category = serializers.CharField(max_length=20, required=False, default="OTHER")
+    location_address = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
+    location_city = serializers.CharField(max_length=100, allow_blank=True, required=False, default="")
+    start_date = serializers.DateField()
+    end_date = serializers.DateField()
+    working_weekdays = serializers.ListField(child=serializers.IntegerField(min_value=0, max_value=6), allow_empty=False)
+    start_time = serializers.TimeField()
+    end_time = serializers.TimeField()
+    daily_wage = serializers.IntegerField(min_value=1)
+    seat_count = serializers.IntegerField(min_value=1, max_value=200, required=False, default=1)
+
+
+def _placement_for(user, pk):
+    """The placement as the user may see it, or None: the host its own, the admin any, the worker a visible one or
+    one they applied to or hold a seat in."""
+    if user.role == Role.BUSINESS:
+        return placing.for_host(user.business_profile).filter(pk=pk).first()
+    if user.role == Role.ADMIN:
+        return Placement.objects.select_related("programme", "business", "speciality").filter(pk=pk).first()
+    if user.role == Role.WORKER:
+        return (Placement.objects.select_related("programme", "business", "speciality")
+                .filter(Q(pk__in=placing.visible_to_worker(user).values("pk")) | Q(applications__worker=user)
+                        | Q(seats__worker=user), pk=pk).distinct().first())
+    return None
+
+
+class PlacementListView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if user.role == Role.BUSINESS:
+            qs = placing.for_host(user.business_profile)
+        elif user.role == Role.WORKER:
+            qs = placing.visible_to_worker(user)
+        elif user.role == Role.ADMIN:
+            qs = Placement.objects.select_related("programme", "business", "speciality")
+        else:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        programme = request.query_params.get("programme")
+        if programme and programme.isdigit():
+            qs = qs.filter(programme_id=programme)
+        return Response([placing.placement_json(p, viewer=user) for p in qs.order_by("-created_at")])
+
+    def post(self, request):
+        if not IsVerifiedBusiness().has_permission(request, self):
+            return Response({"detail": "ليس لديك صلاحية للقيام بهذا الإجراء."}, status=status.HTTP_403_FORBIDDEN)
+        ser = PlacementWriteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        values = dict(ser.validated_data)
+        programme = values.pop("programme", None)
+        business = request.user.business_profile
+        if programme is None:  # the host's current placement programme, if it is in exactly one
+            memberships = [m for m in business.programme_memberships.select_related("programme")
+                           if m.programme.is_placement and m.covers(datetime.date.today())]
+            programme = memberships[0].programme if len(memberships) == 1 else None
+        try:
+            placement = placing.create_placement(business, programme, values, request.user, ip=client_ip(request))
+        except placing.PlacementError as exc:
+            return _refused(exc)
+        return Response(placing.placement_json(placement, viewer=request.user), status=status.HTTP_201_CREATED)
+
+
+class PlacementDetailView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        placement = _placement_for(request.user, pk)
+        if placement is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response(placing.placement_json(placement, viewer=request.user))
+
+    def patch(self, request, pk):
+        if request.user.role != Role.BUSINESS:
+            return Response({"detail": "ليس لديك صلاحية للقيام بهذا الإجراء."}, status=status.HTTP_403_FORBIDDEN)
+        placement = _placement_for(request.user, pk)
+        if placement is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        ser = PlacementWriteSerializer(data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        values = dict(ser.validated_data)
+        values.pop("programme", None)
+        try:
+            placing.update_placement(placement, values, request.user, ip=client_ip(request))
+        except placing.PlacementError as exc:
+            return _refused(exc)
+        placement.refresh_from_db()
+        return Response(placing.placement_json(placement, viewer=request.user))
+
+
+class _HostAction(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsBusiness]
+    action = None
+
+    def post(self, request, pk):
+        placement = _placement_for(request.user, pk)
+        if placement is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            if self.action == "publish":
+                placing.publish_placement(placement, request.user, ip=client_ip(request))
+            else:
+                placing.cancel_placement(placement, request.user, reason=str(request.data.get("reason", "")),
+                                         ip=client_ip(request))
+        except placing.PlacementError as exc:
+            return _refused(exc)
+        placement.refresh_from_db()
+        return Response(placing.placement_json(placement, viewer=request.user))
+
+
+class PlacementPublishView(_HostAction):
+    action = "publish"
+
+
+class PlacementCancelView(_HostAction):
+    action = "cancel"
+
+
+class PlacementApplyView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsWorker]
+
+    def post(self, request, pk):
+        placement = placing.visible_to_worker(request.user).filter(pk=pk).first()
+        if placement is None:
+            return Response({"detail": "فرصة العمل غير موجودة أو غير متاحة."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            application = placing.apply(placement, request.user, cover_note=str(request.data.get("cover_note", "")),
+                                        ip=client_ip(request))
+        except placing.PlacementError as exc:
+            code = status.HTTP_409_CONFLICT if exc.code == "already_applied" else status.HTTP_400_BAD_REQUEST
+            return Response({"error": exc.code, "detail": exc.detail}, status=code)
+        return Response(placing.application_json(application), status=status.HTTP_201_CREATED)
+
+
+class PlacementApplicationsView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        if request.user.role not in (Role.BUSINESS, Role.ADMIN):
+            return Response({"detail": "ليس لديك صلاحية للقيام بهذا الإجراء."}, status=status.HTTP_403_FORBIDDEN)
+        placement = _placement_for(request.user, pk)
+        if placement is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        from moderation.blocking import exclude_blocked_applicants
+        rows = exclude_blocked_applicants(placement.applications.select_related("worker__worker_profile"),
+                                          placement.business.user)
+        return Response([placing.application_json(a) for a in rows.order_by("applied_at")])
+
+
+class ApplicationActionView(PlacementsSwitchMixin, APIView):
+    """offer and reject: the host (or the admin); withdraw: the worker."""
+    permission_classes = [IsAuthenticated]
+    action = None
+
+    def post(self, request, pk, app_id):
+        user = request.user
+        if self.action in ("offer", "reject") and user.role not in (Role.BUSINESS, Role.ADMIN):
+            return Response({"detail": "ليس لديك صلاحية للقيام بهذا الإجراء."}, status=status.HTTP_403_FORBIDDEN)
+        if self.action == "withdraw" and user.role != Role.WORKER:
+            return Response({"detail": "ليس لديك صلاحية للقيام بهذا الإجراء."}, status=status.HTTP_403_FORBIDDEN)
+        placement = _placement_for(user, pk)
+        application = (PlacementApplication.objects.select_related("worker__worker_profile", "placement__business")
+                       .filter(pk=app_id, placement=placement).first()) if placement else None
+        if application is None or (self.action == "withdraw" and application.worker_id != user.pk):
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            if self.action == "offer":
+                placing.offer(application, user, ip=client_ip(request))
+            elif self.action == "reject":
+                placing.reject(application, user, ip=client_ip(request))
+            else:
+                placing.withdraw(application, user, ip=client_ip(request))
+        except placing.PlacementError as exc:
+            return _refused(exc)
+        application.refresh_from_db()
+        return Response(placing.application_json(application))
+
+
+class PlacementSeatsView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        placement = _placement_for(request.user, pk)
+        if placement is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        rows = placement.seats.select_related("worker__worker_profile", "placement")
+        if request.user.role == Role.WORKER:
+            rows = rows.filter(worker=request.user)
+        elif request.user.role not in (Role.BUSINESS, Role.ADMIN):
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response([placing.seat_json(s) for s in rows])
+
+
+def _seat_for(user, pk):
+    qs = PlacementSeat.objects.select_related("placement__programme", "placement__business", "worker__worker_profile",
+                                              "application")
+    if user.role == Role.WORKER:
+        return qs.filter(pk=pk, worker=user).first()
+    if user.role == Role.BUSINESS:
+        return qs.filter(pk=pk, placement__business__user=user).first()
+    if user.role == Role.ADMIN:
+        return qs.filter(pk=pk).first()
+    return None
+
+
+class SeatListView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        qs = PlacementSeat.objects.select_related("placement", "worker__worker_profile")
+        if user.role == Role.WORKER:
+            qs = qs.filter(worker=user)
+        elif user.role == Role.BUSINESS:
+            qs = qs.filter(placement__business__user=user)
+        elif user.role != Role.ADMIN:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response([placing.seat_json(s) for s in qs.order_by("-offered_at")])
+
+
+class SeatDetailView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        seat = _seat_for(request.user, pk)
+        if seat is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response(placing.seat_json(seat, with_days=True))
+
+
+class SeatDaysView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        seat = _seat_for(request.user, pk)
+        if seat is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        today = datetime.date.today()
+        return Response({"seat_id": seat.pk, "status": seat.status, "days": day_rules.seat_days(seat),
+                         "next_working_day": (day_rules.next_working_day(seat.placement, today).isoformat()
+                                              if day_rules.next_working_day(seat.placement, today) else None),
+                         "labels": day_rules.DAY_LABELS})
+
+
+class SeatAcceptView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsWorker]
+
+    def post(self, request, pk):
+        seat = _seat_for(request.user, pk)
+        if seat is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            placing.accept(seat, request.user, ip=client_ip(request))
+        except placing.PlacementError as exc:
+            return _refused(exc)
+        seat.refresh_from_db()
+        return Response(placing.seat_json(seat, with_days=True))
+
+
+class SeatDeclineView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsWorker]
+
+    def post(self, request, pk):
+        seat = _seat_for(request.user, pk)
+        if seat is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            application = placing.decline(seat, request.user, ip=client_ip(request))
+        except placing.PlacementError as exc:
+            return _refused(exc)
+        return Response(placing.application_json(application))
