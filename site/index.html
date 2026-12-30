@@ -514,12 +514,6 @@ html[dir="rtl"] .track-btn svg{transform:scaleX(-1)}
 html[lang="ar"] .partner-role{letter-spacing:0}
 .partner-logo{gap:.35rem}
 .partner-logo img{margin-block-end:.4rem}
-/* a text wordmark where there is no logo file: the same height as the featured logos, readable in both themes */
-.wordmark{
-  display:flex;align-items:center;height:60px;margin-block-end:.4rem;
-  font-family:var(--font-en);font-weight:700;font-size:1.65rem;line-height:1.1;letter-spacing:-.01em;
-  color:var(--fg);text-align:center;text-wrap:balance;
-}
 
 /* =========================================================
    FOOTER
@@ -575,9 +569,9 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
   section{padding-block:3.5rem}
   .partners-row{grid-template-columns:1fr;gap:1.5rem}
   .logo-track-featured .partner-logo img{height:48px}
-  .logo-track-featured{gap:1rem}
-  .partners-block{padding-inline:.75rem}
-  .wordmark{height:48px;font-size:1rem;max-width:6em}
+  .logo-track-featured{gap:1.5rem}
+  .partners-block{padding-inline:1rem}
+  .partner-t4p .partner-caption{max-width:6.5em;text-wrap:balance}
   .principles-grid{grid-template-columns:1fr;gap:2.25rem}
   .stats-grid{grid-template-columns:1fr}
   .footer-inner{grid-template-columns:1fr 1fr;gap:1.75rem 2rem}
@@ -1156,8 +1150,9 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           </li>
           <li class="track-item">
             <a class="partner-logo partner-t4p" href="https://techforpalestine.org/projects/wathb-341" target="_blank" rel="noopener">
-              <span class="wordmark" lang="en" dir="ltr">Tech for Palestine</span>
+              <img src="assets/partners/tech-for-palestine.png" width="1080" height="1080" alt="Tech for Palestine" loading="lazy">
               <span class="partner-caption partner-role"><span class="ar">الحاضنة</span><span class="en">Incubator</span></span>
+              <span class="partner-caption" lang="en" dir="ltr">Tech for Palestine</span>
             </a>
           </li>
         </ul>
