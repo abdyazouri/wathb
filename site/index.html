@@ -508,7 +508,7 @@ html[dir="rtl"] .track-btn svg{transform:scaleX(-1)}
   .partner-yalla img{height:40px}
   .partner-quranik img{height:72px}
 }
-.logo-track-featured .partner-logo img{height:88px}
+.logo-track-featured .partner-logo img{height:60px}
 /* dark mode: each logo on its own small white pad, so it stays readable */
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]) .partner-logo img{background:#fff;padding:12px;border-radius:var(--r-sm)}
@@ -516,15 +516,6 @@ html[dir="rtl"] .track-btn svg{transform:scaleX(-1)}
 :root[data-theme="dark"] .partner-logo img{background:#fff;padding:12px;border-radius:var(--r-sm)}
 .partner-name{font-size:1rem;font-weight:700;color:var(--teal-text)}
 .partner-caption{font-size:.8rem;color:var(--fg-muted)}
-
-/* the sponsor's wordmark card, until a logo file replaces it */
-.sponsor-card{
-  background:var(--cream);border:1px solid var(--border);border-radius:var(--r-md);
-  padding:1.25rem 2.5rem;gap:.5rem;
-}
-.wordmark{display:flex;flex-direction:column;align-items:center;line-height:1.15}
-.wordmark-ar{font-family:var(--font-ar);font-size:2rem;font-weight:700;color:var(--teal-text)}
-.wordmark-en{font-family:var(--font-en);font-size:1rem;font-weight:600;letter-spacing:.08em;color:var(--fg-muted)}
 
 /* =========================================================
    FOOTER
@@ -577,6 +568,7 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 @media (max-width:768px){
   section{padding-block:3.5rem}
   .partners-row{grid-template-columns:1fr;gap:1.5rem}
+  .logo-track-featured .partner-logo img{height:48px}
   .principles-grid{grid-template-columns:1fr;gap:2.25rem}
   .stats-grid{grid-template-columns:1fr}
 .footer-inner{flex-direction:column}
@@ -1146,9 +1138,8 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
         <button type="button" class="track-btn track-prev" aria-label="السابق | Previous" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
         <ul class="logo-track logo-track-featured">
           <li class="track-item">
-            <!-- When the logo file exists, replace the .wordmark span with <img src="assets/partners/enbat.webp" alt="إنبات | Enbat"> and keep the caption. -->
-            <div class="partner-logo sponsor-card">
-              <span class="wordmark"><span class="wordmark-ar" lang="ar" dir="rtl">إنبات</span><span class="wordmark-en" lang="en" dir="ltr">Enbat</span></span>
+            <div class="partner-logo partner-enbat">
+              <img src="assets/partners/enbat.svg" width="105" height="32" alt="Enbat" loading="lazy">
               <span class="partner-caption"><span class="ar">رام الله</span><span class="en">Ramallah</span></span>
             </div>
           </li>
