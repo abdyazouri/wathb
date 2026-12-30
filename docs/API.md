@@ -162,6 +162,34 @@ is created in status `PENDING` («recorded») with `due_date` at the end of the 
 payment day by day is refused (`placement_period`) and it is left out of the same-day reminders and the unpaid list.
 Paying by period is phase 4.
 
+Phase 3 (section 9), the same 404 while off:
+
+```
+GET    placements/seats/{id}/absences/            parties and admin: the seat's absent days with their excuses, the
+                                                   unexcused_streak (dates), absence_threshold_days, may_request_termination,
+                                                   end_reason, ended_at, and its termination_requests
+POST   placements/absences/{id}/excuse/           worker, once per absent day: {"kind": ILLNESS | FAMILY | SECURITY | OTHER,
+                                                   "note"?} (400 already_excused, excuse_kind)
+POST   placements/seats/{id}/withdraw/            worker: {"reason"} (required); the seat becomes WITHDRAWN at once
+GET    placements/seats/{id}/termination-requests/ parties and admin
+POST   placements/seats/{id}/termination-requests/ host, {"reason"?}: 201 once the unexcused run reaches the programme's
+                                                   absence_threshold_days (400 below_threshold, request_pending, not_held)
+GET    org/programmes/{id}/termination-requests/  institution API (MANAGER, ME): the requests with the seat's absences and
+                                                   excuses, pseudonyms, can_decide
+POST   org/termination-requests/{id}/approve/ | refuse/   institution API, MANAGER only, {"note"?} (400 not_pending)
+```
+
+A generated day whose hours ended (the placement's end time, Gaza time) with no attendance confirmation and no
+completion becomes **absent**: the scheduled cycle marks it once (`placements.absence.mark_absences`, before the
+supported-day step, so it never gets a completion or a wage); the seat goes on. The seat's days then carry the states
+`ABSENT` («غائب») and `EXCUSED` («غائب بعذر») with an `absence` object. The host can never end a seat: it sends a
+termination request, which a MANAGER of the institution approves or refuses on the «طلبات الإنهاء» page of the
+portal or through the institution API. Approval and a withdrawal both set the seat (TERMINATED, WITHDRAWN) with
+`end_reason` and `ended_at`, stop its days (untouched day records from today on are dropped; recorded days and their
+wages are not touched) and free the seat: the placement accepts another listed worker within `seat_count`. The
+institution's MANAGER and ME members get an email for each request and each withdrawal, under the programme pseudonym.
+The `placements` object of `app/rules/` carries the `excuse_kind` list and the texts `absent` and `excused`.
+
 While on, `GET /api/v1/app/config/` carries `placements_enabled: true`, `GET /api/v1/app/rules/` carries a
 `placements` object (lists, defaults, texts) and the admin programme JSON carries `placements` (the programme's
 kind and settings). Trust has three levels and never a score: `declared`, `document_checked` (per programme, who and
