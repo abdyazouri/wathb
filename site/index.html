@@ -510,6 +510,16 @@ html[dir="rtl"] .track-btn svg{transform:scaleX(-1)}
 :root[data-theme="dark"] .partner-logo img{background:#fff;padding:12px;border-radius:var(--r-sm)}
 .partner-name{font-size:1rem;font-weight:700;color:var(--teal-text)}
 .partner-caption{font-size:.8rem;color:var(--fg-muted)}
+.partner-role{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--teal)}
+html[lang="ar"] .partner-role{letter-spacing:0}
+.partner-logo{gap:.35rem}
+.partner-logo img{margin-block-end:.4rem}
+/* a text wordmark where there is no logo file: the same height as the featured logos, readable in both themes */
+.wordmark{
+  display:flex;align-items:center;height:60px;margin-block-end:.4rem;
+  font-family:var(--font-en);font-weight:700;font-size:1.65rem;line-height:1.1;letter-spacing:-.01em;
+  color:var(--fg);text-align:center;text-wrap:balance;
+}
 
 /* =========================================================
    FOOTER
@@ -565,6 +575,9 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
   section{padding-block:3.5rem}
   .partners-row{grid-template-columns:1fr;gap:1.5rem}
   .logo-track-featured .partner-logo img{height:48px}
+  .logo-track-featured{gap:1rem}
+  .partners-block{padding-inline:.75rem}
+  .wordmark{height:48px;font-size:1rem;max-width:6em}
   .principles-grid{grid-template-columns:1fr;gap:2.25rem}
   .stats-grid{grid-template-columns:1fr}
   .footer-inner{grid-template-columns:1fr 1fr;gap:1.75rem 2rem}
@@ -1124,12 +1137,12 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
 
     <div class="partners-block" role="group" aria-labelledby="sp-h">
       <h2 class="section-heading partners-heading" id="sp-h">
-        <span class="ar">الرعاية</span>
-        <span class="en">Sponsorship</span>
+        <span class="ar">الرعاية والحاضنة</span>
+        <span class="en">Sponsorship and incubator</span>
       </h2>
       <p class="partners-lead">
-        <span class="ar">وَثْب برعاية شركة إنبات (رام الله).</span>
-        <span class="en">Wathb is sponsored by Enbat (Ramallah).</span>
+        <span class="ar">وَثْب برعاية شركة إنبات (رام الله)، وضمن حاضنة <span dir="ltr">Tech for Palestine</span>.</span>
+        <span class="en">Wathb is sponsored by Enbat (Ramallah) and is part of the Tech for Palestine incubator.</span>
       </p>
       <div class="logo-track-wrap">
         <button type="button" class="track-btn track-prev" aria-label="السابق | Previous" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -1137,8 +1150,15 @@ html[lang="ar"] .footer-col h4{letter-spacing:0}
           <li class="track-item">
             <div class="partner-logo partner-enbat">
               <img src="assets/partners/enbat.svg" width="105" height="32" alt="Enbat" loading="lazy">
+              <span class="partner-caption partner-role"><span class="ar">الراعي</span><span class="en">Sponsor</span></span>
               <span class="partner-caption"><span class="ar">رام الله</span><span class="en">Ramallah</span></span>
             </div>
+          </li>
+          <li class="track-item">
+            <a class="partner-logo partner-t4p" href="https://techforpalestine.org/projects/wathb-341" target="_blank" rel="noopener">
+              <span class="wordmark" lang="en" dir="ltr">Tech for Palestine</span>
+              <span class="partner-caption partner-role"><span class="ar">الحاضنة</span><span class="en">Incubator</span></span>
+            </a>
           </li>
         </ul>
         <button type="button" class="track-btn track-next" aria-label="التالي | Next" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
