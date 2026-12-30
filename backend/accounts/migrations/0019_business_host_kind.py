@@ -3,7 +3,7 @@ business is backfilled to PRIVATE_BUSINESS."""
 from django.db import migrations, models
 
 CHOICES = [("PRIVATE_BUSINESS", "منشأة خاصة"), ("COMPANY", "شركة"), ("PROFESSIONAL_OFFICE", "مكتب مهني"),
-           ("ASSOCIATION", "جمعية"), ("MUNICIPALITY", "بلدية"), ("PUBLIC_BODY", "جهة حكومية"), ("OTHER", "أخرى")]
+           ("ASSOCIATION", "جمعية"), ("MUNICIPALITY", "بلدية"), ("PUBLIC_BODY", "جهة عامة"), ("OTHER", "أخرى")]
 
 
 def backfill(apps, schema_editor):

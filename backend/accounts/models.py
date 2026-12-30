@@ -140,7 +140,7 @@ class HostKind(models.TextChoices):
     PROFESSIONAL_OFFICE = "PROFESSIONAL_OFFICE", "مكتب مهني"
     ASSOCIATION = "ASSOCIATION", "جمعية"
     MUNICIPALITY = "MUNICIPALITY", "بلدية"
-    PUBLIC_BODY = "PUBLIC_BODY", "جهة حكومية"
+    PUBLIC_BODY = "PUBLIC_BODY", "جهة عامة"
     OTHER = "OTHER", "أخرى"
 
 

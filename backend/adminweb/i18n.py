@@ -215,7 +215,7 @@ TEXT = {
         "host_kind_about": "يحدده فريق وَثْب عند التوثيق، ويظهر للمؤسسات في حسابها. لا يغيّر أي صلاحية.",
         "host_kind_saved": "حُفظ نوع الجهة المستضيفة لـ«{name}».",
         "host_kinds": {"PRIVATE_BUSINESS": "منشأة خاصة", "COMPANY": "شركة", "PROFESSIONAL_OFFICE": "مكتب مهني",
-                       "ASSOCIATION": "جمعية", "MUNICIPALITY": "بلدية", "PUBLIC_BODY": "جهة حكومية", "OTHER": "أخرى"},
+                       "ASSOCIATION": "جمعية", "MUNICIPALITY": "بلدية", "PUBLIC_BODY": "جهة عامة", "OTHER": "أخرى"},
         "q_title": "المؤهل",
         "q_not_filled": "لم يملأ العامل بيانات مؤهله بعد.",
         "q_labels": {"education": "المستوى التعليمي", "speciality": "التخصص", "graduation_year": "سنة التخرج",

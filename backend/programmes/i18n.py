@@ -72,7 +72,7 @@ TEXT = {
         "f_retention_months": "أشهر متابعة من بقي بعد انتهاء الدعم",
         "host_kind": "نوع الجهة المستضيفة",
         "host_kinds": {"PRIVATE_BUSINESS": "منشأة خاصة", "COMPANY": "شركة", "PROFESSIONAL_OFFICE": "مكتب مهني",
-                       "ASSOCIATION": "جمعية", "MUNICIPALITY": "بلدية", "PUBLIC_BODY": "جهة حكومية", "OTHER": "أخرى"},
+                       "ASSOCIATION": "جمعية", "MUNICIPALITY": "بلدية", "PUBLIC_BODY": "جهة عامة", "OTHER": "أخرى"},
         "q_link": "المؤهل",
         "q_title": "مؤهل العامل",
         "q_data": "ما صرّح به العامل",
