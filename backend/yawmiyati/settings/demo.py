@@ -95,8 +95,9 @@ SMS_OTP_ENABLED = False
 SMS_PHONE_VERIFICATION_REQUIRED = False
 JAWWAL_PAY_AUTOMATIC = False
 PAYMENT_PROVIDER = "jawwal"
-# Placements (docs/PLACEMENTS.md): off on the demo until a sample placement programme exists (phase 9).
-PLACEMENTS_ENABLED = False
+# Placements (docs/PLACEMENTS.md): off unless the demo service sets PLACEMENTS_ENABLED=true; then build_demo.sh also
+# seeds the sample placement programme (seed_placement_demo, phase 9). Document uploads stay off on the demo.
+PLACEMENTS_ENABLED = config("PLACEMENTS_ENABLED", default=False, cast=bool)
 QUALIFICATION_DOCUMENTS_ENABLED = False
 
 # Fingerprints of the fictional list's phone numbers: derived from the secret key, so no extra variable.

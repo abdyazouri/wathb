@@ -194,7 +194,7 @@ fun ExcuseDialog(isLoading: Boolean, onDismiss: () -> Unit, onConfirm: (kind: St
         title = { Text("عذر عن يوم الغياب") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("يراه المنشأة والمؤسسة. اليوم بعذر لا يُحسب في حد الإنهاء.", style = MaterialTheme.typography.bodySmall)
+                Text("تراه المنشأة والمؤسسة. اليوم بعذر لا يُحسب في حد الإنهاء.", style = MaterialTheme.typography.bodySmall)
                 kinds.forEach { (value, label) ->
                     Row(modifier = Modifier.fillMaxWidth().selectable(selected = kind == value, onClick = { kind = value }),
                         verticalAlignment = Alignment.CenterVertically) {

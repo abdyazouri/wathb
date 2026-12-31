@@ -189,7 +189,7 @@ struct ExcuseSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("يراه المنشأة والمؤسسة. اليوم بعذر لا يُحسب في حد الإنهاء.").font(.wathb(14)).foregroundStyle(Brand.muted)
+                Text("تراه المنشأة والمؤسسة. اليوم بعذر لا يُحسب في حد الإنهاء.").font(.wathb(14)).foregroundStyle(Brand.muted)
                 Picker("العذر", selection: $kind) { ForEach(kinds, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.inline).labelsHidden()
                 FormField(label: "ملاحظة قصيرة (اختياري)", text: $note)
                 if let error { Text(error).font(.wathb(14)).foregroundStyle(Brand.error) }
