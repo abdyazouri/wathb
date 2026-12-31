@@ -122,10 +122,11 @@ class NotificationListView(generics.ListAPIView):
 
     def get_queryset(self):
         from moderation.blocking import exclude_blocked_job_notifications
+        from placements.client import notifications_for_client
         qs = Notification.objects.filter(recipient=self.request.user)
         if self.request.user.role == "WORKER":
             qs = exclude_blocked_job_notifications(qs, self.request.user)
-        return qs
+        return notifications_for_client(qs, self.request)  # placement items only for a client that knows placements
 
     def list(self, request, *args, **kwargs):
         from wages.views import auto_acknowledge_provider_payments

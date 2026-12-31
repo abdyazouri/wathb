@@ -16,7 +16,8 @@ class AuditLogView(generics.ListAPIView):
     search_fields = ["action", "model_name", "object_id"]
 
     def get_queryset(self):
-        return AuditEvent.objects.select_related("actor").all()
+        from placements.client import audit_for_client
+        return audit_for_client(AuditEvent.objects.select_related("actor").all(), self.request)  # placement events only for a client that knows placements
 
 
 class RequestIpView(APIView):

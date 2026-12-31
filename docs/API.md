@@ -249,6 +249,15 @@ pending at its due date becomes LATE as in phase 4. The worker is told of every 
 and keeps `report/`. The period pay JSON carries `extension_request`; `app/rules/` carries the `extension_reason` and
 `extension_status` lists and `max_extension_days`.
 
+Phase 7 (section 12, isolation; see `docs/PLACEMENTS_ISOLATION.md`): a client that understands placement items says so
+with the request header `X-Wathb-Placements: 1`. Without it, and always while the setting is off, `assignments/`,
+`wages/`, `disputes/`, `notifications/`, `admin/disputes/stale-wages/`, `admin/workers/{id}/payable-assignments/`,
+`admin/reconciliation/` and `admin/audit-log/` leave out every placement item (a generated day with its records, a
+dispute on it, a notification or an audit event about it or about a placement model). Detail routes by id are not
+filtered. Observer metrics, the pilot summary, the category usage counts and the Fund's category notice leave generated
+days out always; with the setting off the programme ledger leaves them out too, so the institution's responses are
+byte-identical to a database without placement activity.
+
 While on, `GET /api/v1/app/config/` carries `placements_enabled: true`, `GET /api/v1/app/rules/` carries a
 `placements` object (lists, defaults, texts) and the admin programme JSON carries `placements` (the programme's
 kind and settings). Trust has three levels and never a score: `declared`, `document_checked` (per programme, who and

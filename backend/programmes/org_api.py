@@ -359,11 +359,14 @@ class OrgBusinessesView(OrgView):
         for d in ledger.days:
             by_business[d.business_id].append(d)
         due = web.business_due(programme, ledger)  # from fund.daily when Wathb pays
+        from placements.services import enabled as placements_enabled
+        gate = {} if placements_enabled() else {"assignment__job__placement_seat__isnull": True}  # off: a generated day is nowhere
         disputes = Counter(Dispute.objects.filter(assignment__job__programme=programme,
-                                                  status__in=[DisputeStatus.OPEN, DisputeStatus.IN_REVIEW])
+                                                  status__in=[DisputeStatus.OPEN, DisputeStatus.IN_REVIEW], **gate)
                            .values_list("assignment__job__business_id", flat=True))
         job_categories = defaultdict(Counter)
-        for business_id, category in Assignment.objects.filter(job__programme=programme).values_list(
+        task_gate = {} if placements_enabled() else {"job__placement_seat__isnull": True}
+        for business_id, category in Assignment.objects.filter(job__programme=programme, **task_gate).values_list(
                 "job__business_id", "job__category"):
             job_categories[business_id][category] += 1
         memberships = {m.business_id: m for m in programme.memberships.select_related("business")}

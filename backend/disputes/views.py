@@ -25,17 +25,20 @@ class DisputeListCreateView(generics.ListCreateAPIView):
         return DisputeSerializer
 
     def get_queryset(self):
+        from placements.client import for_client
         user = self.request.user
         if user.role == Role.ADMIN:
-            return Dispute.objects.all().select_related("raised_by", "assigned_to", "wage_obligation")
-        if user.role == Role.BUSINESS:
-            return Dispute.objects.filter(
+            qs = Dispute.objects.all().select_related("raised_by", "assigned_to", "wage_obligation")
+        elif user.role == Role.BUSINESS:
+            qs = Dispute.objects.filter(
                 Q(raised_by=user) | Q(assignment__job__business__user=user)
             ).distinct().select_related("raised_by", "assigned_to", "wage_obligation")
-        # A worker sees the disputes they raised and those the business raised about their tasks.
-        return Dispute.objects.filter(
-            Q(raised_by=user) | Q(assignment__worker=user)
-        ).distinct().select_related("raised_by", "assigned_to", "wage_obligation")
+        else:
+            # A worker sees the disputes they raised and those the business raised about their tasks.
+            qs = Dispute.objects.filter(
+                Q(raised_by=user) | Q(assignment__worker=user)
+            ).distinct().select_related("raised_by", "assigned_to", "wage_obligation")
+        return for_client(qs, self.request, "assignment__job__")  # a placement day's dispute only for a client that knows placements
 
     def perform_create(self, serializer):
         """The dispute, its opening event and its audit entry are saved together, or not at all."""

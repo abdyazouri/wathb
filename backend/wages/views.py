@@ -53,6 +53,8 @@ class WageObligationListView(generics.ListAPIView):
             qs = WageObligation.objects.all().select_related("assignment__job", "assignment__worker")
         else:
             return WageObligation.objects.none()
+        from placements.client import for_client
+        qs = for_client(qs, self.request, "assignment__job__")  # a placement day's wage only for a client that knows placements
         status_filter = self.request.query_params.get("status")
         if status_filter:
             qs = qs.filter(status=status_filter)
@@ -495,6 +497,8 @@ class AdminStaleWageListView(APIView):
         ).distinct().prefetch_related("declarations").select_related(
             "assignment", "assignment__worker", "assignment__job", "assignment__job__business"
         )
+        from placements.client import for_client
+        obligations = for_client(obligations, request, "assignment__job__")
         return Response(WageObligationSerializer(obligations, many=True).data)
 
 
