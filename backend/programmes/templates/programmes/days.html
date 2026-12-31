@@ -14,11 +14,11 @@
 </form>
 <div class="frame card" style="padding:0">
 <table>
-  <thead><tr><th scope="col">{{ t.date }}</th><th scope="col">{{ t.business }}</th><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.wage }}</th><th scope="col">{{ t.support_share }}</th><th scope="col">{{ t.proof }}</th></tr></thead>
+  <thead><tr><th scope="col">{{ t.date }}</th><th scope="col">{{ t.business }}</th><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.wage }}</th><th scope="col">{{ t.support_share }}</th><th scope="col">{{ t.proof }}</th>{% if placement_log %}<th scope="col">{{ t.day_state }}</th>{% endif %}</tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><td>{{ r.date }}</td><td>{{ r.business }}</td><td>{{ r.worker }}</td><td>{{ r.wage }}</td><td>{{ r.support }}</td><td><span class="badge {{ r.badge.cls }}">{{ r.badge.text }}</span></td></tr>
-  {% empty %}<tr><td colspan="6">{{ t.empty }}</td></tr>{% endfor %}
+    <tr><td>{{ r.date }}</td><td>{{ r.business }}</td><td>{{ r.worker }}</td><td>{{ r.wage }}</td><td>{{ r.support }}</td><td><span class="badge {{ r.badge.cls }}">{{ r.badge.text }}</span></td>{% if placement_log %}<td>{% if r.state %}<span class="badge {{ r.state.cls }}">{{ r.state.text }}</span>{% endif %}</td>{% endif %}</tr>
+  {% empty %}<tr><td colspan="{% if placement_log %}7{% else %}6{% endif %}">{{ t.empty }}</td></tr>{% endfor %}
   </tbody>
 </table>
 </div>

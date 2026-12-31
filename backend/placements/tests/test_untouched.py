@@ -79,7 +79,7 @@ class PortalAndOrgApiTests(DayBase):
         self.assertIn("فرص العمل الممتدة", self.client.get(reverse("programmes:dashboard")).content.decode())
         self.client.logout()
         sign_in_member(self.client, finance)
-        self.assertEqual(self.client.get(reverse("programmes:placements")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("programmes:placements")).status_code, 200)  # FINANCE reads it since phase 6
         from rest_framework.test import APIClient
         client = APIClient()
         login = client.post("/api/v1/org/auth/login/", {"email": manager.user.email, "password": "Strong-Pass-2026!"}, format="json")

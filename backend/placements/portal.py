@@ -195,6 +195,7 @@ def placements_page(request, member, programme, ctx):
                           "excuses": [{"day": fmt.date(a.work_date), "kind": t["excuse_kinds"].get(a.excuse_kind, a.excuse_kind),
                                        "note": a.excuse_note} for a in absences if a.excused]})
         rows.append({"title": p.title, "host": p.business.legal_name, "dates": fmt.period(p.start_date, p.end_date),
+                     "url": reverse("programmes:placement-detail", args=[p.pk]),
                      "days_per_week": fmt.n(len(p.weekdays)), "wage": fmt.money(p.daily_wage),
                      "seats": f"{fmt.n(sum(1 for s in p.seats.all() if s.status in ('ACCEPTED', 'ACTIVE', 'PAUSED_UNPAID')))} / {fmt.n(p.seat_count)}",
                      "status": t["placement_statuses"].get(p.status, p.status), "seat_rows": seats})
@@ -306,3 +307,158 @@ def extension_requests(request, member, programme, ctx):
                                                           refused=fmt.n(st["refused"]), pending=fmt.n(st["pending"]),
                                                           days=fmt.n(st["days_granted"])))
     return render(request, "programmes/extension_requests.html", ctx)
+
+
+# ── phase 6: the dashboard, the day log, a page per placement, the period statement (section 12) ──
+
+STATE_CLASSES = {"RECORDED": "wait", "VERIFIED": "ack", "OTHER_PROOF": "other", "ABSENT": "dispute", "EXCUSED": "other", "OPEN": "wait"}
+
+
+def dashboard_extras(ctx, programme):
+    """Placement programmes only: recorded and verified as two numbers, seats by status, late period pays, open
+    extension and termination requests, each reachable from the attention list. Nothing for an ordinary programme."""
+    from placements import reporting
+    if not reporting.portal_on(programme):
+        return
+    t, fmt = ctx["t"], ctx["fmt"]
+    n = reporting.dashboard_numbers(programme)
+    seats = " · ".join(f"{t['seat_statuses'].get(k, k)} {fmt.n(v)}" for k, v in sorted(n["seats"].items())) or t["no_seats"]
+    cards = [
+        {"label": t["card_recorded"], "value": fmt.n(n["recorded"]), "sub": t["card_recorded_sub"]},
+        {"label": t["card_p_verified"], "value": fmt.n(n["verified"]), "sub": t["card_p_verified_sub"].format(other=fmt.n(n["other_proof"]))},
+        {"label": t["card_seats"], "value": fmt.n(n["seats_total"]), "sub": seats},
+        {"label": t["card_late_pays"], "value": fmt.n(n["late_pays"]), "sub": t["card_late_pays_sub"]},
+        {"label": t["card_open_extensions"], "value": fmt.n(n["open_extensions"]), "sub": t["card_decide_sub"] if ctx["member"].role == M else t["card_read_sub"]},
+        {"label": t["card_open_terminations"], "value": fmt.n(n["open_terminations"]), "sub": t["card_decide_sub"] if ctx["member"].role == M else t["card_read_sub"]},
+    ]
+    attention = list(ctx.get("attention") or [])
+    if n["late_pays"]:
+        attention.insert(0, (t["att_late_pays"].format(n=fmt.n(n["late_pays"])), reverse("programmes:placements")))
+    if n["open_extensions"]:
+        attention.insert(0, (t["att_extensions"].format(n=fmt.n(n["open_extensions"])), reverse("programmes:extension-requests")))
+    if n["open_terminations"]:
+        attention.insert(0, (t["att_terminations"].format(n=fmt.n(n["open_terminations"])), reverse("programmes:termination-requests")))
+    ret = reporting.retention(programme)
+    ctx.update(cards=cards + ctx["cards"], attention=attention, placement_dashboard=True,
+               recorded_def=t["recorded_verified_def"],
+               retention_line=t["retention_line"].format(retained=fmt.n(ret["retained"]), seats=fmt.n(ret["seats"]), days=fmt.n(ret["days"]),
+                                                         until=fmt.date(ret["window_end"])) if ret["active"] else "")
+
+
+def day_log_extras(ctx, programme, rows):
+    """Placement programmes only: a recorded / verified column with the absence marker on each generated day."""
+    from placements import reporting
+    if not reporting.portal_on(programme):
+        return
+    t = ctx["t"]
+    states = reporting.day_states(programme)
+    for row in rows:
+        state = states.get(row["assignment_id"])
+        row["state"] = {"cls": STATE_CLASSES[state], "text": t["day_states"][state]} if state else None
+    ctx["placement_log"] = True
+
+
+def _seat_rows(programme, t, fmt, placement, by_worker):
+    from placements import days as day_rules
+    from placements import periods
+    seats = []
+    for s in placement.seats.select_related("worker").order_by("offered_at"):
+        day_rows = [{"date": fmt.date(datetime.date.fromisoformat(d["work_date"])), "state": d["state_display"],
+                     "excuse": (t["excuse_kinds"].get(d["absence"]["excuse_kind"], "") + (f" ({d['absence']['excuse_note']})" if d["absence"]["excuse_note"] else ""))
+                     if d["absence"] and d["absence"]["excused"] else "",
+                     "wage_due": fmt.date(datetime.date.fromisoformat(d["wage_due_date"])) if d["wage_due_date"] else ""}
+                    for d in day_rules.seat_days(s)]
+        pays = []
+        for pp in s.period_pays.all():
+            data = periods.period_pay_json(pp, with_days=True)
+            disputes = [d["dispute"] for d in data["days"] if d["dispute"]]
+            if any(d["status"] in ("OPEN", "IN_REVIEW") for d in disputes):
+                dispute = t["dispute_outcomes"]["open"]
+            elif disputes:
+                dispute = t["dispute_outcomes"]["verified" if all(d["outcome"] == "verified" for d in disputes) else "rejected"]
+            else:
+                dispute = ""
+            ext = data["extension_request"]
+            pays.append({"period": fmt.period(pp.period_start, pp.period_end), "n": fmt.n(data["days_count"]),
+                         "amount": fmt.money(pp.total_amount), "due": fmt.date(pp.effective_due_date),
+                         "status": t["period_pay_statuses"].get(pp.status, pp.status),
+                         "late": fmt.date(pp.late_since) if pp.late_since else "", "dispute": dispute,
+                         "extension": f"{t['extension_statuses'].get(ext['status'], ext['status'])} · {fmt.date(datetime.date.fromisoformat(ext['requested_until']))}" if ext else ""})
+        seats.append({"label": worker_label(programme, t, fmt, by_worker.get(s.worker_id), s.worker),
+                      "status": t["seat_statuses"].get(s.status, s.status),
+                      "accepted": fmt.date(s.accepted_at.date()) if s.accepted_at else "",
+                      "ended": fmt.date(s.ended_at.date()) if s.ended_at else "", "end_reason": s.end_reason,
+                      "days": day_rows, "period_pays": pays})
+    return seats
+
+
+@org_page("placements")
+def placement_detail(request, member, programme, ctx, pk):
+    """A page per placement: its seats, each seat's days (state, excuse, wage due date) and its period pays.
+    MANAGER, ME and FINANCE. 404 for a placement of another programme."""
+    _gate()
+    if not services.candidates_available(programme):
+        raise Http404
+    from placements.models import Placement
+    t, fmt = ctx["t"], ctx["fmt"]
+    placement = Placement.objects.filter(pk=pk, programme=programme).select_related("business", "speciality").first()
+    if placement is None:
+        raise Http404
+    by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
+    ctx.update(placement={"title": placement.title, "host": placement.business.legal_name, "dates": fmt.period(placement.start_date, placement.end_date),
+                          "days_per_week": fmt.n(len(placement.weekdays)), "wage": fmt.money(placement.daily_wage),
+                          "hours": f"{placement.start_time:%H:%M} {t['until_word']} {placement.end_time:%H:%M}",
+                          "seat_count": fmt.n(placement.seat_count), "status": t["placement_statuses"].get(placement.status, placement.status),
+                          "speciality": (placement.speciality.name_en if ctx["lang"] == "en" else placement.speciality.name_ar) if placement.speciality else t["q_none"]},
+               seats=_seat_rows(programme, t, fmt, placement, by_worker))
+    return render(request, "programmes/placement_detail.html", ctx)
+
+
+def _statement_context(request, programme, t, fmt):
+    from placements import reporting
+    spans = reporting.period_spans(programme)
+    wanted = request.GET.get("period")
+    chosen = next((s for s in spans if s[0].isoformat() == wanted), spans[-1] if spans else None)
+    statement = reporting.period_statement(programme, *chosen) if chosen else None
+    return spans, chosen, statement
+
+
+@org_page("period_statement")
+def period_statement(request, member, programme, ctx):
+    """«كشف الفترة»: per host for one pay period, verified days, other-proof days, the wages confirmed and the support
+    owed, computed from verified days and the weekly ledger; read only. MANAGER, ME and FINANCE."""
+    _gate()
+    if not services.candidates_available(programme):
+        raise Http404
+    t, fmt = ctx["t"], ctx["fmt"]
+    spans, chosen, st = _statement_context(request, programme, t, fmt)
+    rows = [{"host": r["host"], "verified": fmt.n(r["verified_days"]), "other": fmt.n(r["other_proof_days"]),
+             "capped": fmt.n(r["capped_out_days"]), "wages": fmt.money(r["wages_confirmed"]), "support": fmt.money(r["support_owed"])}
+            for r in (st["rows"] if st else [])]
+    totals = st["totals"] if st else None
+    ctx.update(periods=[{"value": s[0].isoformat(), "label": fmt.period(*s), "current": s == chosen} for s in spans],
+               period_value=chosen[0].isoformat() if chosen else "", period_label=fmt.period(*chosen) if chosen else "",
+               rows=rows, has_rows=bool(rows),
+               totals={"verified": fmt.n(totals["verified_days"]), "other": fmt.n(totals["other_proof_days"]),
+                       "capped": fmt.n(totals["capped_out_days"]), "wages": fmt.money(totals["wages_confirmed"]),
+                       "support": fmt.money(totals["support_owed"])} if totals else None,
+               pay_period=t["pay_periods"][programme.pay_period], rate=fmt.money(programme.support_rate))
+    return render(request, "programmes/period_statement.html", ctx)
+
+
+@org_page("period_statement")
+def period_statement_csv(request, member, programme, ctx):
+    _gate()
+    if not services.candidates_available(programme):
+        raise Http404
+    from programmes.views import _csv_response
+    spans, chosen, st = _statement_context(request, programme, ctx["t"], ctx["fmt"])
+    rows = [(st["start"].isoformat(), st["end"].isoformat(), r["host"], r["verified_days"], r["other_proof_days"], r["capped_out_days"],
+             r["wages_confirmed"], r["support_owed"]) for r in (st["rows"] if st else [])]
+    if st:
+        tt = st["totals"]
+        rows.append((st["start"].isoformat(), st["end"].isoformat(), "TOTAL", tt["verified_days"], tt["other_proof_days"], tt["capped_out_days"],
+                     tt["wages_confirmed"], tt["support_owed"]))
+    return _csv_response(request, member, programme, "period-statement",
+                         ["period_start", "period_end", "host", "verified_days", "other_proof_days", "verified_days_over_cap",
+                          "wages_confirmed_agorot", "support_owed_agorot"], rows)
