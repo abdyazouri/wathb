@@ -37,4 +37,12 @@ urlpatterns = [
     path("period-pays/<int:pk>/confirm/", pa.PeriodPayConfirmView.as_view(), name="placements-period-pay-confirm"),
     path("period-pays/<int:pk>/report/", pa.PeriodPayReportView.as_view(), name="placements-period-pay-report"),
     path("period-pays/<int:pk>/settle/", pa.PeriodPaySettleView.as_view(), name="placements-period-pay-settle"),
+    # phase 5 (section 11)
+    path("period-pays/<int:pk>/extension/", pa.PeriodPayExtensionView.as_view(), name="placements-period-pay-extension"),
+    path("extension-requests/", pa.ExtensionRequestListView.as_view(), name="placements-extension-requests"),
+    path("extension-requests/<int:pk>/", pa.ExtensionRequestDetailView.as_view(), name="placements-extension-request"),
+    path("extension-requests/<int:pk>/approve/", pa.ExtensionAdminDecisionView.as_view(approve=True),
+         name="placements-extension-approve"),
+    path("extension-requests/<int:pk>/reroute/", pa.ExtensionAdminDecisionView.as_view(approve=False),
+         name="placements-extension-reroute"),
 ]

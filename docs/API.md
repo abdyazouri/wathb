@@ -226,6 +226,29 @@ is confirmed or reported once. `extended_until` is the phase 5 hook (an approved
 date). Support owed by the programme still comes from verified days through the weekly ledger, unchanged; see the
 phase 4 pull request about monthly statements.
 
+Phase 5 (section 11), the same 404 while off:
+
+```
+GET/POST placements/period-pays/{id}/extension/   host (POST: {"reason_kind", "requested_until", "note"?}): one request per
+                                                   period pay, before the effective due date, for a date after it and at most
+                                                   14 days later (400 after_due, already_requested, until_not_after, too_long);
+                                                   GET: parties and admin
+GET    placements/extension-requests/             worker: own; host: its; admin: all (?pending=1: the admin's turn)
+GET    placements/extension-requests/{id}/
+POST   placements/extension-requests/{id}/approve/ | reroute/   admin, on a technical request; there is no admin refuse
+GET    org/programmes/{id}/extension-requests/    institution API (MANAGER, ME, FINANCE): every request and decision, Wathb's
+                                                   included, with stats (how many, which host, how many days)
+POST   org/extension-requests/{id}/approve/ | refuse/   institution API, MANAGER only, on a non-technical or rerouted request
+```
+
+Reason kinds: technical (`APP_FAULT`, `WALLET_UNAVAILABLE`, `INTERNET_OUTAGE`, `RECORDING_BLOCKED`), decided by the Wathb
+admin; not technical (`CASH_SHORTAGE`, `ADMIN_DELAY`, `DAYS_DISAGREEMENT`, `OTHER`), decided by a MANAGER of the
+institution. A request the admin finds not technical is rerouted (`REROUTED`) and then decided by the MANAGER. Approval
+calls `periods.extend_due_date` and nothing else moves the date; a refused or pending request leaves it, and a pay still
+pending at its due date becomes LATE as in phase 4. The worker is told of every request and decision with the new date,
+and keeps `report/`. The period pay JSON carries `extension_request`; `app/rules/` carries the `extension_reason` and
+`extension_status` lists and `max_extension_days`.
+
 While on, `GET /api/v1/app/config/` carries `placements_enabled: true`, `GET /api/v1/app/rules/` carries a
 `placements` object (lists, defaults, texts) and the admin programme JSON carries `placements` (the programme's
 kind and settings). Trust has three levels and never a score: `declared`, `document_checked` (per programme, who and

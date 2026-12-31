@@ -1,0 +1,27 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.extensions }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.extensions }}</h1>
+<p class="meta">{{ t.extensions_about }}</p>
+{% if notice %}<div class="ok" role="status">{{ notice }}</div>{% endif %}
+<p class="note">{{ stats_line }} {{ t.extension_max_line }} {{ max_days }}.</p>
+{% for r in rows %}
+<section class="card">
+  <h2>{{ r.title }} <small class="note">· {{ r.host }} · {{ r.worker }} · {{ r.status }}</small></h2>
+  <p class="note">{{ t.period }}: {{ r.period }} · {{ t.amount }}: {{ r.amount }} · {{ t.requested_on }}: {{ r.when }} · {{ t.due_on }}: {{ r.from_due }} {{ t.until_word }} {{ r.until }} ({{ r.days }} {{ t.days_word }})</p>
+  <p>{{ t.reason }}: {{ r.reason }}{% if r.technical %} ({{ t.technical_reason }}){% endif %}{% if r.note %} · {{ r.note }}{% endif %}</p>
+  <p class="note">{{ t.decider }}: {{ r.decider }}{% if r.decided %} · {{ t.decided_on }}: {{ r.decided }}{% endif %}</p>
+  {% if r.can_decide %}
+  <form method="post" class="actions">{% csrf_token %}
+    <input type="hidden" name="request" value="{{ r.id }}">
+    <label for="note-{{ r.id }}">{{ t.decision_note }}</label>
+    <input id="note-{{ r.id }}" type="text" name="note" maxlength="300">
+    <button class="btn" type="submit" name="action" value="approve">{{ t.approve_extension }}</button>
+    <button class="btn ghost" type="submit" name="action" value="refuse">{{ t.refuse_extension }}</button>
+  </form>
+  {% endif %}
+</section>
+{% empty %}<div class="card"><p class="note">{{ t.no_extensions }}</p></div>{% endfor %}
+<p class="foot">{{ t.extensions_foot }}</p>
+<p class="foot">{{ t.privacy_line }}</p>
+{% endblock %}
