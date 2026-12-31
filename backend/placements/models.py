@@ -259,6 +259,8 @@ class PlacementSeat(models.Model):
     offered_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
+    end_reason = models.CharField(max_length=500, blank=True, default="", db_default="",
+                                  help_text="Phase 3: the worker's withdrawal reason or the approved termination.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -267,3 +269,69 @@ class PlacementSeat(models.Model):
 
     def __str__(self):
         return f"Seat of {self.worker_id} in {self.placement_id} ({self.status})"
+
+
+# ── Phase 3: absence, excuse, termination requests, withdrawal (section 9) ────────
+
+class ExcuseKind(models.TextChoices):
+    ILLNESS = "ILLNESS", "مرض"
+    FAMILY = "FAMILY", "ظرف عائلي"
+    SECURITY = "SECURITY", "ظرف أمني أو إغلاق طريق"
+    OTHER = "OTHER", "سبب آخر"
+
+
+class PlacementAbsence(models.Model):
+    """A generated day whose hours ended with no attendance confirmation (placements.absence.mark_absences, from the
+    scheduled cycle, once per day). No wage is ever created for it and the seat goes on. The worker may add one
+    excuse (kind and a short note), which the host and the institution see; an excused day does not count toward
+    the termination threshold."""
+
+    seat = models.ForeignKey(PlacementSeat, on_delete=models.PROTECT, related_name="absences")
+    assignment = models.OneToOneField("assignments.Assignment", on_delete=models.PROTECT, related_name="placement_absence")
+    work_date = models.DateField()
+    marked_at = models.DateTimeField(auto_now_add=True)
+    excuse_kind = models.CharField(max_length=10, choices=ExcuseKind.choices, blank=True, default="", db_default="")
+    excuse_note = models.CharField(max_length=300, blank=True, default="", db_default="")
+    excused_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["work_date", "pk"]
+        constraints = [models.UniqueConstraint(fields=["seat", "work_date"], name="one_absence_per_seat_day")]
+
+    def __str__(self):
+        return f"Absence of seat {self.seat_id} on {self.work_date}"
+
+    @property
+    def excused(self):
+        return bool(self.excuse_kind)
+
+
+class TerminationRequestStatus(models.TextChoices):
+    PENDING = "PENDING", "قيد النظر"
+    APPROVED = "APPROVED", "مقبول"
+    REFUSED = "REFUSED", "مرفوض"
+    CLOSED = "CLOSED", "أُغلق: انتهى المقعد"
+
+
+class TerminationRequest(models.Model):
+    """The host's request to end a seat after absence_threshold_days consecutive absent days without an excuse. It
+    goes to the institution; only a MANAGER of that institution approves or refuses it (placements.ending). The host
+    can never end a seat by itself. absent_days keeps the dates that were counted when the request was sent."""
+
+    seat = models.ForeignKey(PlacementSeat, on_delete=models.PROTECT, related_name="termination_requests")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=500, blank=True, default="", db_default="")
+    absent_days = models.JSONField(default=list, blank=True, help_text="ISO dates of the counted absent days.")
+    status = models.CharField(max_length=10, choices=TerminationRequestStatus.choices,
+                              default=TerminationRequestStatus.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True, default="", db_default="")
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self):
+        return f"Termination request {self.pk} for seat {self.seat_id} ({self.status})"

@@ -185,16 +185,22 @@ def generate_on_accept(seat, now=None):
 # ── what a day is at ─────────────────────────────────────────────────────────────
 
 UPCOMING, ATTENDED, DONE, RECORDED, VERIFIED = "UPCOMING", "ATTENDED", "DONE", "RECORDED", "VERIFIED"
-DAY_LABELS = {UPCOMING: "قادم", ATTENDED: "حضر", DONE: "أتمّ", RECORDED: "مسجَّل", VERIFIED: "موثّق"}
+ABSENT, EXCUSED = "ABSENT", "EXCUSED"  # phase 3 (section 9): no attendance by the end of the hours; with an excuse
+DAY_LABELS = {UPCOMING: "قادم", ATTENDED: "حضر", DONE: "أتمّ", RECORDED: "مسجَّل", VERIFIED: "موثّق",
+              ABSENT: "غائب", EXCUSED: "غائب بعذر"}
 
 
 def day_state(assignment):
     """UPCOMING until the worker confirms attendance, ATTENDED, DONE when the day is marked done, RECORDED once the
-    host confirmed it (its wage exists), VERIFIED when that wage was paid and acknowledged (phase 4)."""
+    host confirmed it (its wage exists), VERIFIED when that wage was paid and acknowledged (phase 4); ABSENT or
+    EXCUSED when its hours ended with no attendance (phase 3)."""
     from assignments.models import AttendanceStatus, CompletionStatus
     wage = getattr(assignment, "wage_obligation", None)
     if wage is not None and wage.status == "VERIFIED_PAID":
         return VERIFIED
+    absence = _absence(assignment)
+    if absence is not None:
+        return EXCUSED if absence.excused else ABSENT
     completion = getattr(assignment, "completion_record", None) if hasattr(assignment, "completion_record") else None
     try:
         completion = assignment.completion_record
@@ -209,17 +215,28 @@ def day_state(assignment):
     return UPCOMING
 
 
+def _absence(assignment):
+    try:
+        return assignment.placement_absence
+    except Exception:
+        return None
+
+
 def seat_days(seat):
-    """The generated days of a seat, oldest first, each with its assignment and state."""
+    """The generated days of a seat, oldest first, each with its assignment, state and, for an absent day, its
+    excuse (placements.absence)."""
     from assignments.models import Assignment
-    rows = (Assignment.objects.filter(job__placement_seat=seat).select_related("job", "wage_obligation")
+    from placements.absence import absence_json
+    rows = (Assignment.objects.filter(job__placement_seat=seat).select_related("job", "wage_obligation", "placement_absence")
             .order_by("job__work_date"))
     out = []
     for task in rows:
         state = day_state(task)
+        absence = _absence(task)
         out.append({"work_date": task.job.work_date.isoformat(), "job_id": str(task.job_id), "assignment_id": str(task.pk),
                     "assignment_status": task.status, "state": state, "state_display": DAY_LABELS[state],
-                    "wage_due_date": task.wage_obligation.due_date.isoformat() if getattr(task, "wage_obligation", None) else None})
+                    "wage_due_date": task.wage_obligation.due_date.isoformat() if getattr(task, "wage_obligation", None) else None,
+                    "absence": absence_json(absence) if absence is not None else None})
     return out
 
 

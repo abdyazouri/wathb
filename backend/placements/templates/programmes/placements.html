@@ -8,9 +8,9 @@
   <h2>{{ p.title }} <small class="note">· {{ p.host }} · {{ p.status }}</small></h2>
   <p class="note">{{ p.dates }} · {{ t.days_per_week }}: {{ p.days_per_week }} · {{ t.daily_wage }}: {{ p.wage }} · {{ t.seats_held }}: {{ p.seats }}</p>
   <div class="frame"><table>
-    <thead><tr><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.seat_status }}</th><th scope="col">{{ t.days_generated }}</th><th scope="col">{{ t.days_attended }}</th><th scope="col">{{ t.days_recorded }}</th></tr></thead>
-    <tbody>{% for s in p.seat_rows %}<tr><td>{{ s.label }}</td><td>{{ s.status }}</td><td>{{ s.generated }}</td><td>{{ s.attended }}</td><td>{{ s.recorded }}</td></tr>
-    {% empty %}<tr><td colspan="5">{{ t.no_seats }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.seat_status }}</th><th scope="col">{{ t.days_generated }}</th><th scope="col">{{ t.days_attended }}</th><th scope="col">{{ t.days_recorded }}</th><th scope="col">{{ t.days_absent }}</th><th scope="col">{{ t.days_excused }}</th></tr></thead>
+    <tbody>{% for s in p.seat_rows %}<tr><td>{{ s.label }}{% if s.end_reason %}<br><small class="note">{{ t.end_reason }}: {{ s.end_reason }}</small>{% endif %}</td><td>{{ s.status }}</td><td>{{ s.generated }}</td><td>{{ s.attended }}</td><td>{{ s.recorded }}</td><td>{{ s.absent }}</td><td>{{ s.excused }}{% if s.excuses %}<br><small class="note">{% for e in s.excuses %}{{ e.day }}: {{ e.kind }}{% if e.note %} ({{ e.note }}){% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</small>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="7">{{ t.no_seats }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% empty %}<div class="card"><p class="note">{{ t.no_placements }}</p></div>{% endfor %}

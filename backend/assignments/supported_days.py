@@ -31,8 +31,10 @@ def due(now=None):
     rows = Assignment.objects.filter(
         job__programme__isnull=False, job__work_date__lte=today,
         status__in=[AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE], completion_record__isnull=True,
-    ).exclude(fund_absence__isnull=False).select_related("job__business__user", "worker")
-    return [a for a in rows if day_end(a.job) <= now]
+    ).exclude(fund_absence__isnull=False).exclude(placement_absence__isnull=False).select_related("job__business__user", "worker")
+    # a generated placement day with no attendance is absent (placements.absence), never opened for completion
+    from placements.absence import is_unattended_placement_day
+    return [a for a in rows if day_end(a.job) <= now and not is_unattended_placement_day(a)]
 
 
 def open_completions(now=None):

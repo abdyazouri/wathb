@@ -10,6 +10,8 @@ the member's role is checked on the server, every view is audited, phones and wa
                                        list of this placement programme; ticking adds them through the eligible-worker
                                        service. In registration order, never ordered by any qualification field.
 Every page answers 404 while PLACEMENTS_ENABLED is off."""
+import datetime
+
 from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -157,7 +159,7 @@ def placements_page(request, member, programme, ctx):
     from programmes.models import EligibleWorker
     by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
     rows = []
-    for p in Placement.objects.filter(programme=programme).select_related("business").prefetch_related("seats__worker").order_by("start_date", "pk"):
+    for p in Placement.objects.filter(programme=programme).select_related("business").prefetch_related("seats__worker", "seats__absences").order_by("start_date", "pk"):
         seats = []
         for s in p.seats.all():
             counts = {"generated": 0, "attended": 0, "recorded": 0}
@@ -165,13 +167,68 @@ def placements_page(request, member, programme, ctx):
                 counts["generated"] += 1
                 counts["attended"] += d["state"] in (day_rules.ATTENDED, day_rules.DONE, day_rules.RECORDED, day_rules.VERIFIED)
                 counts["recorded"] += d["state"] in (day_rules.RECORDED, day_rules.VERIFIED)
+            absences = list(s.absences.all())
             seats.append({"label": worker_label(programme, t, fmt, by_worker.get(s.worker_id), s.worker),
                           "status": t["seat_statuses"].get(s.status, s.status),
                           "generated": fmt.n(counts["generated"]), "attended": fmt.n(counts["attended"]),
-                          "recorded": fmt.n(counts["recorded"])})
+                          "recorded": fmt.n(counts["recorded"]), "absent": fmt.n(len(absences)),
+                          "excused": fmt.n(sum(1 for a in absences if a.excused)),
+                          "end_reason": s.end_reason if s.status in ("WITHDRAWN", "TERMINATED") else "",
+                          "excuses": [{"day": fmt.date(a.work_date), "kind": t["excuse_kinds"].get(a.excuse_kind, a.excuse_kind),
+                                       "note": a.excuse_note} for a in absences if a.excused]})
         rows.append({"title": p.title, "host": p.business.legal_name, "dates": fmt.period(p.start_date, p.end_date),
                      "days_per_week": fmt.n(len(p.weekdays)), "wage": fmt.money(p.daily_wage),
                      "seats": f"{fmt.n(sum(1 for s in p.seats.all() if s.status in ('ACCEPTED', 'ACTIVE', 'PAUSED_UNPAID')))} / {fmt.n(p.seat_count)}",
                      "status": t["placement_statuses"].get(p.status, p.status), "seat_rows": seats})
     ctx.update(rows=rows)
     return render(request, "programmes/placements.html", ctx)
+
+
+# ── phase 3: absences, excuses, termination requests, withdrawals (section 9) ─────
+
+@org_page("requests")
+def termination_requests(request, member, programme, ctx):
+    """«طلبات الإنهاء»: the hosts' requests to end a seat, with the seat's absent days and excuses. MANAGER and ME read;
+    only MANAGER decides (POST action=approve|refuse, request=<id>, note?)."""
+    _gate()
+    if not services.candidates_available(programme):
+        raise Http404
+    t, fmt = ctx["t"], ctx["fmt"]
+    from placements import ending
+    from placements.models import TerminationRequest, TerminationRequestStatus
+    if request.method == "POST":
+        if member.role != M:
+            log(request, "org_decision_denied", role=member.role)
+            return render(request, "programmes/forbidden.html", ctx, status=403)
+        action = request.POST.get("action")
+        req = TerminationRequest.objects.filter(pk=request.POST.get("request", "0") or 0,
+                                                seat__placement__programme=programme).first()
+        if req is None or action not in ("approve", "refuse"):
+            raise Http404
+        try:
+            ending.decide_termination(req, member, action == "approve", note=request.POST.get("note", ""), ip=client_ip(request))
+            request.session["org_notice"] = t["request_approved_done"] if action == "approve" else t["request_refused_done"]
+        except ending.EndingError as exc:
+            request.session["org_notice"] = exc.detail
+        return redirect(reverse("programmes:termination-requests"))
+    ctx["notice"] = request.session.pop("org_notice", None)
+    by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
+    rows = []
+    qs = (TerminationRequest.objects.filter(seat__placement__programme=programme)
+          .select_related("seat__placement__business", "seat__worker", "decided_by").prefetch_related("seat__absences"))
+    for r in qs:
+        seat = r.seat
+        rows.append({
+            "id": r.pk, "title": seat.placement.title, "host": seat.placement.business.legal_name,
+            "worker": worker_label(programme, t, fmt, by_worker.get(seat.worker_id), seat.worker),
+            "absent_days": "، ".join(fmt.date(datetime.date.fromisoformat(d)) for d in (r.absent_days or [])),
+            "n": fmt.n(len(r.absent_days or [])), "reason": r.reason or t["no_reason"],
+            "status": t["request_statuses"].get(r.status, r.status), "when": fmt.date(r.created_at.date()),
+            "pending": r.status == TerminationRequestStatus.PENDING,
+            "decided": (f"{fmt.date(r.decided_at.date())}" + (f" · {r.decision_note}" if r.decision_note else "")) if r.decided_at else "",
+            "seat_status": t["seat_statuses"].get(seat.status, seat.status),
+            "excuses": [{"day": fmt.date(a.work_date), "kind": t["excuse_kinds"].get(a.excuse_kind, a.excuse_kind), "note": a.excuse_note}
+                        for a in seat.absences.all() if a.excused],
+        })
+    ctx.update(rows=rows, can_decide=member.role == M, threshold=fmt.n(programme.absence_threshold_days))
+    return render(request, "programmes/termination_requests.html", ctx)

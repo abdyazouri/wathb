@@ -172,6 +172,7 @@ class OrgPlacementsView(OrgView):
 
     def get(self, request, pk):
         from placements import days as day_rules
+        from placements.absence import absence_json
         from placements.models import Placement
         from placements.services import candidates_available
         programme = self.programme(request, pk)
@@ -179,19 +180,78 @@ class OrgPlacementsView(OrgView):
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
         out = []
-        for p in Placement.objects.filter(programme=programme).select_related("business").prefetch_related("seats").order_by("start_date", "pk"):
+        for p in Placement.objects.filter(programme=programme).select_related("business").prefetch_related("seats__absences").order_by("start_date", "pk"):
             seats = []
             for s in p.seats.all():
                 number, label = _pseudonym(by_worker.get(s.worker_id))
                 seats.append({"id": s.pk, "worker": label, "pseudonym": number, "status": s.status,
                               "status_display": s.get_status_display(),
                               "accepted_at": s.accepted_at.isoformat() if s.accepted_at else None,
+                              "ended_at": s.ended_at.isoformat() if s.ended_at else None, "end_reason": s.end_reason,
+                              "absences": [absence_json(a) for a in s.absences.all()],
                               "days": [{k: d[k] for k in ("work_date", "state", "state_display")} for d in day_rules.seat_days(s)]})
             out.append({"id": p.pk, "title": p.title, "host": p.business.legal_name, "host_kind": p.business.host_kind,
                         "start_date": p.start_date.isoformat(), "end_date": p.end_date.isoformat(),
                         "working_weekdays": p.weekdays, "daily_wage": money(p.daily_wage), "seat_count": p.seat_count,
                         "status": p.status, "status_display": p.get_status_display(), "seat_rows": seats})
         return Response({"programme": {"id": programme.pk, "name": programme.name}, "placements": out})
+
+
+class OrgTerminationRequestsView(OrgView):
+    """GET /api/v1/org/programmes/<id>/termination-requests/ (placements, section 9): the hosts' requests to end a
+    seat, newest first, each with the seat's absent days and their excuses. MANAGER and ME. 404 while
+    PLACEMENTS_ENABLED is off or for a programme that is not a placement programme."""
+    page = "requests"
+    roles = {M, ME}
+
+    def get(self, request, pk):
+        from placements.absence import absence_json
+        from placements.ending import request_json
+        from placements.models import TerminationRequest
+        from placements.services import candidates_available
+        programme = self.programme(request, pk)
+        if programme is None or not candidates_available(programme):
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
+        rows = (TerminationRequest.objects.filter(seat__placement__programme=programme)
+                .select_related("seat__placement__business", "seat__worker").prefetch_related("seat__absences"))
+        out = []
+        for r in rows:
+            data = request_json(r)
+            data.pop("worker_id")
+            number, label = _pseudonym(by_worker.get(r.seat.worker_id))
+            data.update(worker=label, pseudonym=number, host=r.seat.placement.business.legal_name,
+                        seat_status=r.seat.status, absences=[absence_json(a) for a in r.seat.absences.all()],
+                        can_decide=request.user.institution_member.role == M and r.status == "PENDING")
+            out.append(data)
+        return Response({"programme": {"id": programme.pk, "name": programme.name},
+                         "absence_threshold_days": programme.absence_threshold_days, "requests": out})
+
+
+class OrgTerminationDecisionView(OrgView):
+    """POST /api/v1/org/termination-requests/<id>/approve/ | refuse/ {"note"?}: MANAGER only, on a pending request of
+    the member's own institution. Approval ends the seat (TERMINATED) and stops its days; the host and the worker are
+    told. 404 while PLACEMENTS_ENABLED is off."""
+    page = "requests"
+    roles = {M}
+    approve = True
+
+    def post(self, request, pk):
+        from placements import ending
+        from placements.models import TerminationRequest
+        from placements.services import enabled
+        member = request.user.institution_member
+        web.log(request, "org_view", page=self.page, role=member.role, channel="api", decision="approve" if self.approve else "refuse")
+        req = (TerminationRequest.objects.filter(pk=pk, seat__placement__programme__institution=member.institution)
+               .select_related("seat__placement__programme").first()) if enabled() else None
+        if req is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            ending.decide_termination(req, member, self.approve, note=str(request.data.get("note", "")), ip=client_ip(request))
+        except ending.EndingError as exc:
+            return Response({"error": exc.code, "detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+        req.refresh_from_db()
+        return Response(ending.request_json(req))
 
 
 class OrgBusinessesView(OrgView):
