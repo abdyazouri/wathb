@@ -63,7 +63,8 @@ PAGES = [
     ("settings", {M}, "programmes:settings"),
     ("balance", {M, F}, "programmes:balance"),  # «وَثْب يدفع عنكم» programmes only (_context)
     ("candidates", {M}, "programmes:candidates"),  # placement programmes only, while PLACEMENTS_ENABLED (_context)
-    ("placements", {M, ME}, "programmes:placements"),  # the same gate
+    ("placements", {M, ME, F}, "programmes:placements"),  # the same gate; FINANCE too since phase 6 (period pays)
+    ("period_statement", {M, ME, F}, "programmes:period-statement"),  # the same gate
     ("requests", {M, ME}, "programmes:termination-requests"),  # the same gate; only MANAGER decides
     ("extensions", {M, ME, F}, "programmes:extension-requests"),  # the same gate; only MANAGER decides
 ]
@@ -191,7 +192,7 @@ def _context(request, member, programme, programmes, page, t, fmt):
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
                for name, roles, url in PAGES if member.role in roles
                and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))
-               and (name not in ("candidates", "placements", "requests", "extensions") or candidates_available(programme))]
+               and (name not in ("candidates", "placements", "requests", "extensions", "period_statement") or candidates_available(programme))]
     else:  # no programme yet: no page would have anything (/org/ opens «حسابكم جاهز» for every role)
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
                for name, _, url in PAGES if name in ("welcome", "dashboard")]
@@ -509,6 +510,8 @@ def dashboard(request, member, programme, ctx):
              "warn": percent >= 80 and not (support and programme.has_ended)},
         ],
         chart=chart, attention=_attention(t, fmt, ledger, c, support))
+    from placements import portal as placements_portal
+    placements_portal.dashboard_extras(ctx, programme)  # placement programmes only, while PLACEMENTS_ENABLED
     return render(request, "programmes/dashboard.html", ctx)
 
 
@@ -672,8 +675,10 @@ def days(request, member, programme, ctx):
     wathb_pays = payout.wathb_pays(programme)
     rows = [{"date": fmt.date(d.work_date), "business": d.business_name,
              "worker": worker_label(programme, t, fmt, eligible.get(d.worker_id)), "wage": fmt.money(d.wage),
-             "support": _support_cell(t, fmt, programme, d, wathb_pays), "badge": _badge(t, d)}
+             "support": _support_cell(t, fmt, programme, d, wathb_pays), "badge": _badge(t, d), "assignment_id": d.assignment_id}
             for d in result[(page - 1) * DAYS_PER_PAGE: page * DAYS_PER_PAGE]]
+    from placements import portal as placements_portal
+    placements_portal.day_log_extras(ctx, programme, rows)  # the recorded / verified column, placement programmes only
     query = {k: v for k, v in (("filter", chosen if chosen != "all" else ""), ("week", week.isoformat() if week else ""),
                                 ("business", business or "")) if v}
     from urllib.parse import urlencode
@@ -960,9 +965,15 @@ def reports(request, member, programme, ctx):
         months=[{"value": m.isoformat(), "label": f"{MONTHS[ctx['lang']][m.month - 1]} {fmt.n(m.year)}", "current": m == month}
                 for m in months],
         month=month.isoformat() if month else "",
-        month_rows=_report_rows(t, fmt, _report(programme, ledger, month, support), ctx["lang"]) if month else [],
-        final_rows=_report_rows(t, fmt, _report(programme, ledger, None, support), ctx["lang"]) if programme.has_ended else None)
+        month_rows=_report_rows(t, fmt, _report(programme, ledger, month, support), ctx["lang"]) + _placement_report_rows(t, fmt, programme, month) if month else [],
+        final_rows=_report_rows(t, fmt, _report(programme, ledger, None, support), ctx["lang"]) + _placement_report_rows(t, fmt, programme, None) if programme.has_ended else None)
     return render(request, "programmes/reports.html", ctx)
+
+
+def _placement_report_rows(t, fmt, programme, month):
+    """Section 12: the placement rows of a report; nothing for an ordinary programme or while PLACEMENTS_ENABLED is off."""
+    from placements import reporting
+    return reporting.report_rows(t, fmt, programme, month) if reporting.portal_on(programme) else []
 
 
 def _csv_response(request, member, programme, kind, header, rows):
@@ -989,6 +1000,9 @@ def report_summary_csv(request, member, programme, ctx):
             ("support_paid_agorot", r["support_paid"]), ("open_disputes", r["disputes"]),
             ("budget_agorot", programme.support_budget), ("budget_used_agorot", r["budget_used"]),
             ("budget_used_percent", r["budget_percent"])]
+    from placements import reporting
+    if reporting.portal_on(programme):
+        rows += reporting.report_csv_rows(programme, month)
     return _csv_response(request, member, programme, "summary", ["metric", "value"], rows)
 
 
@@ -1021,7 +1035,8 @@ def report_print(request, member, programme, ctx):
     final = programme.has_ended and request.GET.get("final")
     log(request, "org_download", kind="print", programme_id=programme.pk, month=month.isoformat() if month else None)
     ctx.update(title=t["final_report"] if final else f"{t['monthly_report']} · {MONTHS[ctx['lang']][month.month - 1]} {fmt.n(month.year)}" if month else t["monthly_report"],
-               rows=_report_rows(t, fmt, _report(programme, ledger, None if final else month), ctx["lang"]))
+               rows=_report_rows(t, fmt, _report(programme, ledger, None if final else month), ctx["lang"])
+               + _placement_report_rows(t, fmt, programme, None if final else month))
     return render(request, "programmes/print.html", ctx)
 
 

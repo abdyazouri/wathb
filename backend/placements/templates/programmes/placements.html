@@ -5,7 +5,7 @@
 <p class="meta">{{ t.placements_about }}</p>
 {% for p in rows %}
 <section class="card">
-  <h2>{{ p.title }} <small class="note">· {{ p.host }} · {{ p.status }}</small></h2>
+  <h2><a href="{{ p.url }}">{{ p.title }}</a> <small class="note">· {{ p.host }} · {{ p.status }}</small></h2>
   <p class="note">{{ p.dates }} · {{ t.days_per_week }}: {{ p.days_per_week }} · {{ t.daily_wage }}: {{ p.wage }} · {{ t.seats_held }}: {{ p.seats }}</p>
   <div class="frame"><table>
     <thead><tr><th scope="col">{{ t.worker }}</th><th scope="col">{{ t.seat_status }}</th><th scope="col">{{ t.days_generated }}</th><th scope="col">{{ t.days_attended }}</th><th scope="col">{{ t.days_recorded }}</th><th scope="col">{{ t.days_absent }}</th><th scope="col">{{ t.days_excused }}</th></tr></thead>

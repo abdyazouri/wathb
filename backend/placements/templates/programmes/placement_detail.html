@@ -1,0 +1,30 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ placement.title }}{% endblock %}
+{% block content %}
+<p class="note"><a href="{% url 'programmes:placements' %}">{{ t.nav.placements }}</a></p>
+<h1>{{ placement.title }}</h1>
+<p class="meta">{{ placement.host }} · {{ placement.status }} · {{ placement.dates }}</p>
+<section class="card">
+  <p class="note">{{ t.days_per_week }}: {{ placement.days_per_week }} · {{ t.hours }}: {{ placement.hours }} · {{ t.daily_wage }}: {{ placement.wage }} · {{ t.seat_count }}: {{ placement.seat_count }} · {{ t.q_speciality }}: {{ placement.speciality }}</p>
+</section>
+{% for s in seats %}
+<section class="card">
+  <h2>{{ s.label }} <small class="note">· {{ s.status }}{% if s.accepted %} · {{ t.accepted_on }}: {{ s.accepted }}{% endif %}{% if s.ended %} · {{ t.ended_on }}: {{ s.ended }}{% endif %}</small></h2>
+  {% if s.end_reason %}<p class="note">{{ t.end_reason }}: {{ s.end_reason }}</p>{% endif %}
+  <h3 class="note">{{ t.seat_days }}</h3>
+  <div class="frame"><table>
+    <thead><tr><th scope="col">{{ t.date }}</th><th scope="col">{{ t.day_state }}</th><th scope="col">{{ t.excuses }}</th><th scope="col">{{ t.due_on }}</th></tr></thead>
+    <tbody>{% for d in s.days %}<tr><td>{{ d.date }}</td><td>{{ d.state }}</td><td>{{ d.excuse }}</td><td>{{ d.wage_due }}</td></tr>
+    {% empty %}<tr><td colspan="4">{{ t.no_days_yet }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <h3 class="note">{{ t.period_pays }}</h3>
+  <div class="frame"><table>
+    <thead><tr><th scope="col">{{ t.period }}</th><th scope="col">{{ t.days_recorded }}</th><th scope="col">{{ t.amount }}</th><th scope="col">{{ t.due_on }}</th><th scope="col">{{ t.pp_status }}</th><th scope="col">{{ t.late_since }}</th><th scope="col">{{ t.dispute }}</th><th scope="col">{{ t.nav.extensions }}</th></tr></thead>
+    <tbody>{% for pp in s.period_pays %}<tr><td>{{ pp.period }}</td><td>{{ pp.n }}</td><td>{{ pp.amount }}</td><td>{{ pp.due }}</td><td>{{ pp.status }}</td><td>{{ pp.late }}</td><td>{{ pp.dispute }}</td><td>{{ pp.extension }}</td></tr>
+    {% empty %}<tr><td colspan="8">{{ t.no_period_pays }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% empty %}<div class="card"><p class="note">{{ t.no_seats }}</p></div>{% endfor %}
+<p class="foot">{{ t.recorded_verified_def }}</p>
+<p class="foot">{{ t.privacy_line }}</p>
+{% endblock %}

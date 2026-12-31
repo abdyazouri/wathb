@@ -1,0 +1,23 @@
+{% extends "programmes/base.html" %}
+{% block title %}{{ t.nav.period_statement }}{% endblock %}
+{% block content %}
+<h1>{{ t.nav.period_statement }}</h1>
+<p class="meta">{{ t.statement_about }}</p>
+<div class="chips" role="group" aria-label="{{ t.period }}">
+  {% for p in periods %}<a class="chip" href="?period={{ p.value }}" aria-current="{% if p.current %}true{% else %}false{% endif %}">{{ p.label }}</a>{% endfor %}
+</div>
+<section class="card">
+  <h2>{{ period_label }}</h2>
+  <p class="note">{{ t.statement_rate_line }} {{ rate }} · {{ t.f_pay_period }}: {{ pay_period }}</p>
+  <div class="frame"><table>
+    <thead><tr><th scope="col">{{ t.host }}</th><th scope="col">{{ t.card_p_verified }}</th><th scope="col">{{ t.r_p_other }}</th><th scope="col">{{ t.over_cap }}</th><th scope="col">{{ t.wages_confirmed }}</th><th scope="col">{{ t.support_owed }}</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td>{{ r.host }}</td><td>{{ r.verified }}</td><td>{{ r.other }}</td><td>{{ r.capped }}</td><td>{{ r.wages }}</td><td>{{ r.support }}</td></tr>
+    {% empty %}<tr><td colspan="6">{{ t.empty }}</td></tr>{% endfor %}
+    {% if totals %}<tr><th scope="row">{{ t.total }}</th><td>{{ totals.verified }}</td><td>{{ totals.other }}</td><td>{{ totals.capped }}</td><td>{{ totals.wages }}</td><td>{{ totals.support }}</td></tr>{% endif %}</tbody>
+  </table></div>
+  <p style="margin-top:12px"><a class="btn" href="{% url 'programmes:period-statement-csv' %}?period={{ period_value }}">{{ t.download_statement }}</a></p>
+</section>
+<p class="foot">{{ t.statement_split_note }}</p>
+<p class="foot">{{ t.recorded_verified_def }}</p>
+<p class="foot">{{ t.privacy_line }}</p>
+{% endblock %}
