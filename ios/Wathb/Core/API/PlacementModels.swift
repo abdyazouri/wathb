@@ -208,6 +208,8 @@ struct ExtensionRequest: Decodable, Identifiable, Hashable {
     let status: String
     var statusDisplay: String? = nil
     var deciderDisplay: String? = nil
+    /// WATHB or INSTITUTION once decided.
+    var decidedAs: String? = nil
     var decidedAsDisplay: String? = nil
     var decidedAt: String? = nil
     var decisionNote: String? = nil

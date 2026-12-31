@@ -80,7 +80,7 @@ struct HostPeriodPaysSection: View {
                 Text("أجور فرص العمل الممتدة").font(.wathb(17, .medium)).foregroundStyle(Brand.primary)
                 Muted("يُدفع أجر الفترة كاملًا بتحويل واحد ورقم عملية واحد، لا يومًا بيوم.")
                 ForEach(shown) { pp in
-                    PeriodPayCard(pay: pp) {
+                    PeriodPayCard(pay: pp, viewer: .host) {
                         Muted(pp.title)
                         if pp.payable { NavigationLink("تحويل أجر الفترة", value: BusinessRoute.periodPay(pp.id)).buttonStyle(PrimaryButtonStyle()) }
                         else { NavigationLink("تفاصيل الفترة", value: BusinessRoute.periodPay(pp.id)).font(.wathb(14, .medium)) }
@@ -147,7 +147,7 @@ struct PlacementCreateView: View {
                 FormField(label: "الأجر اليومي (بالشيكل)", text: $wage, keyboard: .numberPad, arabicDigits: true)
                 FormField(label: "عدد المقاعد", text: $seats, keyboard: .numberPad, arabicDigits: true)
                 if let w = Int(wage.asciiDigits), w > 0 {
-                    Muted("تقدير شهري للاطلاع فقط: \((w * weekdays.count * 52 / 12).arabic) ₪")
+                    Muted("تقدير شهري للاطلاع: \((w * 100 * weekdays.count * 52 / 12).wholeShekels)").lineLimit(1)
                 }
                 if let error { Text(error).font(.wathb(14)).foregroundStyle(Brand.error) }
                 LoadingButton(title: "حفظ المسودة", loading: busy, action: submit)
@@ -265,8 +265,10 @@ struct HostPlacementView: View {
                     }
                     Divider()
                     Text("المتقدّمون").font(.wathb(17, .medium))
-                    if model.applications.isEmpty { Muted("لا طلبات بعد.") }
-                    ForEach(model.applications) { a in
+                    let applicants = PlacementLogic.applicantsShown(model.applications)
+                    if applicants.isEmpty { Muted("لا طلبات بعد.") }
+                    if PlacementLogic.applicantsUnderSeats(model.applications) > 0 { Muted("من عُرض عليه مقعد يظهر تحت «المقاعد» بحالة مقعده الفعلية.") }
+                    ForEach(applicants) { a in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(alignment: .top) {
                                 Text((a.workerName ?? "").isEmpty ? "عامل" : a.workerName!).font(.wathb(15, .medium))
@@ -370,7 +372,7 @@ struct HostSeatView: View {
                         Divider()
                         Text("أجور الفترات").font(.wathb(17, .medium))
                         ForEach(model.periodPays.sorted { $0.periodStart > $1.periodStart }) { pp in
-                            PeriodPayCard(pay: pp) {
+                            PeriodPayCard(pay: pp, viewer: .host) {
                                 if pp.payable { NavigationLink("تحويل أجر الفترة", value: BusinessRoute.periodPay(pp.id)).buttonStyle(PrimaryButtonStyle()) }
                                 if pp.canAskExtension { Button("طلب تمديد موعد الدفع") { extending = pp }.buttonStyle(OutlineButtonStyle()) }
                                 if pp.status == "DISPUTED" || pp.awaitsWorker { NavigationLink("تفاصيل الفترة", value: BusinessRoute.periodPay(pp.id)).font(.wathb(14, .medium)) }
@@ -442,6 +444,7 @@ final class PeriodPayModel {
 
 struct PeriodPayView: View {
     let periodPayId: Int
+    var viewer: PeriodViewer = .host
     @State private var model = PeriodPayModel()
     @State private var reference = ""
     @State private var confirming = false
@@ -453,31 +456,24 @@ struct PeriodPayView: View {
                 if model.loading {
                     LoadingView().frame(height: 300)
                 } else if let pay = model.pay {
-                    PeriodPayCard(pay: pay)
+                    PeriodPayCard(pay: pay, viewer: viewer)
                     Text("الأيام").font(.wathb(17, .medium))
                     ForEach(pay.days ?? []) { d in
                         HStack {
                             Text(ArabicFormat.date(d.workDate)).font(.wathb(15))
                             Spacer()
-                            Muted("\((d.amountDisplay ?? "").arabicAmount) · \(d.wageStatusDisplay ?? d.wageStatus ?? "")" + (d.dispute.map { " · نزاع: \($0.statusDisplay ?? $0.status)" } ?? ""))
+                            Muted("\(d.amount.shekels) · \(d.wageStatusDisplay ?? d.wageStatus ?? "")" + (d.dispute.map { " · نزاع: \($0.statusDisplay ?? $0.status)" } ?? ""))
                         }
                     }
-                    Divider()
-                    if pay.payable {
+                    // the card above already says the period's state in the viewer's words; only the transfer form follows
+                    if pay.payable, viewer == .host {
+                        Divider()
                         Text("تحويل أجر الفترة").font(.wathb(17, .medium))
-                        let wallet = (pay.payeeWalletLast4 ?? "").isEmpty ? "" : " (•••• \(pay.payeeWalletLast4!.arabicDigits)، \(ArabicFormat.paymentMethod(pay.payeeWalletProvider)))"
+                        let wallet = (pay.payeeWalletLast4 ?? "").isEmpty ? "" : " (\("•••• \(pay.payeeWalletLast4!)".ltrIsolated)، \(ArabicFormat.paymentMethod(pay.payeeWalletProvider)))"
                         Muted("حوّل المبلغ كاملًا من محفظتك إلى محفظة العامل المجمّدة للمقعد\(wallet)، ثم سجّل رقم العملية هنا. يُعلَن الدفع عن أيام الفترة كلها بعملية واحدة.")
                         FormField(label: "رقم العملية", text: $reference)
                         Button("حوّلت أجر الفترة") { confirming = true }.buttonStyle(PrimaryButtonStyle()).disabled(model.busy || reference.isBlank)
                         if pay.canAskExtension { Button("طلب تمديد موعد الدفع") { extending = true }.buttonStyle(OutlineButtonStyle()).disabled(model.busy) }
-                    } else if pay.awaitsWorker {
-                        NoteBox(text: "سُجِّل الدفع برقم العملية \((pay.transactionReference ?? "").arabicDigits). بانتظار تأكيد العامل مرة واحدة عن الفترة كلها.")
-                    } else if pay.status == "DISPUTED" {
-                        NoteBox(text: "أبلغ العامل أن الأجر ناقص أو لم يصل. يحسم مشرف وَثْب نزاع أيام الفترة.", error: true)
-                    } else if pay.status == "VERIFIED" {
-                        NoteBox(text: "أكّد العامل استلام أجر الفترة. أيامها الآن موثّقة.")
-                    } else if pay.status == "OPEN" {
-                        NoteBox(text: "الفترة جارية: يُجمع أجر أيامها المسجَّلة، وتُغلق بعد نهايتها.")
                     }
                 } else {
                     MessageView(message: model.error ?? "غير موجود", isError: true) { Task { await model.load(periodPayId) } }
@@ -495,7 +491,7 @@ struct PeriodPayView: View {
             Button("تأكيد") { model.declare(periodPayId, reference: reference) }
             Button("إلغاء", role: .cancel) {}
         } message: {
-            Text("تؤكد أنك حوّلت \((model.pay?.amountDisplay ?? "").arabicAmount) كاملًا إلى محفظة العامل برقم العملية \(reference.trimmed.arabicDigits). يصل العامل إشعار ليؤكد الاستلام مرة واحدة عن الفترة كلها.")
+            Text("تؤكد أنك حوّلت \((model.pay?.totalAmount ?? 0).shekels) كاملًا إلى محفظة العامل برقم العملية \(reference.trimmed.ltrIsolated). يصل العامل إشعار ليؤكد الاستلام مرة واحدة عن الفترة كلها.")
         }
         .sheet(isPresented: $extending) {
             if let pay = model.pay {
