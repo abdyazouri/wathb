@@ -406,3 +406,74 @@ class PeriodPayDay(models.Model):
 
     def __str__(self):
         return f"Day {self.work_date} in period pay {self.period_pay_id}"
+
+
+# ── Phase 5: extensions of the pay due date (section 11) ─────────────────────────
+
+class ExtensionReason(models.TextChoices):
+    # technical: the Wathb admin decides
+    APP_FAULT = "APP_FAULT", "عطل في تطبيق وَثْب"
+    WALLET_UNAVAILABLE = "WALLET_UNAVAILABLE", "خدمة المحفظة غير متاحة"
+    INTERNET_OUTAGE = "INTERNET_OUTAGE", "انقطاع الإنترنت في المنطقة"
+    RECORDING_BLOCKED = "RECORDING_BLOCKED", "عطل منع التسجيل أو التأكيد"
+    # not technical: a MANAGER of the institution decides
+    CASH_SHORTAGE = "CASH_SHORTAGE", "نقص في السيولة"
+    ADMIN_DELAY = "ADMIN_DELAY", "تأخير إداري لدى الجهة المستضيفة"
+    DAYS_DISAGREEMENT = "DAYS_DISAGREEMENT", "خلاف على عدد الأيام"
+    OTHER = "OTHER", "سبب آخر"
+
+
+TECHNICAL_REASONS = (ExtensionReason.APP_FAULT, ExtensionReason.WALLET_UNAVAILABLE, ExtensionReason.INTERNET_OUTAGE,
+                     ExtensionReason.RECORDING_BLOCKED)
+
+
+class ExtensionStatus(models.TextChoices):
+    PENDING = "PENDING", "قيد النظر"
+    APPROVED = "APPROVED", "مقبول"
+    REFUSED = "REFUSED", "مرفوض"
+    REROUTED = "REROUTED", "محوَّل إلى المؤسسة"
+
+
+class DecidedAs(models.TextChoices):
+    WATHB = "WATHB", "وَثْب"
+    INSTITUTION = "INSTITUTION", "المؤسسة"
+
+
+class PayExtensionRequest(models.Model):
+    """The host's one request to pay a period later than the grace (placements.extensions). A technical reason is
+    decided by the Wathb admin, who may approve or reroute it to the institution, never refuse it; every other
+    reason, and a rerouted one, is decided by a MANAGER of the institution. Approval moves the period pay's
+    effective due date through periods.extend_due_date and nothing else. days_requested and from_due_date are kept
+    for the donor reports (how many, which host, how many days)."""
+
+    period_pay = models.OneToOneField(PeriodPay, on_delete=models.PROTECT, related_name="extension_request")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    reason_kind = models.CharField(max_length=20, choices=ExtensionReason.choices)
+    note = models.CharField(max_length=500, blank=True, default="", db_default="")
+    from_due_date = models.DateField(help_text="The effective due date when the request was made.")
+    requested_until = models.DateField()
+    days_requested = models.PositiveSmallIntegerField(help_text="requested_until minus from_due_date.")
+    status = models.CharField(max_length=10, choices=ExtensionStatus.choices, default=ExtensionStatus.PENDING)
+    rerouted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    rerouted_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    decided_as = models.CharField(max_length=12, choices=DecidedAs.choices, blank=True, default="", db_default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True, default="", db_default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self):
+        return f"Extension request {self.pk} for period pay {self.period_pay_id} ({self.status})"
+
+    @property
+    def technical(self):
+        return self.reason_kind in TECHNICAL_REASONS
+
+    @property
+    def decider(self):
+        """Who decides it now: WATHB for a technical request not yet rerouted, else INSTITUTION."""
+        return DecidedAs.WATHB if self.technical and self.status == ExtensionStatus.PENDING and self.rerouted_at is None \
+            else DecidedAs.INSTITUTION

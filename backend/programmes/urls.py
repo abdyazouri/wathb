@@ -28,6 +28,7 @@ urlpatterns = [
     path("candidates/", portal.candidates, name="candidates"),
     path("placements/", portal.placements_page, name="placements"),
     path("placements/requests/", portal.termination_requests, name="termination-requests"),
+    path("placements/extensions/", portal.extension_requests, name="extension-requests"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("set-password/<str:uidb64>/<str:token>/", views.set_password_view, name="set-password"),

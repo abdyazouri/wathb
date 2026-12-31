@@ -75,20 +75,23 @@ def rules():
 def _placements():
     """What a placement programme reads (section 5) and the qualification lists (section 7), so the apps never
     hardcode 3 days or a month. Per-programme values come with the programme itself (admin API programme_json)."""
-    from placements.models import EducationLevel, ExcuseKind, PeriodPayStatus
+    from placements.models import TECHNICAL_REASONS, EducationLevel, ExcuseKind, ExtensionReason, ExtensionStatus, PeriodPayStatus
     from placements.services import TRUST_LABELS, speciality_options
     from programmes.models import PayPeriod, ProgrammeKind
     return {
         "lists": {"programme_kind": _options(ProgrammeKind.choices), "pay_period": _options(PayPeriod.choices),
                   "education_level": _options(EducationLevel.choices), "speciality": speciality_options(),
                   "trust_level": [{"value": k, "label": v} for k, v in TRUST_LABELS.items()],
-                  "excuse_kind": _options(ExcuseKind.choices), "period_pay_status": _options(PeriodPayStatus.choices)},
+                  "excuse_kind": _options(ExcuseKind.choices), "period_pay_status": _options(PeriodPayStatus.choices),
+                  "extension_reason": [{"value": k, "label": v, "technical": k in TECHNICAL_REASONS} for k, v in ExtensionReason.choices],
+                  "extension_status": _options(ExtensionStatus.choices)},
         "defaults": {"pay_period": PayPeriod.MONTH, "pay_grace_days": 3, "absence_threshold_days": 3,
-                     "daily_hours_cap": 8, "weekly_hours_cap": 45, "retention_months": 3},
+                     "daily_hours_cap": 8, "weekly_hours_cap": 45, "retention_months": 3, "max_extension_days": 14},
         "texts": {"placement_programme": "برنامج تشغيل ممتد", "placement": "فرصة عمل ممتدة", "day": "يوم عمل",
                   "recorded": "مسجَّل", "verified": "موثّق", "pay_period": "فترة الدفع", "grace": "مهلة الدفع",
                   "host": "الجهة المستضيفة", "absent": "غائب", "excused": "غائب بعذر",
-                  "period_pay": "أجر الفترة", "confirm_period": "أكّد استلام أجر الفترة", "report_period": "أبلغ عن مشكلة في الأجر"},
+                  "period_pay": "أجر الفترة", "confirm_period": "أكّد استلام أجر الفترة", "report_period": "أبلغ عن مشكلة في الأجر",
+                  "extension": "طلب تمديد موعد الدفع"},
     }
 
 

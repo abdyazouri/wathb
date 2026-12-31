@@ -641,6 +641,12 @@ def period_pay_json(pp, with_days=False, viewer=None):
             "payee_wallet_last4": (seat.payee_wallet or "")[-4:], "payee_wallet_provider": seat.payee_wallet_provider,
             "late_message": LATE_MESSAGE.format(**_values(pp)) if pp.status == PeriodPayStatus.LATE else "",
             "report_hint": REPORT_HINT if pp.status == PeriodPayStatus.AWAITING_ACK else ""}
+    from placements import extensions
+    try:
+        req = pp.extension_request
+    except Exception:
+        req = None
+    data["extension_request"] = extensions.request_json(req) if req is not None else None
     if with_days:
         rows = []
         for day in pp.days.select_related("wage_obligation"):

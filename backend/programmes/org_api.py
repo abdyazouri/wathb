@@ -263,6 +263,60 @@ class OrgPeriodPaysView(OrgView):
         return Response({"programme": {"id": programme.pk, "name": programme.name}, "period_pays": out})
 
 
+class OrgExtensionRequestsView(OrgView):
+    """GET /api/v1/org/programmes/<id>/extension-requests/ (placements, section 11): every request to extend a pay
+    due date in the programme and its decision, the ones Wathb decided included, with the donor-report counts.
+    MANAGER, ME and FINANCE read; can_decide marks what a MANAGER may decide now. 404 while PLACEMENTS_ENABLED is
+    off or for a programme that is not a placement programme."""
+    page = "extensions"
+    roles = {M, ME, F}
+
+    def get(self, request, pk):
+        from placements import extensions
+        from placements.models import PayExtensionRequest
+        from placements.services import candidates_available
+        programme = self.programme(request, pk)
+        if programme is None or not candidates_available(programme):
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
+        member = request.user.institution_member
+        out = []
+        for r in PayExtensionRequest.objects.filter(period_pay__seat__placement__programme=programme).select_related(
+                "period_pay__seat__placement__business", "period_pay__seat__worker"):
+            data = extensions.request_json(r)
+            number, label = _pseudonym(by_worker.get(r.period_pay.seat.worker_id))
+            data.update(worker=label, pseudonym=number, host=r.period_pay.seat.placement.business.legal_name,
+                        can_decide=member.role == M and r.status in ("PENDING", "REROUTED") and r.decider == "INSTITUTION")
+            out.append(data)
+        return Response({"programme": {"id": programme.pk, "name": programme.name}, "requests": out,
+                         "stats": extensions.stats(programme)})
+
+
+class OrgExtensionDecisionView(OrgView):
+    """POST /api/v1/org/extension-requests/<id>/approve/ | refuse/ {"note"?}: MANAGER only, on a non-technical or
+    rerouted request of the member's own institution. 404 while PLACEMENTS_ENABLED is off."""
+    page = "extensions"
+    roles = {M}
+    approve = True
+
+    def post(self, request, pk):
+        from placements import extensions
+        from placements.models import PayExtensionRequest
+        from placements.services import enabled
+        member = request.user.institution_member
+        web.log(request, "org_view", page=self.page, role=member.role, channel="api", decision="approve" if self.approve else "refuse")
+        req = (PayExtensionRequest.objects.filter(pk=pk, period_pay__seat__placement__programme__institution=member.institution)
+               .select_related("period_pay__seat__placement__programme").first()) if enabled() else None
+        if req is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            extensions.institution_decide(req, member, self.approve, note=str(request.data.get("note", "")), ip=client_ip(request))
+        except extensions.ExtensionError as exc:
+            return Response({"error": exc.code, "detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+        req.refresh_from_db()
+        return Response(extensions.request_json(req))
+
+
 class OrgTerminationDecisionView(OrgView):
     """POST /api/v1/org/termination-requests/<id>/approve/ | refuse/ {"note"?}: MANAGER only, on a pending request of
     the member's own institution. Approval ends the seat (TERMINATED) and stops its days; the host and the worker are

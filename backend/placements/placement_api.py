@@ -30,6 +30,13 @@ POST     placements/period-pays/<id>/declare/       host: {"transaction_referenc
 POST     placements/period-pays/<id>/confirm/       worker: {"password"?}, once for every covered day
 POST     placements/period-pays/<id>/report/        worker: {"category": PAYMENT_NOT_RECEIVED | WAGE_DISPUTED, "description"?}
 POST     placements/period-pays/<id>/settle/        admin: {"action": verify | reject, "review_notes"}, every disputed day
+
+Phase 5 (section 11):
+GET/POST placements/period-pays/<id>/extension/     host (POST: {"reason_kind", "requested_until", "note"?}, once, before the
+                                                     due date); parties and admin (GET)
+GET      placements/extension-requests/             worker: own seats'; host: its; admin: all (?pending=1: the admin's turn)
+GET      placements/extension-requests/<id>/
+POST     placements/extension-requests/<id>/approve/ | reroute/   admin, a technical request (no refuse)
 """
 import datetime
 
@@ -44,10 +51,11 @@ from accounts.permissions import IsAdminRole, IsBusiness, IsVerifiedBusiness, Is
 from placements import absence as absence_rules
 from placements import days as day_rules
 from placements import ending
+from placements import extensions
 from placements import periods
 from placements import placing
 from placements.api import PlacementsSwitchMixin
-from placements.models import PeriodPay, Placement, PlacementAbsence, PlacementApplication, PlacementSeat, Speciality
+from placements.models import PayExtensionRequest, PeriodPay, Placement, PlacementAbsence, PlacementApplication, PlacementSeat, Speciality
 from programmes.models import Programme
 from yawmiyati.request_ip import client_ip
 
@@ -515,3 +523,80 @@ class PeriodPaySettleView(_PeriodPayAction):
     def act(self, request, pp):
         periods.settle(pp, request.user, str(request.data.get("action", "")), str(request.data.get("review_notes", "")),
                        ip=client_ip(request))
+
+
+# ── phase 5: extensions of the pay due date ──────────────────────────────────────
+
+def _extension_requests_for(user):
+    qs = PayExtensionRequest.objects.select_related("period_pay__seat__placement__programme", "period_pay__seat__placement__business",
+                                                    "period_pay__seat__worker")
+    if user.role == Role.WORKER:
+        return qs.filter(period_pay__seat__worker=user)
+    if user.role == Role.BUSINESS:
+        return qs.filter(period_pay__seat__placement__business__user=user)
+    if user.role == Role.ADMIN:
+        return qs
+    return qs.none()
+
+
+class PeriodPayExtensionView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        pp = _period_pays_for(request.user).filter(pk=pk).first()
+        if pp is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        req = PayExtensionRequest.objects.filter(period_pay=pp).first()
+        return Response(extensions.request_json(req) if req else None)
+
+    def post(self, request, pk):
+        if request.user.role != Role.BUSINESS:
+            return Response({"detail": "ليس لديك صلاحية للقيام بهذا الإجراء."}, status=status.HTTP_403_FORBIDDEN)
+        pp = _period_pays_for(request.user).filter(pk=pk).first()
+        if pp is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        until = serializers.DateField(required=False, allow_null=True).run_validation(request.data.get("requested_until")) \
+            if request.data.get("requested_until") not in (None, "") else None
+        try:
+            req = extensions.request_extension(pp, request.user, str(request.data.get("reason_kind", "")), until,
+                                               note=str(request.data.get("note", "")), ip=client_ip(request))
+        except extensions.ExtensionError as exc:
+            return _refused_rule(exc)
+        return Response(extensions.request_json(req), status=status.HTTP_201_CREATED)
+
+
+class ExtensionRequestListView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        qs = _extension_requests_for(request.user)
+        if request.query_params.get("pending") and request.user.role == Role.ADMIN:
+            qs = [r for r in qs if r.status == "PENDING" and r.decider == "WATHB"]
+        return Response([extensions.request_json(r) for r in qs])
+
+
+class ExtensionRequestDetailView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        req = _extension_requests_for(request.user).filter(pk=pk).first()
+        if req is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response(extensions.request_json(req))
+
+
+class ExtensionAdminDecisionView(PlacementsSwitchMixin, APIView):
+    """The Wathb admin: approve, or reroute to the institution. There is no refuse."""
+    permission_classes = [IsAdminRole]
+    approve = True
+
+    def post(self, request, pk):
+        req = _extension_requests_for(request.user).filter(pk=pk).first()
+        if req is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            extensions.admin_decide(req, request.user, self.approve, note=str(request.data.get("note", "")), ip=client_ip(request))
+        except extensions.ExtensionError as exc:
+            return _refused_rule(exc)
+        req.refresh_from_db()
+        return Response(extensions.request_json(req))

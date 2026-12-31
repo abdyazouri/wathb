@@ -250,3 +250,59 @@ def termination_requests(request, member, programme, ctx):
         })
     ctx.update(rows=rows, can_decide=member.role == M, threshold=fmt.n(programme.absence_threshold_days))
     return render(request, "programmes/termination_requests.html", ctx)
+
+
+# ── phase 5: extensions of the pay due date (section 11) ─────────────────────────
+
+@org_page("extensions")
+def extension_requests(request, member, programme, ctx):
+    """«طلبات التمديد»: every request to pay a period later and its decision, Wathb's included. MANAGER, ME and
+    FINANCE read; only MANAGER decides a non-technical or rerouted one (POST action=approve|refuse, request=<id>, note?)."""
+    _gate()
+    if not services.candidates_available(programme):
+        raise Http404
+    t, fmt = ctx["t"], ctx["fmt"]
+    from placements import extensions
+    from placements.models import PayExtensionRequest
+    if request.method == "POST":
+        if member.role != M:
+            log(request, "org_decision_denied", role=member.role)
+            return render(request, "programmes/forbidden.html", ctx, status=403)
+        action = request.POST.get("action")
+        req = PayExtensionRequest.objects.filter(pk=request.POST.get("request", "0") or 0,
+                                                 period_pay__seat__placement__programme=programme).first()
+        if req is None or action not in ("approve", "refuse"):
+            raise Http404
+        try:
+            extensions.institution_decide(req, member, action == "approve", note=request.POST.get("note", ""), ip=client_ip(request))
+            request.session["org_notice"] = t["extension_approved_done"] if action == "approve" else t["extension_refused_done"]
+        except extensions.ExtensionError as exc:
+            request.session["org_notice"] = exc.detail
+        return redirect(reverse("programmes:extension-requests"))
+    ctx["notice"] = request.session.pop("org_notice", None)
+    by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
+    rows = []
+    for r in PayExtensionRequest.objects.filter(period_pay__seat__placement__programme=programme).select_related(
+            "period_pay__seat__placement__business", "period_pay__seat__worker"):
+        pp = r.period_pay
+        decided = ""
+        if r.decided_at:
+            decided = f"{t['decided_as'][r.decided_as]} · {fmt.date(r.decided_at.date())}" + (f" · {r.decision_note}" if r.decision_note else "")
+        elif r.rerouted_at:
+            decided = f"{t['extension_statuses']['REROUTED']} · {fmt.date(r.rerouted_at.date())}"
+        rows.append({
+            "id": r.pk, "title": pp.seat.placement.title, "host": pp.seat.placement.business.legal_name,
+            "worker": worker_label(programme, t, fmt, by_worker.get(pp.seat.worker_id), pp.seat.worker),
+            "period": fmt.period(pp.period_start, pp.period_end), "amount": fmt.money(pp.total_amount),
+            "reason": t["extension_reasons"].get(r.reason_kind, r.reason_kind), "technical": r.technical, "note": r.note,
+            "from_due": fmt.date(r.from_due_date), "until": fmt.date(r.requested_until), "days": fmt.n(r.days_requested),
+            "status": t["extension_statuses"].get(r.status, r.status), "when": fmt.date(r.created_at.date()),
+            "decider": t["deciders"][r.decider], "decided": decided,
+            "can_decide": member.role == M and r.status in ("PENDING", "REROUTED") and r.decider == "INSTITUTION",
+        })
+    st = extensions.stats(programme)["totals"]
+    ctx.update(rows=rows, can_decide=member.role == M, max_days=fmt.n(extensions.MAX_EXTENSION_DAYS),
+               stats_line=t["extension_stats_line"].format(n=fmt.n(st["requests"]), approved=fmt.n(st["approved"]),
+                                                          refused=fmt.n(st["refused"]), pending=fmt.n(st["pending"]),
+                                                          days=fmt.n(st["days_granted"])))
+    return render(request, "programmes/extension_requests.html", ctx)
