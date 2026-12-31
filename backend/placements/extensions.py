@@ -314,6 +314,7 @@ def _email_members(req, key):
 # ── JSON ─────────────────────────────────────────────────────────────────────────
 
 def request_json(req):
+    from placements.days import gaza_iso
     pp = req.period_pay
     return {"id": req.pk, "period_pay_id": pp.pk, "seat_id": pp.seat_id, "placement_id": pp.seat.placement_id,
             "placement_title": pp.seat.placement.title, "business_name": pp.seat.placement.business.legal_name,
@@ -322,8 +323,8 @@ def request_json(req):
             "days_requested": req.days_requested, "status": req.status, "status_display": req.get_status_display(),
             "decider": req.decider if req.status in (ExtensionStatus.PENDING, ExtensionStatus.REROUTED) else "",
             "decider_display": decider_label(req) if req.status in (ExtensionStatus.PENDING, ExtensionStatus.REROUTED) else "",
-            "rerouted_at": req.rerouted_at.isoformat() if req.rerouted_at else None,
+            "rerouted_at": gaza_iso(req.rerouted_at),
             "decided_as": req.decided_as, "decided_as_display": req.get_decided_as_display() if req.decided_as else "",
-            "decided_at": req.decided_at.isoformat() if req.decided_at else None, "decision_note": req.decision_note,
-            "created_at": req.created_at.isoformat(), "effective_due_date": pp.effective_due_date.isoformat(),
+            "decided_at": gaza_iso(req.decided_at), "decision_note": req.decision_note,
+            "created_at": gaza_iso(req.created_at), "effective_due_date": pp.effective_due_date.isoformat(),
             "max_extension_days": MAX_EXTENSION_DAYS}

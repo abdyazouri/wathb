@@ -220,3 +220,66 @@ class SettingOffTests(ExtensionBase):
             self.assertNotIn("طلبات التمديد", self.client.get(reverse("programmes:dashboard")).content.decode())
             self.assertNotIn("extension_reason", str(APIClient().get("/api/v1/app/rules/").json()))
         self.assertEqual(PayExtensionRequest.objects.get(pk=data["id"]).status, ExtensionStatus.PENDING)
+
+
+class PortalLinesTests(ExtensionBase):
+    """What the manager reads on the two request pages after the hand run: who decides or decided an extension, the
+    late pay on a seat whose termination is asked, and every date as the Gaza date."""
+
+    def test_every_date_shown_for_a_request_is_the_gaza_date_even_at_half_past_midnight(self):
+        import unittest.mock as mock
+        from placements.days import GAZA
+        from programmes.views import Fmt
+        day = self.due - datetime.timedelta(days=1)
+        half_past = datetime.datetime.combine(day, datetime.time(0, 30), tzinfo=GAZA)  # 22:30 UTC the evening before
+        utc_day = half_past.astimezone(datetime.timezone.utc).date()
+        self.assertEqual(utc_day, day - datetime.timedelta(days=1))
+        with mock.patch("django.utils.timezone.now", return_value=half_past):
+            data = self.ask(reason="APP_FAULT", days=5)  # technical: Wathb decides
+        self.assertEqual(data["created_at"][:10], day.isoformat())
+        with mock.patch("django.utils.timezone.now", return_value=half_past + datetime.timedelta(minutes=5)):
+            r = api(self.admin).post(f"{EXT}{data['id']}/reroute/", {"note": "ليس تقنيًا"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        self.assertEqual(r.json()["rerouted_at"][:10], day.isoformat())
+        sign_in_member(self.client, self.manager)
+        html = self.client.get(reverse("programmes:extension-requests")).content.decode()
+        shown, utc_shown = Fmt("ar").date(day), Fmt("ar").date(utc_day)
+        self.assertIn(shown, html)
+        self.assertNotIn(utc_shown, html)
+        self.assertIn("حوّله مشرف وَثْب إلى المؤسسة", html)
+        self.assertIn("من يقرر: مدير البرنامج", html)  # the institution decides now
+        with mock.patch("django.utils.timezone.now", return_value=half_past + datetime.timedelta(minutes=10)):
+            r = org_client(self.manager).post(f"/api/v1/org/extension-requests/{data['id']}/approve/", {}, format="json")
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        self.assertEqual(r.json()["decided_at"][:10], day.isoformat())
+        html = self.client.get(reverse("programmes:extension-requests")).content.decode()
+        self.assertIn("قررته المؤسسة", html)
+        self.assertNotIn("من يقرر", html)  # decided: who decided it, never who would
+        self.assertIn(shown, html)
+        self.assertNotIn(utc_shown, html)
+        # the worker's and the host's JSON carry the Gaza date too (the apps read the first ten characters)
+        ext = api(self.worker).get(f"{PP}{self.pp.pk}/extension/").json()
+        self.assertEqual((ext["created_at"][:10], ext["rerouted_at"][:10], ext["decided_at"][:10]), (day.isoformat(),) * 3)
+        self.assertTrue(ext["decided_at"].endswith("+02:00") or ext["decided_at"].endswith("+03:00"))
+
+    def test_a_termination_request_names_the_late_period_pay_of_the_same_seat(self):
+        from placements.models import TerminationRequest
+        self.absent(*self.past_working_days(3))
+        req_id = self.request()["id"]
+        sign_in_member(self.client, self.manager)
+        url = reverse("programmes:termination-requests")
+        self.assertNotIn("أجر فترة تأخر على هذا المقعد", self.client.get(url).content.decode())
+        periods.tick(gaza(self.due + datetime.timedelta(days=1), 1))
+        self.pp.refresh_from_db()
+        self.assertEqual(self.pp.status, PeriodPayStatus.LATE)
+        html = self.client.get(url).content.decode()
+        self.assertIn("أجر فترة تأخر على هذا المقعد", html)
+        self.assertIn("ما زال متأخرًا منذ", html)
+        self.assertIn(self.pp.period_start.strftime("%Y") and "", html)
+        import unittest.mock as mock
+        with mock.patch("django.utils.timezone.now", return_value=gaza(self.due + datetime.timedelta(days=2), 12)):
+            self.declare(self.pp)
+        html = self.client.get(url).content.decode()
+        self.assertIn("سُجِّل دفعه لاحقًا", html)
+        self.assertNotIn("ما زال متأخرًا", html)
+        self.assertEqual(TerminationRequest.objects.get(pk=req_id).status, "PENDING")

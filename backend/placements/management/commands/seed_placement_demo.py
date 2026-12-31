@@ -8,9 +8,10 @@ the /org/ demo programme, the sample programme, the «وَثْب يدفع عنك
 
 Optional environment, for the hand run (never printed): DEMO_PLACEMENT_MANAGER_LOGIN and DEMO_PLACEMENT_MANAGER_PASSWORD
 (a MANAGER of the sample institution who can sign in at /org/login/ and decide requests), DEMO_HOST_PHONE and
-DEMO_HOST_PASSWORD (the association that hosts two of the placements, for the host's phone), DEMO_PLACEMENT_WORKER_PHONE
-and DEMO_PLACEMENT_WORKER_PASSWORD (a listed worker with no seat yet, for the worker's phone). The Wathb admin is the
-existing DEMO_ADMIN_PHONE account. Without a pair, that account keeps an unusable password.
+DEMO_HOST_PASSWORD (the association that hosts three of the placements, for the host's phone),
+DEMO_PLACEMENT_WORKER_PHONE and DEMO_PLACEMENT_WORKER_PASSWORD (the test worker, for the worker's phone: a seat that
+works every day of the week and a period awaiting its confirmation). The Wathb admin is the existing DEMO_ADMIN_PHONE
+account. Without a pair, that account keeps an unusable password.
 """
 import os
 

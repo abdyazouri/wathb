@@ -151,10 +151,11 @@ def unexcused_streak(seat, now=None):
 
 
 def absence_json(a):
+    from placements.days import gaza_iso
     return {"id": a.pk, "seat_id": a.seat_id, "work_date": a.work_date.isoformat(), "marked_at": a.marked_at.isoformat(),
             "excused": a.excused, "excuse_kind": a.excuse_kind or None,
             "excuse_kind_display": a.get_excuse_kind_display() if a.excuse_kind else "",
-            "excuse_note": a.excuse_note, "excused_at": a.excused_at.isoformat() if a.excused_at else None}
+            "excuse_note": a.excuse_note, "excused_at": gaza_iso(a.excused_at)}
 
 
 def _notify(recipient, kind, title, body, related_model, related_id):

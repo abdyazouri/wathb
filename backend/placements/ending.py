@@ -261,22 +261,24 @@ def _notify(recipient, kind, title, body, related_model, related_id):
 # ── JSON ─────────────────────────────────────────────────────────────────────────
 
 def request_json(r):
+    from placements.days import gaza_iso
     seat = r.seat
     return {"id": r.pk, "seat_id": seat.pk, "placement_id": seat.placement_id, "placement_title": seat.placement.title,
             "worker_id": str(seat.worker_id), "status": r.status, "status_display": r.get_status_display(),
-            "reason": r.reason, "absent_days": list(r.absent_days or []), "created_at": r.created_at.isoformat(),
-            "decided_at": r.decided_at.isoformat() if r.decided_at else None, "decision_note": r.decision_note}
+            "reason": r.reason, "absent_days": list(r.absent_days or []), "created_at": gaza_iso(r.created_at),
+            "decided_at": gaza_iso(r.decided_at), "decision_note": r.decision_note}
 
 
 def seat_absences_json(seat, now=None):
     """What the parties see of a seat's absences: each absent day with its excuse, the unexcused run, the programme's
     threshold, whether the host may ask now, and the requests so far."""
+    from placements.days import gaza_iso
     from placements.absence import absence_json
     allowed, streak = may_request_termination(seat, now)
     return {"seat_id": seat.pk, "status": seat.status, "status_display": seat.get_status_display(),
             "absences": [absence_json(a) for a in seat.absences.all()],
             "unexcused_streak": [d.isoformat() for d in streak], "absence_threshold_days": threshold(seat),
             "may_request_termination": allowed, "end_reason": seat.end_reason,
-            "ended_at": seat.ended_at.isoformat() if seat.ended_at else None,
+            "ended_at": gaza_iso(seat.ended_at),
             "termination_requests": [request_json(r) for r in seat.termination_requests.select_related("seat__placement")]}
 

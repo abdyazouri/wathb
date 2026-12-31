@@ -71,7 +71,8 @@ class PostingTests(Base):
         data = r.json()
         self.assertEqual((data["status"], data["seat_count"], data["daily_wage"]), ("DRAFT", 2, 8000))
         self.assertEqual(data["monthly_estimate"]["amount"], round(8000 * 5 * 52 / 12))
-        self.assertIn("تقدير", data["monthly_estimate"]["label"])
+        # 173,333 agorot read as a whole number of shekels with the thousands separator, on one short line
+        self.assertEqual((data["monthly_estimate"]["display"], data["monthly_estimate"]["label"]), ("١٬٧٣٣ ₪", "تقدير شهري للاطلاع"))
         self.assertFalse(hasattr(Placement, "monthly_estimate_amount"))  # computed, never stored
         with ON:
             p = api(self.host_user).post(f"{URL}{data['id']}/publish/")

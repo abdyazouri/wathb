@@ -10,7 +10,7 @@
   <h2>{{ r.title }} <small class="note">· {{ r.host }} · {{ r.worker }} · {{ r.status }}</small></h2>
   <p class="note">{{ t.period }}: {{ r.period }} · {{ t.amount }}: {{ r.amount }} · {{ t.requested_on }}: {{ r.when }} · {{ t.due_on }}: {{ r.from_due }} {{ t.until_word }} {{ r.until }} ({{ r.days }} {{ t.days_word }})</p>
   <p>{{ t.reason }}: {{ r.reason }}{% if r.technical %} ({{ t.technical_reason }}){% endif %}{% if r.note %} · {{ r.note }}{% endif %}</p>
-  <p class="note">{{ t.decider }}: {{ r.decider }}{% if r.decided %} · {{ t.decided_on }}: {{ r.decided }}{% endif %}</p>
+  <p class="note">{{ r.who }}</p>
   {% if r.can_decide %}
   <form method="post" class="actions">{% csrf_token %}
     <input type="hidden" name="request" value="{{ r.id }}">

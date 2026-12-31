@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from observers.audit import client_ip
+from placements.days import gaza_date
 from placements import services
 from placements.models import PeriodPay, PeriodPayStatus, Speciality
 from programmes import ledger as L
@@ -26,6 +27,14 @@ from programmes.models import EligibleWorker, MemberRole
 from programmes.views import log, org_page, worker_label
 
 M, ME = MemberRole.MANAGER, MemberRole.ME
+
+
+def _late_line(t, fmt, pp):
+    """«أجر فترة تأخر على هذا المقعد: الفترة (ما زال متأخرًا منذ …)» or «(سُجِّل دفعه لاحقًا)»."""
+    from placements.models import PeriodPayStatus
+    state = (t["request_late_open"].format(since=fmt.date(pp.late_since)) if pp.status == PeriodPayStatus.LATE
+             else t["request_late_paid"])
+    return t["request_late_line"].format(period=fmt.period(pp.period_start, pp.period_end), state=state)
 
 
 def _gate():
@@ -86,9 +95,9 @@ def qualification(request, member, programme, ctx, pk):
         has_qualification=True, rows=_qualification_rows(t, fmt, q, ctx["lang"]),
         trust={"declared": t["trust_declared"], "proven": t["trust_proven"].format(n=fmt.n(trust["proven_by_work_days"])),
                "checked": check is not None},
-        check={"at": fmt.date(check.checked_at.date()), "by": t["checker"].get(services._checker_role(check.checked_by), ""),
+        check={"at": fmt.date(gaza_date(check.checked_at)), "by": t["checker"].get(services._checker_role(check.checked_by), ""),
                "note": check.note} if check else None,
-        document={"name": q.document_name, "uploaded": fmt.date(q.document_uploaded_at.date()) if q.document_uploaded_at else "",
+        document={"name": q.document_name, "uploaded": fmt.date(gaza_date(q.document_uploaded_at)) if q.document_uploaded_at else "",
                   "url": reverse("programmes:qualification-document", args=[pk])}
         if (q.document and services.documents_enabled()) else None,
         documents_enabled=services.documents_enabled())
@@ -236,7 +245,7 @@ def termination_requests(request, member, programme, ctx):
     by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
     rows = []
     qs = (TerminationRequest.objects.filter(seat__placement__programme=programme)
-          .select_related("seat__placement__business", "seat__worker", "decided_by").prefetch_related("seat__absences"))
+          .select_related("seat__placement__business", "seat__worker", "decided_by").prefetch_related("seat__absences", "seat__period_pays"))
     for r in qs:
         seat = r.seat
         rows.append({
@@ -244,9 +253,11 @@ def termination_requests(request, member, programme, ctx):
             "worker": worker_label(programme, t, fmt, by_worker.get(seat.worker_id), seat.worker),
             "absent_days": "، ".join(fmt.date(datetime.date.fromisoformat(d)) for d in (r.absent_days or [])),
             "n": fmt.n(len(r.absent_days or [])), "reason": r.reason or t["no_reason"],
-            "status": t["request_statuses"].get(r.status, r.status), "when": fmt.date(r.created_at.date()),
+            "status": t["request_statuses"].get(r.status, r.status), "when": fmt.date(gaza_date(r.created_at)),
             "pending": r.status == TerminationRequestStatus.PENDING,
-            "decided": (f"{fmt.date(r.decided_at.date())}" + (f" · {r.decision_note}" if r.decision_note else "")) if r.decided_at else "",
+            "decided": (f"{fmt.date(gaza_date(r.decided_at))}" + (f" · {r.decision_note}" if r.decision_note else "")) if r.decided_at else "",
+            # item 13: a late period pay on the same seat, so the manager decides with both facts
+            "late_line": " · ".join(_late_line(t, fmt, pp) for pp in seat.period_pays.all() if pp.late_since),
             "seat_status": t["seat_statuses"].get(seat.status, seat.status),
             "excuses": [{"day": fmt.date(a.work_date), "kind": t["excuse_kinds"].get(a.excuse_kind, a.excuse_kind), "note": a.excuse_note}
                         for a in seat.absences.all() if a.excused],
@@ -288,19 +299,20 @@ def extension_requests(request, member, programme, ctx):
     for r in PayExtensionRequest.objects.filter(period_pay__seat__placement__programme=programme).select_related(
             "period_pay__seat__placement__business", "period_pay__seat__worker"):
         pp = r.period_pay
-        decided = ""
-        if r.decided_at:
-            decided = f"{t['decided_as'][r.decided_as]} · {fmt.date(r.decided_at.date())}" + (f" · {r.decision_note}" if r.decision_note else "")
-        elif r.rerouted_at:
-            decided = f"{t['extension_statuses']['REROUTED']} · {fmt.date(r.rerouted_at.date())}"
+        if r.decided_at:  # decided: who actually decided it, and when (never «من يقرر» any more)
+            who = f"{t['decided_as'][r.decided_as]} · {fmt.date(gaza_date(r.decided_at))}" + (f" · {r.decision_note}" if r.decision_note else "")
+        elif r.rerouted_at:  # rerouted by Wathb: the institution decides now
+            who = f"{t['rerouted_by_wathb']} · {fmt.date(gaza_date(r.rerouted_at))} · {t['decider']}: {t['deciders'][r.decider]}"
+        else:
+            who = f"{t['decider']}: {t['deciders'][r.decider]}"
         rows.append({
             "id": r.pk, "title": pp.seat.placement.title, "host": pp.seat.placement.business.legal_name,
             "worker": worker_label(programme, t, fmt, by_worker.get(pp.seat.worker_id), pp.seat.worker),
             "period": fmt.period(pp.period_start, pp.period_end), "amount": fmt.money(pp.total_amount),
             "reason": t["extension_reasons"].get(r.reason_kind, r.reason_kind), "technical": r.technical, "note": r.note,
             "from_due": fmt.date(r.from_due_date), "until": fmt.date(r.requested_until), "days": fmt.n(r.days_requested),
-            "status": t["extension_statuses"].get(r.status, r.status), "when": fmt.date(r.created_at.date()),
-            "decider": t["deciders"][r.decider], "decided": decided,
+            "status": t["extension_statuses"].get(r.status, r.status), "when": fmt.date(gaza_date(r.created_at)),
+            "who": who,
             "can_decide": member.role == M and r.status in ("PENDING", "REROUTED") and r.decider == "INSTITUTION",
         })
     st = extensions.stats(programme)["totals"]
@@ -418,8 +430,8 @@ def _seat_rows(programme, t, fmt, placement, by_worker):
                          "extension": f"{t['extension_statuses'].get(ext['status'], ext['status'])} · {fmt.date(datetime.date.fromisoformat(ext['requested_until']))}" if ext else ""})
         seats.append({"label": worker_label(programme, t, fmt, by_worker.get(s.worker_id), s.worker),
                       "status": t["seat_statuses"].get(s.status, s.status),
-                      "accepted": fmt.date(s.accepted_at.date()) if s.accepted_at else "",
-                      "ended": fmt.date(s.ended_at.date()) if s.ended_at else "", "end_reason": s.end_reason,
+                      "accepted": fmt.date(gaza_date(s.accepted_at)) if s.accepted_at else "",
+                      "ended": fmt.date(gaza_date(s.ended_at)) if s.ended_at else "", "end_reason": s.end_reason,
                       "days": day_rows, "period_pays": pays})
     return seats
 

@@ -13,12 +13,15 @@ before, and so on.
 What it creates (counts for a run on or after the 4th of the month):
 - 1 programme: kind PLACEMENT, list eligibility, the institution pays, monthly pay period, 3 grace days, threshold 3.
 - 2 hosts of different kinds: a company and an association. 9 listed workers.
-- 3 placements: P1 at the company, M-3 to the end of M-2 (ended; its seats completed); P2 at the association, from
-  M-3, running; P3 at the association, starting in about ten days (published, not started).
-- 8 seats: P1 three completed (1a, 1b, 1c); P2 one paused for a late pay (2a) and one withdrawn (2b); P3 two accepted
-  and one still offered. P2 keeps one free seat for a live run.
-- Period pays: 8 verified; 1b's M-2 awaiting the worker; 1c's M-2 disputed (reported short); 2a's M-2 late with the
-  seat paused since the day after its due date.
+- 4 placements: P1 at the company, M-3 to the end of M-2 (ended; its seats completed); P2 at the association, from
+  M-3, running; P3 at the association, starting in about ten days (published, not started); P4 at the association,
+  from the first day of M-2, running, working all seven days of the week (so the hand run reaches the day flow on a
+  Friday or a Saturday too).
+- 9 seats: P1 three completed (1a, 1b, 1c); P2 one paused for a late pay (2a) and one withdrawn (2b); P3 two accepted
+  and one still offered; P4 one active (4a), held by the hand run's test worker. P2 keeps one free seat.
+- Period pays: 9 verified; 1b's M-2 awaiting the worker; 1c's M-2 disputed (reported short); 2a's M-2 late with the
+  seat paused since the day after its due date; 4a's M-2 declared by the host and awaiting the test worker, so
+  «تأكيد استلام الأجر» and «أبلغ عن مشكلة في الأجر» can be tried at once (4a's M-1 is paid and confirmed).
 - Extensions: 1a's M-3 pay had a technical request approved by the Wathb admin (then paid within the new date); 2b's
   current unpaid pay has a technical request the admin rerouted, pending with the institution.
 - A pending termination request on 2a after three unexcused absences; two absences on 2b in M-1, one excused.
@@ -42,6 +45,7 @@ HOST_PHONE = "05900620{:02d}"
 WORKER_PHONE = "0590080{:03d}"
 WORKERS = 9
 WORKING = [6, 0, 1, 2, 3]  # Sunday to Thursday
+EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]  # P4: the test worker's seat has a day on Fridays and Saturdays too
 START_TIME, END_TIME = datetime.time(8), datetime.time(14)  # 6 hours a day, 30 a week: under the caps
 SUPPORT = 2000  # agorot per verified day (the institution's share)
 BUDGET = 3_000_000  # agorot
@@ -53,10 +57,12 @@ PLACEMENTS = {  # key: (host index, title, speciality code, daily wage in agorot
     "P1": (0, "مساعد إداري (مثال)", "ADMINISTRATION", 6000, 3),
     "P2": (1, "مرشد زراعي ميداني (مثال)", "SKILLED_TRADES", 7000, 3),
     "P3": (1, "محاسب مساعد (مثال)", "ACCOUNTING", 8000, 3),
+    "P4": (1, "عامل مشتل (مثال)", None, 6500, 1),
 }
+WEEKDAYS_OF = {"P4": EVERY_DAY}  # the others work WORKING
+APPLICANT = 8  # the hand run's test worker: holds P4's seat, and applies to P3 and waits
 # which worker (index) holds which seat
-SEATS = {"1a": 0, "1b": 1, "1c": 2, "2a": 3, "2b": 4, "3a": 5, "3b": 6, "3c": 7}
-APPLICANT = 8  # applies to P3 and waits
+SEATS = {"1a": 0, "1b": 1, "1c": 2, "2a": 3, "2b": 4, "3a": 5, "3b": 6, "3c": 7, "4a": APPLICANT}
 WITHDRAWAL_REASON = "سفر عائلي طارئ (بيانات عرض)"
 TERMINATION_REASON = "غياب متكرر بلا عذر (بيانات عرض)"
 
@@ -107,6 +113,8 @@ class Plan:
         self.p2_end = min(month_end(today + datetime.timedelta(days=60)), self.programme_end)
         self.p3_start = first_working_day(today + datetime.timedelta(days=10))
         self.p3_end = min(self.p3_start + datetime.timedelta(days=60), self.programme_end)
+        self.p4_start = self.m2  # every day works: the first of the month is a working day
+        self.p4_end = self.p2_end
         self.last = today - datetime.timedelta(days=1)  # the last simulated day
         # 2a: absent from the last week of M-2 until the pause (three or more unexcused days in a row)
         self.absent_2a_from = self.e2 - datetime.timedelta(days=6)
@@ -186,11 +194,12 @@ def seed(admin, today=None, logins=None):
     specialities = {s.code: s for s in Speciality.objects.all()}
     placements = {}
     for key, (host, title, speciality, wage, seats) in PLACEMENTS.items():
-        start, end = {"P1": (plan.p1_start, plan.p1_end), "P2": (plan.p2_start, plan.p2_end), "P3": (plan.p3_start, plan.p3_end)}[key]
+        start, end = {"P1": (plan.p1_start, plan.p1_end), "P2": (plan.p2_start, plan.p2_end), "P3": (plan.p3_start, plan.p3_end),
+                      "P4": (plan.p4_start, plan.p4_end)}[key]
         placements[key] = _post(hosts[host], programme, dict(
             title=title, description="فرصة عمل ممتدة للعرض فقط: بيانات وهمية.", speciality=specialities.get(speciality),
             category=HOSTS[host][2], location_address="غزة", location_city="غزة", start_date=start, end_date=end,
-            working_weekdays=WORKING, start_time=START_TIME, end_time=END_TIME, daily_wage=wage, seat_count=seats),
+            working_weekdays=WEEKDAYS_OF.get(key, WORKING), start_time=START_TIME, end_time=END_TIME, daily_wage=wage, seat_count=seats),
             published_on=min(start - datetime.timedelta(days=5), plan.last - datetime.timedelta(days=3)))
 
     story = Story(plan, admin, programme, hosts, workers, placements)
@@ -210,11 +219,12 @@ def _post(host, programme, values, published_on):
 
 
 def _settle_logins(logins, host, workers):
-    """The hand run's accounts: the association (host of P2 and P3) and the one listed worker with no seat, both with
-    the phone and password from the environment. Refuses a number the demo already uses."""
+    """The hand run's accounts: the association (host of P2, P3 and P4) and the test worker (P4's seat, with a period
+    awaiting its confirmation, and an application to P3), both with the phone and password from the environment.
+    Refuses a number the demo already uses."""
     from accounts.consent import CONSENT_VERSION
     from accounts.models import User
-    worker = workers[APPLICANT]  # applied to P3 only; free to take P2's open seat live
+    worker = workers[APPLICANT]
     for role, user in (("host", host.user), ("worker", worker)):
         if role not in logins:
             continue
@@ -239,6 +249,7 @@ class Story:
         self.plan, self.admin, self.programme = plan, admin, programme
         self.hosts, self.workers, self.placements = hosts, workers, placements
         self.seats = {}
+        self.running = {}  # seat key: placement, for the seats whose days the loop plays
         self.references = 0
 
     # ── helpers ──────────────────────────────────────────────────────────────
@@ -331,19 +342,20 @@ class Story:
         offer_day = plan.p1_start - datetime.timedelta(days=2)
         for key in ("1a", "1b", "1c", "2a", "2b"):
             self.apply_offer_accept(key, offer_day)
-        running = {"1a": p1, "1b": p1, "1c": p1, "2a": p2, "2b": p2}
+        self.running = {"1a": p1, "1b": p1, "1c": p1, "2a": p2, "2b": p2}
         events = self.events()
         day = plan.p1_start
         while day <= plan.last:
             days.generate(gaza(day, 7))  # the cycle at the start of the day: states advance, today's days exist
-            if day.weekday() in WORKING:
-                for key, placement in running.items():
-                    seat = self.seat_of(key)
-                    seat.refresh_from_db()
-                    if seat.status != "ACTIVE" or not (placement.start_date <= day <= placement.end_date):
-                        continue
-                    if self.attends(key, day):
-                        self.record(key, day)
+            for key, placement in list(self.running.items()):
+                if day.weekday() not in placement.weekdays:
+                    continue
+                seat = self.seat_of(key)
+                seat.refresh_from_db()
+                if seat.status != "ACTIVE" or not (placement.start_date <= day <= placement.end_date):
+                    continue
+                if self.attends(key, day):
+                    self.record(key, day)
             absence.mark_absences(gaza(day, 15))  # the cycle after the hours ended
             periods.tick(gaza(day, 15))  # periods close, fall late (the seat pauses), remind
             for when, action in events.get(day, []):
@@ -394,7 +406,16 @@ class Story:
         # 2b: the host asks to pay the current period later for a technical reason, the admin reroutes it, the worker withdraws
         on(plan.last - datetime.timedelta(days=1), 16, lambda now: self._extension_rerouted("2b", now))
         on(plan.last, 17, lambda now: ending.withdraw_seat(self.seat_of("2b"), self.worker_of("2b"), WITHDRAWAL_REASON, now=now))
+        # 4a, the test worker: offered and accepted two days before P4 starts; the M-2 pay declared by the host and left
+        # for the worker to confirm or report by hand; the M-1 pay declared and confirmed
+        on(plan.p4_start - datetime.timedelta(days=2), 10, self._seat_4a)
+        on(plan.m1 + datetime.timedelta(days=1), 11, lambda now: self.pay("4a", plan.m2, now.date()))
+        on(plan.m0 + datetime.timedelta(days=1), 11, lambda now: self.pay("4a", plan.m1, now.date(), confirm_on=now.date() + datetime.timedelta(days=1)))
         return ev
+
+    def _seat_4a(self, now):
+        self.apply_offer_accept("4a", now.date())
+        self.running["4a"] = self.placements["P4"]
 
     def _excuse(self, key, day, now):
         from placements import absence
