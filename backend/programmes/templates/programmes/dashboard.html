@@ -3,8 +3,9 @@
 {% block content %}
 <h1>{{ t.nav.dashboard }}</h1>
 <p class="meta">{{ week_line }} · {{ t.updated }}: {{ now }} {{ now_time }}</p>
-<p class="def">{{ t.verified_day_def }}</p>
-{% if placement_dashboard %}<p class="def">{{ recorded_def }}</p>{% if retention_line %}<p class="note">{{ retention_line }}</p>{% endif %}{% endif %}
+{% if placement_dashboard %}<p class="def">{{ recorded_def }}</p>{% if retention_line %}<p class="note">{{ retention_line }}</p>{% endif %}
+<style>.chart.fit .col { flex: 1 1 0; min-width: 28px; } .chart.fit .lab { font-size: 11px; }</style>
+{% else %}<p class="def">{{ t.verified_day_def }}</p>{% endif %}
 <div class="cards">
   {% for c in cards %}
   <div class="card stat">
@@ -17,7 +18,7 @@
 </div>
 <section class="card" aria-labelledby="chart-h">
   <h2 id="chart-h">{{ t.chart_title }}</h2>
-  <div class="chart">
+  <div class="chart{% if placement_dashboard %} fit{% endif %}">
     {% for col in chart %}
     <div class="col" title="{{ col.title }}"><span class="val">{{ col.value }}</span><span class="b" style="height: {{ col.height }}%"></span><span class="lab">{{ col.label }}</span></div>
     {% endfor %}
