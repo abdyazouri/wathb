@@ -359,6 +359,10 @@ data class AssignmentResponse(
     @SerializedName("completion_status") val completionStatus: String? = null,
     // True when the worker pressed «أتممت يوم عملي واطلب أجري».
     @SerializedName("completion_requested_by_worker") val completionRequestedByWorker: Boolean? = null,
+    /** A generated day of a placement seat (docs/PLACEMENTS.md); sent only while the server's placements are on. */
+    @SerializedName("placement_seat_id") val placementSeatId: Int? = null,
+    /** «أتممت يوم عملي» on a placement day, «أتممت يوم عملي واطلب أجري» on an ordinary one; null from older servers. */
+    @SerializedName("completion_label") val completionLabel: String? = null,
 )
 
 // Sent by business when acting on a job application

@@ -1,5 +1,7 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import com.yawmiyati.app.data.admin.AppRules
+import com.yawmiyati.app.data.placements.PlacementsGate
 import com.yawmiyati.app.data.push.HomeTab
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,6 +44,9 @@ fun WorkerMainScreen(
     onLogout: () -> Unit,
     onOpenNotifications: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
+    /** «فرص العمل الممتدة»: shown only while the server's rules say so and the worker has something (PlacementsGate). */
+    onOpenPlacement: (placementId: Int) -> Unit = {},
+    onOpenSeat: (seatId: Int) -> Unit = {},
     blockedBusiness: Boolean = false,
     onBlockedBusinessShown: () -> Unit = {},
     /** A tab to open (from a tapped notification); [onTabOpened] clears it. */
@@ -64,6 +69,8 @@ fun WorkerMainScreen(
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // The server's rules decide whether placements exist at all; then one look at the worker's lists.
+    LaunchedEffect(Unit) { AppRules.refresh(); PlacementsGate.refreshWorker() }
 
     // Back from «حظر هذه المنشأة»: reload the list and the map so its opportunities disappear.
     LaunchedEffect(blockedBusiness) {
@@ -87,8 +94,9 @@ fun WorkerMainScreen(
                     onProfile        = { selectedTab = 3 },
                     onLogout         = {},
                     onNotifications  = onOpenNotifications,
+                    onOpenPlacement  = onOpenPlacement,
                 )
-                1 -> WorkerMyWorkScreen(onManageAssignment = onManageAssignment)
+                1 -> WorkerMyWorkScreen(onManageAssignment = onManageAssignment, onOpenPlacement = onOpenPlacement, onOpenSeat = onOpenSeat)
                 2 -> WorkerMapScreen(onJobClick = onJobClick)
                 3 -> WorkerProfileScreen(
                     onLogout = {

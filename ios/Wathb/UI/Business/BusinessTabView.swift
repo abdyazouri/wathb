@@ -29,6 +29,12 @@ enum BusinessRoute: Hashable {
     case payment(String)
     case profile
     case notifications
+    // «فرص العمل الممتدة» (docs/PLACEMENTS.md, section 14): reached only through gated entry points.
+    case createPlacement
+    case hostPlacement(Int)
+    case hostSeat(Int)
+    /// «أجر الفترة»: one transfer, one transaction number.
+    case periodPay(Int)
 }
 
 /// The path of one tab, so a screen can open another (e.g. «تحويل الأجر» right after confirming the work).
@@ -54,6 +60,10 @@ private struct BusinessStack<Root: View>: View {
                 case .payment(let id): WagePaymentView(wageId: id)
                 case .profile: BusinessProfileView()
                 case .notifications: NotificationsView()
+                case .createPlacement: PlacementCreateView()
+                case .hostPlacement(let id): HostPlacementView(placementId: id)
+                case .hostSeat(let id): HostSeatView(seatId: id)
+                case .periodPay(let id): PeriodPayView(periodPayId: id)
                 }
             }
         }
@@ -76,6 +86,7 @@ struct BusinessJobsView: View {
     @State private var cancelling: Job?
     @State private var cancelReason = ""
     @State private var unread = 0
+    @State private var placements = HostPlacementsModel()
 
     var body: some View {
         ScrollView {
@@ -92,8 +103,10 @@ struct BusinessJobsView: View {
                 } else if let error {
                     MessageView(message: error, isError: true) { Task { await load() } }
                 } else if jobs.isEmpty {
+                    HostPlacementsSection(model: placements)  // nothing while placements are off
                     MessageView(message: "لا توجد فرص عمل منشورة بعد.\nاضغط + لنشر أول فرصة عمل لك.")
                 } else {
+                    HostPlacementsSection(model: placements)
                     ForEach(jobs) { job in
                         jobCard(job)
                             .onAppear { if job.id == jobs.last?.id { Task { await loadMore() } } }
@@ -104,8 +117,9 @@ struct BusinessJobsView: View {
             .padding(16)
         }
         .background(Brand.background)
-        .refreshable { await load() }  // e.g. after the admin approved the business
+        .refreshable { await load(); await placements.load() }  // e.g. after the admin approved the business
         .task { await load() }
+        .task { await AppRules.refresh(); await placements.load() }  // the server's rules decide whether placements exist
         .navigationTitle("وَثْب")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

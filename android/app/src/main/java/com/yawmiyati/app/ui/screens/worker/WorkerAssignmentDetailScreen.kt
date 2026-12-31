@@ -1,5 +1,9 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import com.yawmiyati.app.data.placements.PlacementErrors
+import com.yawmiyati.app.data.placements.isPlacementDay
+import com.yawmiyati.app.ui.screens.placements.NoteBox
+import com.yawmiyati.app.ui.screens.placements.PlacementBadge
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -64,6 +68,8 @@ fun WorkerAssignmentDetailScreen(
     businessPhone: String = "",
     assignmentStatus: String = "",
     onBack: () -> Unit,
+    /** A generated day of a placement seat: its wage is confirmed by period from the seat's screen. */
+    onOpenSeat: (seatId: Int) -> Unit = {},
     viewModel: WorkerAssignmentDetailViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -214,6 +220,7 @@ fun WorkerAssignmentDetailScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (assignment?.isPlacementDay == true) PlacementBadge()
                         when (status) {
                             "OFFERED" -> {
                                 Text("اختارك صاحب العمل — أكّد حضورك من «طلباتي»", style = MaterialTheme.typography.bodyLarge)
@@ -241,12 +248,19 @@ fun WorkerAssignmentDetailScreen(
                                         onFinish = { hours, notes -> viewModel.submitCompletion(assignmentId, hours, notes) },
                                         onConfirmCompletion = { viewModel.confirmCompletion(assignmentId) },
                                         onDisputeCompletion = { viewModel.disputeCompletion(assignmentId) },
+                                        finishLabel = current?.completionLabel?.takeIf { it.isNotBlank() } ?: DEFAULT_FINISH_LABEL,
                                     )
                                 }
                             }
                             "COMPLETED" -> {
                                 val wage = wages
-                                if (wage != null && wage.status == "AWAITING_ACK") {
+                                val seatId = assignment?.placementSeatId
+                                if (seatId != null) {
+                                    // Never «تأكيد الاستلام» or «اعتراض» day by day: the period is confirmed once from the seat.
+                                    Text("✓ سُجِّل يوم العمل", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.tertiary)
+                                    NoteBox(PlacementErrors.PERIOD_ONLY)
+                                    Button(onClick = { onOpenSeat(seatId) }, modifier = Modifier.fillMaxWidth()) { Text("أجور الفترات من صفحة المقعد") }
+                                } else if (wage != null && wage.status == "AWAITING_ACK") {
                                     Text("تأكيد استلام الأجر", style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         wage.amountDisplay.toArabicAmountDisplay(),

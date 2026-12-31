@@ -1,5 +1,6 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import com.yawmiyati.app.ui.screens.placements.WorkerPlacementsSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +72,7 @@ fun WorkerHomeScreen(
     onProfile: () -> Unit,
     onLogout: () -> Unit,
     onNotifications: () -> Unit = {},
+    onOpenPlacement: (placementId: Int) -> Unit = {},
     jobsViewModel: JobsViewModel = viewModel(),
     notificationsViewModel: NotificationsViewModel = viewModel()
 ) {
@@ -112,10 +114,11 @@ fun WorkerHomeScreen(
                 onRefresh = { jobsViewModel.refresh() },
                 modifier = Modifier.padding(padding)
             ) {
-                PullableState { EmptyState(
-                    message = "لا توجد فرص عمل متاحة حالياً",
-                    modifier = Modifier.fillMaxSize()
-                ) }
+                PullableState { Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    WorkerPlacementsSection(onOpen = onOpenPlacement)  // nothing while placements are off or not the worker's
+                    EmptyState(message = "لا توجد فرص عمل متاحة حالياً", modifier = Modifier.fillMaxSize())
+                } }
             }
 
             is JobsUiState.Error   -> Refreshable(
@@ -165,6 +168,7 @@ fun WorkerHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item { Spacer(Modifier.height(8.dp)) }
+                        item { WorkerPlacementsSection(onOpen = onOpenPlacement) }
                         items(state.jobs) { job ->
                             JobCard(job = job, onClick = { onJobClick(job.id) })
                         }

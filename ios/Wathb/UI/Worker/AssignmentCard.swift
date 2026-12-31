@@ -13,6 +13,8 @@ struct AssignmentCard: View {
     @State private var disputeReason = ""
 
     private var a: Assignment { assignment }
+    /// The server's completion_label: «أتممت يوم عملي» on a placement day (its wage comes with the period).
+    private var finishLabel: String { a.completionLabel.flatMap { $0.isEmpty ? nil : $0 } ?? "أتممت يوم عملي واطلب أجري" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -35,7 +37,7 @@ struct AssignmentCard: View {
             actions
         }
         .card()
-        .alert("أتممت يوم عملي واطلب أجري", isPresented: $confirmRequest) {
+        .alert(finishLabel, isPresented: $confirmRequest) {
             Button("إرسال الطلب") { model.requestWage(a) }
             Button("إلغاء", role: .cancel) {}
         } message: {
@@ -97,7 +99,10 @@ struct AssignmentCard: View {
             .disabled(model.busy)
 
         case "COMPLETED":
-            if let wage, wage.status == "AWAITING_ACK" {
+            if a.isPlacementDay {
+                // Never «تأكيد الاستلام» or «اعتراض» day by day: the period is confirmed once from the seat.
+                NoteBox(text: PlacementErrors.periodOnly)
+            } else if let wage, wage.status == "AWAITING_ACK" {
                 Text("أجرك: \(wage.amountDisplay.arabicAmount)").font(.wathb(16, .bold)).foregroundStyle(Brand.primary)
                 HStack(spacing: 8) {
                     Button("تأكيد الاستلام") { gate.request(wage.id) }.buttonStyle(PrimaryButtonStyle())
@@ -114,7 +119,7 @@ struct AssignmentCard: View {
         case "ACCEPTED", "ACTIVE":
             WageRequestStatus(assignment: a)
             if a.canRequestWage(today: Gaza.today()) {
-                Button("أتممت يوم عملي واطلب أجري") { confirmRequest = true }
+                Button(finishLabel) { confirmRequest = true }
                     .buttonStyle(PrimaryButtonStyle()).disabled(model.busy)
             }
             if started {

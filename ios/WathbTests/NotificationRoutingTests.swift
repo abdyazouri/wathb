@@ -19,6 +19,24 @@ final class NotificationRoutingTests: XCTestCase {
         XCTAssertEqual(go("SUPPORTED_OPPORTUNITIES", "WeeklyCheck", "1", role: "WORKER"), .opportunities)
     }
 
+    // «فرص العمل الممتدة»: the placement objects reuse the existing notification types.
+    func testPlacementNotificationsOpenThePlacementOrTheSeat() {
+        XCTAssertEqual(go("JOB_OFFER", "Placement", "5", role: "WORKER"), .placement(5))
+        XCTAssertEqual(go("APPLICATION_REJECTED", "PlacementApplication", "5", role: "WORKER"), .placement(5))
+        XCTAssertEqual(go("WORKER_ABSENCE", "PlacementSeat", "21", role: "WORKER"), .seat(21))
+        XCTAssertEqual(go(nil, "PlacementSeat", "21", role: "WORKER"), .seat(21))
+        XCTAssertEqual(go("APPLICATION_ACCEPTED", "Placement", "5"), .placement(5))
+        XCTAssertEqual(go("ASSIGNMENT_CANCELLED", "PlacementSeat", "21"), .seat(21))
+        // A period's pay: the host transfers it; the worker confirms it from the seat under «شغلي».
+        XCTAssertEqual(go("WAGE_DUE", "PeriodPay", "31"), .periodPay(31))
+        XCTAssertEqual(go("PAYMENT_DECLARED", "PeriodPay", "31", role: "WORKER"), .myWork)
+        XCTAssertEqual(go("WAGE_DUE", "PayExtensionRequest", "4", role: "WORKER"), .myWork)
+        XCTAssertEqual(go("ADMIN_ANNOUNCEMENT", "PayExtensionRequest", "4"), .list)
+        // A broken id falls back to the list; an admin is never routed into the apps' placement screens.
+        XCTAssertEqual(go(nil, "PlacementSeat", "x", role: "WORKER"), .list)
+        XCTAssertEqual(go("WAGE_DUE", "PeriodPay", "31", role: "ADMIN"), .list)
+    }
+
     func testAssignmentAndWage() {
         for type in ["WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D"] {
             XCTAssertEqual(go(type, "Assignment", "a-1", role: "WORKER"), .assignment("a-1"), type)

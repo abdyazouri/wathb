@@ -25,6 +25,8 @@ struct AssignmentDetailView: View {
 
     private var a: Assignment { assignment }
     private var today: String { Gaza.today() }
+    /// The server's completion_label: «أتممت يوم عملي» on a placement day (its wage comes with the period).
+    private var finishLabel: String { a.completionLabel.flatMap { $0.isEmpty ? nil : $0 } ?? "أتممت يوم عملي واطلب أجري" }
 
     var body: some View {
         ScrollView {
@@ -47,7 +49,7 @@ struct AssignmentDetailView: View {
         .acknowledgeGate(gate) { id, password in
             perform("تم تأكيد الاستلام") { wage = try await API.acknowledge(id, password: password) }
         }
-        .alert("أتممت يوم عملي واطلب أجري", isPresented: $finishing) {
+        .alert(finishLabel, isPresented: $finishing) {
             TextField("ساعات العمل (اختياري)", text: $hours).keyboardType(.decimalPad)
             TextField("ملاحظات (اختياري)", text: $notes)
             Button("إرسال الطلب") {
@@ -97,6 +99,7 @@ struct AssignmentDetailView: View {
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("حالة المهمة").font(.wathb(13, .medium)).foregroundStyle(Brand.muted)
+            if a.isPlacementDay { PlacementBadge() }
             switch a.status {
             case "OFFERED":
                 Text("اختارك صاحب العمل — أكّد حضورك من «طلباتي»").font(.wathb(16))
@@ -154,9 +157,10 @@ struct AssignmentDetailView: View {
         } else if let completion {
             completionStatus(completion)
         } else {
-            Text(AppRules.text("completion_how_worker", "عند انتهاء الشغل اضغط «أتممت يوم عملي واطلب أجري». يؤكد صاحب العمل، وإن لم يرد خلال ٢٤ ساعة يتأكد تلقائيًا."))
+            Text(a.isPlacementDay ? "عند انتهاء الشغل اضغط «\(finishLabel)». تؤكده الجهة المستضيفة فيُسجَّل اليوم ويُدفع أجره مع الفترة."
+                 : AppRules.text("completion_how_worker", "عند انتهاء الشغل اضغط «أتممت يوم عملي واطلب أجري». يؤكد صاحب العمل، وإن لم يرد خلال ٢٤ ساعة يتأكد تلقائيًا."))
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
-            Button("أتممت يوم عملي واطلب أجري") { hours = ""; notes = ""; finishing = true }
+            Button(finishLabel) { hours = ""; notes = ""; finishing = true }
                 .buttonStyle(PrimaryButtonStyle()).disabled(busy)
         }
     }
@@ -183,7 +187,12 @@ struct AssignmentDetailView: View {
     }
 
     @ViewBuilder private var wageSection: some View {
-        if let wage, wage.status == "AWAITING_ACK" {
+        if let seatId = a.placementSeatId {
+            // Never «تأكيد الاستلام» or «اعتراض» day by day: the period is confirmed once from the seat.
+            Text("✓ سُجِّل يوم العمل").font(.wathb(16)).foregroundStyle(Brand.tertiary)
+            NoteBox(text: PlacementErrors.periodOnly)
+            NavigationLink("أجور الفترات من صفحة المقعد", value: WorkerRoute.seat(seatId)).buttonStyle(PrimaryButtonStyle())
+        } else if let wage, wage.status == "AWAITING_ACK" {
             Text("تأكيد استلام الأجر").font(.wathb(16, .medium))
             Text(wage.amountDisplay.arabicAmount).font(.wathb(22, .bold)).foregroundStyle(Brand.primary)
             let method = ArabicFormat.paymentMethod(wage.declarations?.first?.paymentMethod)

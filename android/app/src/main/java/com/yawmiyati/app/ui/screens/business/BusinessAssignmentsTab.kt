@@ -1,5 +1,9 @@
 package com.yawmiyati.app.ui.screens.business
 
+import androidx.compose.material3.HorizontalDivider
+import com.yawmiyati.app.data.placements.isPlacementDay
+import com.yawmiyati.app.ui.screens.placements.Muted
+import com.yawmiyati.app.viewmodels.PlacementLogic
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -103,8 +107,24 @@ fun BusinessAssignmentsTab(
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val split = PlacementLogic.splitTasks(state.assignments)
                         item { Spacer(Modifier.height(8.dp)) }
-                        items(state.assignments, key = { it.id }) { assignment ->
+                        if (split.placement.isNotEmpty()) {
+                            item { Text("أيام فرص العمل الممتدة", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+                            item { Muted("أكّد كل يوم من صفحته. أجر الأيام المسجَّلة يُدفع عن الفترة كاملة من صفحة المقعد.") }
+                            items(split.placement, key = { "day-" + it.id }) { assignment ->
+                                BusinessAssignmentCard(
+                                    assignment = assignment,
+                                    isActionLoading = actionState is AssignmentActionState.Loading,
+                                    onComplete = { viewModel.businessComplete(assignment.id) },
+                                    onNotDone = { category, notes -> viewModel.reportNotDone(assignment.id, category, notes) },
+                                    onManage = { onManageAssignment(assignment.id, assignment.workerPhone, assignment.status) }
+                                )
+                            }
+                            item { HorizontalDivider() }
+                            if (split.daily.isNotEmpty()) item { Text("المهام اليومية", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+                        }
+                        items(split.daily, key = { it.id }) { assignment ->
                             BusinessAssignmentCard(
                                 assignment = assignment,
                                 isActionLoading = actionState is AssignmentActionState.Loading,
@@ -191,7 +211,7 @@ private fun BusinessAssignmentCard(
                             onClick = onComplete,
                             enabled = !isActionLoading,
                             modifier = Modifier.weight(1f)
-                        ) { Text("تأكيد ودفع الأجر") }
+                        ) { Text(if (assignment.isPlacementDay) "تأكيد إتمام اليوم" else "تأكيد ودفع الأجر") }
                         OutlinedButton(
                             onClick = { showNotDone = true },
                             enabled = !isActionLoading,

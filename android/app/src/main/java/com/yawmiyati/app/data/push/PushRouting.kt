@@ -52,6 +52,8 @@ object PushRouting {
     private val ASSIGNMENT_TYPES = setOf("WORKER_ABSENCE", "WAGE_REMINDER_1D", "WAGE_UNPAID_1D", "PAYEE_WALLET_CHANGED")
     /** The worker's own settings («محفظة استلام الأجر» is in the account). */
     private val ACCOUNT_TYPES = setOf("PASSWORD_CHANGED", "WAGE_WALLET_CHANGED")
+    /** The placement objects (docs/PLACEMENTS.md): their notifications reuse the existing types. */
+    private val PLACEMENT_MODELS = setOf("Placement", "PlacementApplication", "PlacementSeat", "PeriodPay", "PayExtensionRequest")
 
     /** The notifications list of this role. */
     fun notificationsRoute(role: String?): String? = when (role) {
@@ -73,6 +75,7 @@ object PushRouting {
         val model = target.relatedModel
         val id = target.relatedId
         return when {
+            model in PLACEMENT_MODELS -> placement(role, model, id) ?: notifications
             type == null -> byRelated(role, model, id) ?: notifications
             type !in KNOWN_TYPES -> notifications
             type in SUPPORT_PAYMENT_TYPES ->
@@ -83,6 +86,24 @@ object PushRouting {
             type in ASSIGNMENT_TYPES -> assignmentOrWage(role, model, id) ?: notifications
             type in ACCOUNT_TYPES -> NotificationDestination.Home(HomeTab.ACCOUNT)
             else -> byRelated(role, model, id) ?: notifications
+        }
+    }
+
+    /**
+     * A placement notification: the placement or the seat opens; a period's pay opens its transfer screen for the
+     * host and «شغلي» for the worker (the period is confirmed from the seat); an extension request likewise.
+     */
+    private fun placement(role: String, model: String, id: String): NotificationDestination? {
+        val numeric = id.toIntOrNull() ?: return null
+        return when (model) {
+            "Placement", "PlacementApplication" -> NotificationDestination.Route(
+                if (role == "WORKER") Screen.PlacementDetail.createRoute(numeric) else Screen.HostPlacement.createRoute(numeric))
+            "PlacementSeat" -> NotificationDestination.Route(
+                if (role == "WORKER") Screen.Seat.createRoute(numeric) else Screen.HostSeat.createRoute(numeric))
+            "PeriodPay" -> if (role == "WORKER") NotificationDestination.Home(HomeTab.MY_WORK)
+                           else NotificationDestination.Route(Screen.PeriodPay.createRoute(numeric))
+            "PayExtensionRequest" -> if (role == "WORKER") NotificationDestination.Home(HomeTab.MY_WORK) else null
+            else -> null
         }
     }
 

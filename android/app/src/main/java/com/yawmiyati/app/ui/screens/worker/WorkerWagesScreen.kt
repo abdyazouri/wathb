@@ -1,5 +1,7 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import com.yawmiyati.app.ui.screens.placements.WorkerPeriodPays
+import com.yawmiyati.app.viewmodels.PlacementLogic
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,6 +63,9 @@ import com.yawmiyati.app.ui.utils.toArabic
 @Composable
 fun WorkerWagesScreen(
     onBack: (() -> Unit)? = null,
+    /** The generated days of a placement seat: paid by period from the seat, never listed day by day. */
+    placementAssignmentIds: Set<String> = emptySet(),
+    onOpenSeat: (seatId: Int) -> Unit = {},
     viewModel: WorkerWagesViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -104,7 +109,11 @@ fun WorkerWagesScreen(
                 onRefresh = { viewModel.loadObligations() },
                 modifier = Modifier.padding(padding)
             ) {
-                PullableState { EmptyState(message = "لا توجد التزامات أجور حالياً", modifier = Modifier.fillMaxSize()) }
+                PullableState { Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    WorkerPeriodPays(onOpenSeat = onOpenSeat)
+                    EmptyState(message = "لا توجد التزامات أجور حالياً", modifier = Modifier.fillMaxSize())
+                } }
             }
             is WagesUiState.Error   -> Refreshable(
                 isRefreshing = false,
@@ -130,7 +139,8 @@ fun WorkerWagesScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item { Spacer(Modifier.height(8.dp)) }
-                    items(state.obligations, key = { it.id }) { obligation ->
+                    item { WorkerPeriodPays(onOpenSeat = onOpenSeat) }
+                    items(PlacementLogic.dailyWages(state.obligations, placementAssignmentIds), key = { it.id }) { obligation ->
                         WorkerWageCard(
                             obligation = obligation,
                             isActionLoading = actionState is WageActionState.Loading,

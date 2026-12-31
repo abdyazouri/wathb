@@ -138,8 +138,7 @@ actor APIClient {
         if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("ar", forHTTPHeaderField: "Accept-Language")
+        Self.addStandardHeaders(to: &request)
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -173,6 +172,16 @@ actor APIClient {
             throw error
         }
         return data
+    }
+
+    /// The app understands placement items (docs/PLACEMENTS_ISOLATION.md): the lists may include them.
+    static let placementsHeader = "X-Wathb-Placements"
+
+    /// The headers every request carries (Accept, the language, and the placements header).
+    static func addStandardHeaders(to request: inout URLRequest) {
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("ar", forHTTPHeaderField: "Accept-Language")
+        request.setValue("1", forHTTPHeaderField: placementsHeader)
     }
 
     // MARK: Token refresh

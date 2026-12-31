@@ -1,5 +1,8 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.yawmiyati.app.ui.screens.placements.QualificationSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +72,7 @@ fun WorkerProfileScreen(
     val saveState by viewModel.saveState.collectAsState()
     val deleteState by authViewModel.deleteState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(deleteState) {
@@ -145,6 +149,8 @@ fun WorkerProfileScreen(
                         com.yawmiyati.app.ui.components.PhoneVerificationSection()
                         // «محفظة استلام الأجر» (only with wage_wallet_choice_enabled).
                         com.yawmiyati.app.ui.components.WageWalletSection()
+                        // «مؤهلي» (docs/PLACEMENTS.md, section 7): only while placements are on and the worker has something to show.
+                        QualificationSection(onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } })
                         if (profile.isVerified) {
                             Text(
                                 text = "موثّق ✓",

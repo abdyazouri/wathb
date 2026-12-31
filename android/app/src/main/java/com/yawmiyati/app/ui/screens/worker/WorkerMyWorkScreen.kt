@@ -1,5 +1,8 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import androidx.compose.runtime.collectAsState
+import com.yawmiyati.app.data.placements.isPlacementDay
+import com.yawmiyati.app.viewmodels.AssignmentsUiState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,7 +32,9 @@ import androidx.compose.runtime.LaunchedEffect
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkerMyWorkScreen(
-    onManageAssignment: (assignmentId: String, workerPhone: String, businessPhone: String, assignmentStatus: String) -> Unit
+    onManageAssignment: (assignmentId: String, workerPhone: String, businessPhone: String, assignmentStatus: String) -> Unit,
+    onOpenPlacement: (placementId: Int) -> Unit = {},
+    onOpenSeat: (seatId: Int) -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     // Shared by «طلباتي» and «مهامي»: a job moves from one to the other at its start time.
@@ -46,6 +51,10 @@ fun WorkerMyWorkScreen(
         applicationsViewModel.load()
         assignmentsViewModel.loadAssignments()
     }
+    // The generated days of a placement seat: their wages are paid by period, never listed day by day.
+    val assignmentsState by assignmentsViewModel.uiState.collectAsState()
+    val placementAssignmentIds = (assignmentsState as? AssignmentsUiState.Success)?.assignments.orEmpty()
+        .filter { it.isPlacementDay }.map { it.id }.toSet()
 
     Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
         TabRow(selectedTabIndex = selectedTab) {
@@ -66,13 +75,16 @@ fun WorkerMyWorkScreen(
                     assignmentsViewModel = assignmentsViewModel,
                     now = now,
                     onManageAssignment = onManageAssignment,
+                    onOpenPlacement = onOpenPlacement,
+                    onOpenSeat = onOpenSeat,
                 )
                 1 -> WorkerAssignmentsScreen(
                     viewModel = assignmentsViewModel,
                     now = now,
                     onManageAssignment = onManageAssignment,
+                    onOpenSeat = onOpenSeat,
                 )
-                2 -> WorkerWagesScreen()
+                2 -> WorkerWagesScreen(placementAssignmentIds = placementAssignmentIds, onOpenSeat = onOpenSeat)
             }
         }
     }

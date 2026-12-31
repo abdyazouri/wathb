@@ -34,6 +34,8 @@ import com.yawmiyati.app.viewmodels.WorkerCompletionUiState
  * «مهامي» → task details once the start time has come: check in, finish the job, and
  * confirm or dispute what the business recorded.
  */
+const val DEFAULT_FINISH_LABEL = "أتممت يوم عملي واطلب أجري"
+
 @Composable
 fun WorkerWorkSection(
     workerPhone: String,
@@ -47,6 +49,8 @@ fun WorkerWorkSection(
     onFinish: (hoursWorked: String?, notes: String) -> Unit,
     onConfirmCompletion: () -> Unit,
     onDisputeCompletion: () -> Unit,
+    /** The server's completion_label: «أتممت يوم عملي» on a placement day (its wage comes with the period). */
+    finishLabel: String = DEFAULT_FINISH_LABEL,
 ) {
     var showFinishDialog by remember { mutableStateOf(false) }
     val records = (attendanceState as? WorkerAttendanceUiState.Success)?.records.orEmpty()
@@ -55,6 +59,7 @@ fun WorkerWorkSection(
 
     if (showFinishDialog) {
         FinishTaskDialog(
+            title = finishLabel,
             onDismiss = { showFinishDialog = false },
             onConfirm = { hours, notes ->
                 showFinishDialog = false
@@ -90,10 +95,12 @@ fun WorkerWorkSection(
             completionState is WorkerCompletionUiState.Error ->
                 Text(completionState.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             completion == null -> {
-                Text("عند انتهاء الشغل اضغط «أتممت يوم عملي واطلب أجري». يؤكد صاحب العمل، وإن لم يرد خلال ٢٤ ساعة يتأكد تلقائيًا.",
+                Text(if (finishLabel == DEFAULT_FINISH_LABEL)
+                        "عند انتهاء الشغل اضغط «أتممت يوم عملي واطلب أجري». يؤكد صاحب العمل، وإن لم يرد خلال ٢٤ ساعة يتأكد تلقائيًا."
+                     else "عند انتهاء الشغل اضغط «$finishLabel». تؤكده الجهة المستضيفة فيُسجَّل اليوم ويُدفع أجره مع الفترة.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { showFinishDialog = true }, enabled = !isLoading, modifier = Modifier.fillMaxWidth()) {
-                    Text("أتممت يوم عملي واطلب أجري")
+                    Text(finishLabel)
                 }
             }
             else -> CompletionStatus(completion, mine(completion.submittedByPhone), isLoading, onConfirmCompletion, onDisputeCompletion)
@@ -159,12 +166,12 @@ private fun ConfirmOrDispute(isLoading: Boolean, onConfirm: () -> Unit, onDisput
 }
 
 @Composable
-private fun FinishTaskDialog(onDismiss: () -> Unit, onConfirm: (hoursWorked: String?, notes: String) -> Unit) {
+private fun FinishTaskDialog(onDismiss: () -> Unit, onConfirm: (hoursWorked: String?, notes: String) -> Unit, title: String = DEFAULT_FINISH_LABEL) {
     var hours by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("أتممت يوم عملي واطلب أجري") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("سيصل طلب أجرك إلى صاحب العمل الآن. إن لم يرد خلال ٢٤ ساعة يتأكد إتمام العمل تلقائيًا ويصبح أجرك مستحقًا.")

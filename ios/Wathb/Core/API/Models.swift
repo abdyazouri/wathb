@@ -169,6 +169,10 @@ struct Assignment: Decodable, Identifiable, Hashable {
     let completionStatus: String?
     /// True when the worker pressed «أتممت يوم عملي واطلب أجري».
     let completionRequestedByWorker: Bool?
+    /// A generated day of a placement seat (docs/PLACEMENTS.md); absent while placements are off or from older servers.
+    var placementSeatId: Int? = nil
+    /// The server's label of the worker's finish button («أتممت يوم عملي» on a placement day).
+    var completionLabel: String? = nil
 }
 
 struct Attendance: Decodable, Identifiable, Hashable {
@@ -537,6 +541,8 @@ struct AppConfig: Decodable {
     var iosAppStoreUrl: String? = nil
     /// «وَثْب يدفع عنكم» offered in the admin's programme form.
     var wathbPaysEnabled: Bool? = nil
+    /// «فرص العمل الممتدة» exist on this server; the rules' `placements` object is what the app reads.
+    var placementsEnabled: Bool? = nil
 }
 
 struct Empty: Decodable {}

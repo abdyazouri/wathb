@@ -1,5 +1,7 @@
 package com.yawmiyati.app.ui.screens.business
 
+import com.yawmiyati.app.ui.screens.placements.HostPeriodPaysSection
+import com.yawmiyati.app.viewmodels.PlacementLogic
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,6 +63,9 @@ import com.yawmiyati.app.ui.components.Refreshable
 fun WageObligationsScreen(
     onBack: (() -> Unit)? = null,
     onPay: (wageId: String) -> Unit = {},
+    /** The generated days of placement seats: paid by period with one transfer, never listed day by day. */
+    placementAssignmentIds: Set<String> = emptySet(),
+    onOpenPeriod: (periodPayId: Int) -> Unit = {},
     viewModel: WagesViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -101,7 +106,11 @@ fun WageObligationsScreen(
                 onRefresh = { viewModel.loadObligations() },
                 modifier = Modifier.padding(padding)
             ) {
-                PullableState { EmptyState(message = "لا توجد التزامات مالية حالياً", modifier = Modifier.fillMaxSize()) }
+                PullableState { Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    HostPeriodPaysSection(onOpenPeriod = onOpenPeriod)
+                    EmptyState(message = "لا توجد التزامات مالية حالياً", modifier = Modifier.fillMaxSize())
+                } }
             }
             is WagesUiState.Error   -> Refreshable(
                 isRefreshing = false,
@@ -127,7 +136,8 @@ fun WageObligationsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item { Spacer(Modifier.height(8.dp)) }
-                    items(state.obligations, key = { it.id }) { obligation ->
+                    item { HostPeriodPaysSection(onOpenPeriod = onOpenPeriod) }
+                    items(PlacementLogic.dailyWages(state.obligations, placementAssignmentIds), key = { it.id }) { obligation ->
                         WageObligationCard(
                             obligation = obligation,
                             onDeclare = { onPay(obligation.id) }

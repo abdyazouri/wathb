@@ -1,5 +1,9 @@
 package com.yawmiyati.app.ui.screens.business
 
+import com.yawmiyati.app.data.admin.AppRules
+import com.yawmiyati.app.data.placements.isPlacementDay
+import com.yawmiyati.app.viewmodels.AssignmentsUiState
+import com.yawmiyati.app.viewmodels.AssignmentsViewModel
 import com.yawmiyati.app.data.push.HomeTab
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,12 +47,24 @@ fun BusinessMainScreen(
     onOpenBlocked: () -> Unit = {},
     onOpenSupportPayments: () -> Unit = {},
     onOpenReserve: () -> Unit = {},
+    /** «فرص العمل الممتدة» (docs/PLACEMENTS.md, section 14): entry points shown only while the server's rules say so. */
+    onOpenPlacement: (placementId: Int) -> Unit = {},
+    onCreatePlacement: () -> Unit = {},
+    onOpenHostSeat: (seatId: Int) -> Unit = {},
+    onOpenPeriod: (periodPayId: Int) -> Unit = {},
     /** A tab to open (from a tapped notification); [onTabOpened] clears it. */
     openTab: HomeTab? = null,
     onTabOpened: () -> Unit = {},
     authViewModel: AuthViewModel = viewModel(),
-    notificationsViewModel: NotificationsViewModel = viewModel()
+    notificationsViewModel: NotificationsViewModel = viewModel(),
+    assignmentsViewModel: AssignmentsViewModel = viewModel()
 ) {
+    // The server's rules decide whether placements exist at all.
+    LaunchedEffect(Unit) { AppRules.refresh() }
+    // The generated days of placement seats: their wages are paid by period, never listed day by day.
+    val assignmentsState by assignmentsViewModel.uiState.collectAsState()
+    val placementAssignmentIds = (assignmentsState as? AssignmentsUiState.Success)?.assignments.orEmpty()
+        .filter { it.isPlacementDay }.map { it.id }.toSet()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(openTab) {
         val tab = openTab ?: return@LaunchedEffect
@@ -72,9 +88,11 @@ fun BusinessMainScreen(
                     onWages            = { selectedTab = 2 },
                     onNotifications    = onOpenNotifications,
                     unreadCount        = unreadCount,
+                    onOpenPlacement    = onOpenPlacement,
+                    onCreatePlacement  = onCreatePlacement,
                 )
-                1 -> BusinessAssignmentsTab(onManageAssignment = onManageAssignment, onOpenPayment = onOpenPayment)
-                2 -> WageObligationsScreen(onPay = onOpenPayment)
+                1 -> BusinessAssignmentsTab(onManageAssignment = onManageAssignment, onOpenPayment = onOpenPayment, viewModel = assignmentsViewModel)
+                2 -> WageObligationsScreen(onPay = onOpenPayment, placementAssignmentIds = placementAssignmentIds, onOpenPeriod = onOpenPeriod)
                 3 -> BusinessProfileScreen(
                     onBack    = {},
                     onLogout  = {

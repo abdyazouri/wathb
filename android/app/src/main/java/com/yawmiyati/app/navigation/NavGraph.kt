@@ -1,5 +1,11 @@
 package com.yawmiyati.app.navigation
 
+import com.yawmiyati.app.ui.screens.placements.HostPlacementScreen
+import com.yawmiyati.app.ui.screens.placements.HostSeatScreen
+import com.yawmiyati.app.ui.screens.placements.PeriodPayScreen
+import com.yawmiyati.app.ui.screens.placements.PlacementCreateScreen
+import com.yawmiyati.app.ui.screens.placements.PlacementDetailScreen
+import com.yawmiyati.app.ui.screens.placements.SeatScreen
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -307,6 +313,8 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                     navController.navigate(Screen.WorkerNotifications.route)
                 },
                 onOpenBlocked = { navController.navigate(Screen.Blocked.route) },
+                onOpenPlacement = { id -> navController.navigate(Screen.PlacementDetail.createRoute(id)) },
+                onOpenSeat = { id -> navController.navigate(Screen.Seat.createRoute(id)) },
                 blockedBusiness = blockedBusiness,
                 onBlockedBusinessShown = { entry.savedStateHandle[BLOCKED_BUSINESS_KEY] = false }
             )
@@ -330,7 +338,8 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                 workerPhone      = workerPhone,
                 businessPhone    = businessPhone,
                 assignmentStatus = assignmentStatus,
-                onBack           = { navController.popBackStack() }
+                onBack           = { navController.popBackStack() },
+                onOpenSeat       = { id -> navController.navigate(Screen.Seat.createRoute(id)) }
             )
         }
 
@@ -373,7 +382,28 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
             val assignmentId = backStackEntry.arguments?.getString("assignmentId") ?: return@composable
             WorkerAssignmentDetailScreen(
                 assignmentId = assignmentId,
-                onBack       = { navController.popBackStack() }
+                onBack       = { navController.popBackStack() },
+                onOpenSeat   = { id -> navController.navigate(Screen.Seat.createRoute(id)) }
+            )
+        }
+
+        // ── «فرص العمل الممتدة», the worker (docs/PLACEMENTS.md, section 14): reached only through gated entry points ──
+
+        composable(Screen.PlacementDetail.route, arguments = listOf(navArgument("placementId") { type = NavType.IntType })) { backStackEntry ->
+            val placementId = backStackEntry.arguments?.getInt("placementId") ?: return@composable
+            PlacementDetailScreen(
+                placementId = placementId,
+                onBack = { navController.popBackStack() },
+                onOpenSeat = { id -> navController.navigate(Screen.Seat.createRoute(id)) }
+            )
+        }
+
+        composable(Screen.Seat.route, arguments = listOf(navArgument("seatId") { type = NavType.IntType })) { backStackEntry ->
+            val seatId = backStackEntry.arguments?.getInt("seatId") ?: return@composable
+            SeatScreen(
+                seatId = seatId,
+                onBack = { navController.popBackStack() },
+                onOpenDay = { assignmentId -> navController.navigate(Screen.WorkerAssignmentById.createRoute(assignmentId)) }
             )
         }
 
@@ -398,6 +428,10 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
                 onOpenBlocked = { navController.navigate(Screen.Blocked.route) },
                 onOpenSupportPayments = { navController.navigate(Screen.SupportPayments.route) },
                 onOpenReserve = { navController.navigate(Screen.ReserveBalance.route) },
+                onOpenPlacement = { id -> navController.navigate(Screen.HostPlacement.createRoute(id)) },
+                onCreatePlacement = { navController.navigate(Screen.PlacementCreate.route) },
+                onOpenHostSeat = { id -> navController.navigate(Screen.HostSeat.createRoute(id)) },
+                onOpenPeriod = { id -> navController.navigate(Screen.PeriodPay.createRoute(id)) },
                 onLogout = {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(0) { inclusive = true }
@@ -503,6 +537,41 @@ fun YawmiyatiNavGraph(pendingPush: PushTarget? = null, onPushHandled: () -> Unit
         }
 
         // ── Admin ────────────────────────────────────────────────────────────────
+
+        // ── «فرص العمل الممتدة», the host ──
+
+        composable(Screen.PlacementCreate.route) {
+            PlacementCreateScreen(
+                onBack = { navController.popBackStack() },
+                onCreated = { id ->
+                    navController.navigate(Screen.HostPlacement.createRoute(id)) { popUpTo(Screen.PlacementCreate.route) { inclusive = true } }
+                }
+            )
+        }
+
+        composable(Screen.HostPlacement.route, arguments = listOf(navArgument("placementId") { type = NavType.IntType })) { backStackEntry ->
+            val placementId = backStackEntry.arguments?.getInt("placementId") ?: return@composable
+            HostPlacementScreen(
+                placementId = placementId,
+                onBack = { navController.popBackStack() },
+                onOpenSeat = { id -> navController.navigate(Screen.HostSeat.createRoute(id)) }
+            )
+        }
+
+        composable(Screen.HostSeat.route, arguments = listOf(navArgument("seatId") { type = NavType.IntType })) { backStackEntry ->
+            val seatId = backStackEntry.arguments?.getInt("seatId") ?: return@composable
+            HostSeatScreen(
+                seatId = seatId,
+                onBack = { navController.popBackStack() },
+                onOpenDay = { assignmentId, _, _ -> navController.navigate(Screen.BusinessAssignmentById.createRoute(assignmentId)) },
+                onOpenPeriod = { id -> navController.navigate(Screen.PeriodPay.createRoute(id)) }
+            )
+        }
+
+        composable(Screen.PeriodPay.route, arguments = listOf(navArgument("periodPayId") { type = NavType.IntType })) { backStackEntry ->
+            val periodPayId = backStackEntry.arguments?.getInt("periodPayId") ?: return@composable
+            PeriodPayScreen(periodPayId = periodPayId, onBack = { navController.popBackStack() })
+        }
 
         composable(Screen.AdminVerification.route) {
             AdminMainScreen(
