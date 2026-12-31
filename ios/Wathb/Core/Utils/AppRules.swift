@@ -10,6 +10,8 @@ struct AppRulesPayload: Codable, Equatable {
     let labels: [String: [String: String]]
     let lists: [String: [Option]]
     let texts: [String: String]
+    /// «فرص العمل الممتدة» (docs/PLACEMENTS.md): sent only while the server's PLACEMENTS_ENABLED is on.
+    var placements: PlacementsRules? = nil
 }
 
 enum AppRules {

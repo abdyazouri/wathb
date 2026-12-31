@@ -31,6 +31,8 @@ struct WorkerProfileView: View {
                     LoadingView().frame(height: 300)
                 }
 
+                // «مؤهلي» (docs/PLACEMENTS.md, section 7): only while placements are on and the worker has something to show.
+                QualificationSection(toast: $toast)
                 AccountSection(deleting: $deleting, toast: $toast)
             }
             .padding(16)

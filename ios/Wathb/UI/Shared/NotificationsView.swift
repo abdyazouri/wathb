@@ -10,6 +10,10 @@ struct NotificationsView: View {
     @State private var openOpportunities = false
     @State private var openAccount = false
     @State private var openAssignment: Assignment?
+    @State private var openPlacement: Int?
+    @State private var openSeat: Int?
+    @State private var openPeriodPay: Int?
+    @State private var openMyWork = false
 
     var body: some View {
         ScrollView {
@@ -57,6 +61,14 @@ struct NotificationsView: View {
         .navigationDestination(item: $openAssignment) { a in
             if business { BusinessAssignmentDetailView(initial: a) } else { AssignmentDetailView(initial: a) }
         }
+        .navigationDestination(item: $openPlacement) { id in
+            if business { HostPlacementView(placementId: id) } else { PlacementDetailView(placementId: id) }
+        }
+        .navigationDestination(item: $openSeat) { id in
+            if business { HostSeatView(seatId: id) } else { SeatView(seatId: id) }
+        }
+        .navigationDestination(item: $openPeriodPay) { id in PeriodPayView(periodPayId: id) }
+        .navigationDestination(isPresented: $openMyWork) { MyWorkView() }
     }
 
     private func row(_ n: AppNotification) -> some View {
@@ -94,6 +106,10 @@ struct NotificationsView: View {
         case .job(let id): openJob = id
         // A business opens the job's applicants (the job page is the worker's view).
         case .jobApplicants(let id): Task { if let job = try? await API.job(id) { openApplicants = job } }
+        case .placement(let id): openPlacement = id
+        case .seat(let id): openSeat = id
+        case .periodPay(let id): openPeriodPay = id
+        case .myWork: openMyWork = true
         case .list: break
         }
     }

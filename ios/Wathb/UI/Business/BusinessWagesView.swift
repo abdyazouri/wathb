@@ -5,13 +5,18 @@ struct BusinessWagesView: View {
     @Environment(BusinessNav.self) private var nav
     @State private var wages: [WageObligation]?
     @State private var error: String?
+    @State private var placements = HostPlacementsModel()
+    /// The generated days of placement seats: paid by period with one transfer, never listed day by day.
+    @State private var placementAssignmentIds: Set<String> = []
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 if let wages {
-                    if wages.isEmpty { MessageView(message: "لا توجد التزامات مالية حالياً") }
-                    ForEach(wages) { card($0) }
+                    let daily = PlacementLogic.dailyWages(wages, placementAssignmentIds: placementAssignmentIds)
+                    HostPeriodPaysSection(model: placements)
+                    if daily.isEmpty { MessageView(message: "لا توجد التزامات مالية حالياً") }
+                    ForEach(daily) { card($0) }
                 } else if let error {
                     MessageView(message: error, isError: true) { Task { await load() } }
                 } else {
@@ -50,6 +55,10 @@ struct BusinessWagesView: View {
     private func load() async {
         do { wages = try await API.wages(); error = nil }
         catch { if wages == nil { self.error = error.localizedDescription } }
+        if PlacementsGate.enabled() {
+            if let all = try? await API.assignments() { placementAssignmentIds = Set(all.filter(\.isPlacementDay).map(\.id)) }
+            await placements.loadPeriodPays()
+        }
     }
 }
 

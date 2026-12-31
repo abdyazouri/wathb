@@ -12,6 +12,17 @@ struct AdminDisputesView: View {
     @State private var callResult: WageObligation?
     @State private var walletFor: WageObligation?
     @Environment(\.openURL) private var openURL
+    // «فرص العمل الممتدة» (docs/PLACEMENTS.md, section 12): a placement day's wage or dispute is marked, and a disputed
+    // period is settled through the period, never day by day. Nothing is loaded while placements are off.
+    @State private var marks: [String: PeriodPay] = [:]
+    @State private var settlePeriod: PeriodTarget?
+
+    struct PeriodTarget: Identifiable {
+        let pay: PeriodPay
+        /// verify / reject
+        let action: String
+        var id: String { "\(pay.id)-\(action)" }
+    }
 
     struct SettleTarget: Identifiable {
         let dispute: Dispute
@@ -65,6 +76,13 @@ struct AdminDisputesView: View {
         .sheet(item: $walletFor) { wage in
             PayeeWalletSheet(assignment: wage.assignment, jobTitle: wage.jobTitle) { message in toast = message }
         }
+        .sheet(item: $settlePeriod) { target in
+            PeriodSettleSheet(pay: target.pay, action: target.action) { notes in
+                _ = try await API.settlePeriod(target.pay.id, action: target.action, notes: notes)
+                toast = "تم تحديث النزاع بنجاح"
+                await load()
+            }
+        }
         .sheet(item: $callResult) { wage in
             // «نتيجة المكالمة»: the worker confirmed or denied receiving the wage by phone.
             NotesSheet(title: "نتيجة المكالمة", message: "اختر ما قاله العامل ثم اكتب ملاحظات المكالمة.",
@@ -81,6 +99,22 @@ struct AdminDisputesView: View {
         Text(text).font(.wathb(17, .bold)).foregroundStyle(color)
     }
 
+    /// The clear mark of a placement day in the admin's lists: the period it belongs to and its amount.
+    private func periodMark(_ pay: PeriodPay) -> some View {
+        HStack(spacing: 8) {
+            PlacementBadge()
+            Text("أجر الفترة \(pay.period): \(pay.amountDisplay.arabicAmount) · \((pay.statusDisplay ?? "").isEmpty ? pay.status : pay.statusDisplay!)")
+                .font(.wathb(13)).foregroundStyle(Brand.muted)
+        }
+    }
+
+    private func periodButtons(_ pay: PeriodPay) -> some View {
+        HStack(spacing: 8) {
+            Button("الدفع تم (الفترة)") { settlePeriod = .init(pay: pay, action: "verify") }.buttonStyle(PrimaryButtonStyle())
+            Button("الدفع لم يتم (الفترة)") { settlePeriod = .init(pay: pay, action: "reject") }.buttonStyle(OutlineButtonStyle(color: Brand.error))
+        }
+    }
+
     /// Due 3+ days with no payment declared: call the business.
     private func unpaidCard(_ w: WageObligation) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -95,6 +129,7 @@ struct AdminDisputesView: View {
             Text(w.jobTitle).font(.wathb(15))
             Text(w.amountDisplay.arabicAmount).font(.wathb(18, .bold)).foregroundStyle(Brand.error)
             Text("مستحق منذ: \(ArabicFormat.date(w.dueDate))").font(.wathb(13)).foregroundStyle(Brand.muted)
+            if let pay = marks[w.id] { periodMark(pay) }
             // The worker cannot receive at the wallet frozen on this assignment (before the wage is declared).
             Button("تغيير محفظة الأجر") { walletFor = w }.font(.wathb(14))
         }
@@ -115,7 +150,13 @@ struct AdminDisputesView: View {
             Text(w.amountDisplay.arabicAmount).font(.wathb(18, .bold)).foregroundStyle(Brand.primary)
             Text("تاريخ الإعلان: \(w.declarations?.first.map { ArabicFormat.date($0.declaredAt) } ?? "—")")
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
-            Button("تسجيل نتيجة المكالمة") { callResult = w }.buttonStyle(PrimaryButtonStyle())
+            if let pay = marks[w.id] {
+                // A placement day: the call's outcome is recorded for the whole period, not for this day.
+                periodMark(pay)
+                periodButtons(pay)
+            } else {
+                Button("تسجيل نتيجة المكالمة") { callResult = w }.buttonStyle(PrimaryButtonStyle())
+            }
         }
         .card()
     }
@@ -132,7 +173,11 @@ struct AdminDisputesView: View {
             if let notes = d.resolutionNotes, !notes.isBlank {
                 Text("ملاحظات: \(notes)").font(.wathb(13)).foregroundStyle(Brand.muted)
             }
-            if d.canSettleWage {
+            if let pay = d.wageObligation.flatMap({ marks[$0] }) {
+                // A placement day's dispute: settled through the period (all its days at once), never day by day.
+                periodMark(pay)
+                if ["OPEN", "IN_REVIEW"].contains(d.status) { periodButtons(pay) }
+            } else if d.canSettleWage {
                 HStack(spacing: 8) {
                     Button("الدفع تم") { settle = .init(dispute: d, action: "verify") }.buttonStyle(PrimaryButtonStyle())
                     Button("الدفع لم يتم") { settle = .init(dispute: d, action: "reject") }
@@ -185,6 +230,18 @@ struct AdminDisputesView: View {
         catch { if disputes == nil { self.error = error.localizedDescription } }
         unpaid = await u ?? unpaid
         stale = await s ?? stale
+        await loadMarks()
+    }
+
+    /// Which wages belong to a period pay (AWAITING_ACK, DISPUTED, DECLARED): the details carry the days' wage ids.
+    private func loadMarks() async {
+        guard PlacementsGate.enabled() else { marks = [:]; return }
+        guard let pays = try? await API.periodPays(seat: nil) else { return }
+        var details: [PeriodPay] = []
+        for pay in pays where ["AWAITING_ACK", "DISPUTED", "DECLARED"].contains(pay.status) {
+            if let detail = try? await API.periodPay(pay.id) { details.append(detail) }
+        }
+        marks = PlacementLogic.marks(details)
     }
 }
 

@@ -13,6 +13,8 @@ struct WorkerTabView: View {
             NavigationStack { WorkerProfileView() }
                 .tabItem { Label("حسابي", systemImage: "person.fill") }.tag(2)
         }
+        // «فرص العمل الممتدة»: the server's rules, then one look at the worker's lists (nothing is called while off).
+        .task { await AppRules.refresh(); await PlacementsState.shared.refreshWorker() }
     }
 }
 
@@ -21,6 +23,9 @@ enum WorkerRoute: Hashable {
     case job(String)
     case assignment(Assignment)
     case notifications
+    // «فرص العمل الممتدة» (docs/PLACEMENTS.md, section 14): reached only through gated entry points.
+    case placement(Int)
+    case seat(Int)
 }
 
 extension View {
@@ -30,6 +35,8 @@ extension View {
             case .job(let id): JobDetailView(jobId: id)
             case .assignment(let a): AssignmentDetailView(initial: a)
             case .notifications: NotificationsView()
+            case .placement(let id): PlacementDetailView(placementId: id)
+            case .seat(let id): SeatView(seatId: id)
             }
         }
     }
@@ -76,6 +83,7 @@ final class JobsModel {
 
 struct JobsView: View {
     @State private var model = JobsModel()
+    @State private var placements = WorkerPlacementsModel()
 
     var body: some View {
         ScrollView {
@@ -85,8 +93,10 @@ struct JobsView: View {
                 } else if let error = model.error {
                     MessageView(message: error, isError: true) { Task { await model.load() } }
                 } else if model.jobs.isEmpty {
+                    WorkerPlacementsSection(model: placements)  // nothing while placements are off or not the worker's
                     MessageView(message: "لا توجد فرص عمل متاحة حالياً")
                 } else {
+                    WorkerPlacementsSection(model: placements)
                     ForEach(model.jobs) { job in
                         NavigationLink(value: WorkerRoute.job(job.id)) { JobCard(job: job) }
                             .buttonStyle(.plain)
@@ -99,8 +109,9 @@ struct JobsView: View {
             .padding(16)
         }
         .background(Brand.background)
-        .refreshable { await model.load() }
+        .refreshable { await model.load(); await placements.load() }
         .task { if model.loading { await model.load() } }
+        .task { await placements.load() }
         // Back from «حظر هذه المنشأة»: its opportunities disappear.
         .onReceive(NotificationCenter.default.publisher(for: .businessBlocked)) { _ in Task { await model.load() } }
         .navigationTitle("وَثْب")

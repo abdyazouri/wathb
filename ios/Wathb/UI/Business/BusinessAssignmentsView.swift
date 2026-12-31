@@ -11,7 +11,8 @@ final class BusinessTaskActions {
     func complete(_ a: Assignment, nav: BusinessNav, reload: @escaping () async -> Void) {
         run(reload) {
             let done = try await API.businessComplete(a.id)
-            if let wage = done.wageObligationId { nav.open(.payment(wage)) } else { self.toast = "تم تأكيد إتمام العمل" }
+            // A generated day of a placement is paid by period from the seat, never from «تحويل الأجر».
+            if let wage = done.wageObligationId, !done.isPlacementDay { nav.open(.payment(wage)) } else { self.toast = done.isPlacementDay ? "سُجِّل اليوم، ويُدفع أجره مع الفترة" : "تم تأكيد إتمام العمل" }
         }
     }
 
@@ -52,8 +53,18 @@ struct BusinessAssignmentsView: View {
         ScrollView {
             LazyVStack(spacing: 10) {
                 if let assignments {
+                    let split = PlacementLogic.splitTasks(assignments)
                     if assignments.isEmpty { MessageView(message: "لا توجد مهام نشطة حالياً") }
-                    ForEach(assignments) { a in
+                    if !split.placement.isEmpty {
+                        Text("أيام فرص العمل الممتدة").font(.wathb(17, .medium)).foregroundStyle(Brand.primary)
+                        Muted("أكّد كل يوم من صفحته. أجر الأيام المسجَّلة يُدفع عن الفترة كاملة من صفحة المقعد.")
+                        ForEach(split.placement) { a in
+                            BusinessTaskCard(assignment: a, actions: actions) { await load() }
+                        }
+                        Divider()
+                        if !split.daily.isEmpty { Text("المهام اليومية").font(.wathb(17, .medium)).foregroundStyle(Brand.primary) }
+                    }
+                    ForEach(split.daily) { a in
                         BusinessTaskCard(assignment: a, actions: actions) { await load() }
                     }
                 } else if let error {
@@ -134,7 +145,7 @@ struct BusinessTaskActionsView: View {
                 // The worker pressed «أتممت يوم عملي واطلب أجري».
                 Note(text: AppRules.text("completion_submitted_business", "أتمّ العامل يوم العمل ويطلب أجره. إن لم ترد خلال ٢٤ ساعة يتأكد الإتمام تلقائيًا."))
                 HStack(spacing: 8) {
-                    Button("تأكيد ودفع الأجر") { actions.complete(a, nav: nav, reload: reload) }.buttonStyle(PrimaryButtonStyle())
+                    Button(a.isPlacementDay ? "تأكيد إتمام اليوم" : "تأكيد ودفع الأجر") { actions.complete(a, nav: nav, reload: reload) }.buttonStyle(PrimaryButtonStyle())
                     Button("لم يتم العمل") { notDone = true }.buttonStyle(OutlineButtonStyle(color: Brand.error))
                 }
                 .disabled(actions.busy)
@@ -146,8 +157,10 @@ struct BusinessTaskActionsView: View {
                 // The worker has not asked (yet): the business can still record completion.
                 LoadingButton(title: "تأكيد إتمام العمل", loading: actions.busy) { confirmComplete = true }
             } else if a.status == "COMPLETED" {
-                // «تحويل الأجر» only while the wage is unpaid (older servers send no status).
-                if let wage = a.wageObligationId, ["PENDING", "DUE", "REJECTED"].contains(a.wageStatus ?? "DUE") {
+                // «تحويل الأجر» only while the wage is unpaid (older servers send no status); never for a placement day.
+                if a.isPlacementDay {
+                    NoteBox(text: PlacementErrors.periodOnly)
+                } else if let wage = a.wageObligationId, ["PENDING", "DUE", "REJECTED"].contains(a.wageStatus ?? "DUE") {
                     Button("تحويل الأجر") { nav.open(.payment(wage)) }.buttonStyle(PrimaryButtonStyle())
                 } else if let status = a.wageStatus {
                     Text("الأجر: \(businessWageLabel(status))").font(.wathb(14)).foregroundStyle(businessWageColor(status))
@@ -159,7 +172,8 @@ struct BusinessTaskActionsView: View {
             Button("تأكيد") { actions.complete(a, nav: nav, reload: reload) }
             Button("إلغاء", role: .cancel) {}
         } message: {
-            Text("سيتم تأكيد إتمام العمل ويصبح الأجر مستحقًا اليوم، ثم تفتح شاشة «تحويل الأجر».")
+            Text(a.isPlacementDay ? "يُسجَّل اليوم ويُدفع أجره مع أجر الفترة من صفحة المقعد."
+                 : "سيتم تأكيد إتمام العمل ويصبح الأجر مستحقًا اليوم، ثم تفتح شاشة «تحويل الأجر».")
         }
     }
 }

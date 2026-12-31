@@ -65,8 +65,12 @@ final class MyWorkModel {
 
 struct MyWorkView: View {
     @State private var model = MyWorkModel()
+    @State private var placements = WorkerPlacementsModel()
     @State private var tab = 0
     @State private var gate = AcknowledgeGate()
+
+    /// The generated days of placement seats: their wages are paid by period, never listed day by day.
+    private var placementAssignmentIds: Set<String> { Set(model.assignments.filter(\.isPlacementDay).map(\.id)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,7 +104,7 @@ struct MyWorkView: View {
         .navigationTitle("شغلي")
         .navigationBarTitleDisplayMode(.inline)
         // Fresh lists each time the worker comes back (e.g. from the task details).
-        .onAppear { Task { await model.load() } }
+        .onAppear { Task { await model.load() }; Task { await placements.load() } }
         // A job moves from «طلباتي» to «مهامي» at its start time.
         .task {
             while !Task.isCancelled {
@@ -115,6 +119,7 @@ struct MyWorkView: View {
 
     @ViewBuilder private var applicationsList: some View {
         let items = model.split.applications
+        WorkerPlacementApplications(model: placements)
         if items.isEmpty {
             MessageView(message: "لم تتقدم لأي فرصة عمل بعد")
         } else {
@@ -130,7 +135,9 @@ struct MyWorkView: View {
     }
 
     @ViewBuilder private var tasksList: some View {
-        let tasks = model.split.tasks
+        // The generated days of a placement seat are reached from the seat's calendar, not listed here.
+        let tasks = PlacementLogic.splitTasks(model.split.tasks).daily
+        WorkerPlacementSeats(model: placements)
         if tasks.isEmpty {
             MessageView(message: "لا توجد مهام بدأت بعد.\nالمهمة المقبولة تنتقل إلى هنا عند بدء وقت العمل.")
         } else {
@@ -141,10 +148,12 @@ struct MyWorkView: View {
     }
 
     @ViewBuilder private var wagesList: some View {
-        if model.wages.isEmpty {
+        let wages = PlacementLogic.dailyWages(model.wages, placementAssignmentIds: placementAssignmentIds)
+        WorkerPeriodPays(model: placements)
+        if wages.isEmpty {
             MessageView(message: "لا توجد التزامات أجور حالياً")
         } else {
-            ForEach(model.wages) { w in WageCard(wage: w, model: model, gate: gate) }
+            ForEach(wages) { w in WageCard(wage: w, model: model, gate: gate) }
         }
     }
 }
