@@ -1,5 +1,6 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import com.yawmiyati.app.ui.screens.placements.WorkerPlacementApplications
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,8 @@ import com.yawmiyati.app.ui.components.PullableState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkerApplicationsScreen(
+    onOpenPlacement: (placementId: Int) -> Unit = {},
+    onOpenSeat: (seatId: Int) -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: WorkerApplicationsViewModel = viewModel(),
     assignmentsViewModel: AssignmentsViewModel = viewModel(),
@@ -129,13 +132,18 @@ fun WorkerApplicationsScreen(
                     modifier = Modifier.padding(padding).fillMaxSize()
                 ) {
                     if (items.isEmpty()) {
-                        PullableState { EmptyState(message = "لم تتقدم لأي فرصة عمل بعد", modifier = Modifier.fillMaxSize()) }
+                        PullableState { Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                            Spacer(Modifier.height(8.dp))
+                            WorkerPlacementApplications(onOpen = onOpenPlacement, onOpenSeat = onOpenSeat)
+                            EmptyState(message = "لم تتقدم لأي فرصة عمل بعد", modifier = Modifier.fillMaxSize())
+                        } }
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             item { Spacer(Modifier.height(8.dp)) }
+                            item { WorkerPlacementApplications(onOpen = onOpenPlacement, onOpenSeat = onOpenSeat) }
                             items(items, key = {
                                 when (it) {
                                     is MyApplicationsItem.Offer -> "offer-${it.assignment.id}"

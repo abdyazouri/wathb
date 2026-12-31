@@ -250,6 +250,8 @@ data class AppRulesPayload(
     val labels: Map<String, Map<String, String>>? = null,
     val lists: Map<String, List<RuleOption>>? = null,
     val texts: Map<String, String>? = null,
+    /** «فرص العمل الممتدة» (docs/PLACEMENTS.md): sent only while the server's PLACEMENTS_ENABLED is on. */
+    val placements: PlacementsRules? = null,
 )
 
 data class RuleOption(val value: String, val label: String)

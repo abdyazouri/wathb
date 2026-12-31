@@ -22,6 +22,8 @@ data class AppConfigResponse(
     @SerializedName("wathb_pays_enabled") val wathbPaysEnabled: Boolean = false,
     /** True on the demo service only; production never sends the key (the demo tools stay hidden). */
     @SerializedName("demo_mode") val demoMode: Boolean = false,
+    /** «فرص العمل الممتدة» exist on this server (docs/PLACEMENTS.md); the rules' `placements` object is what the app reads. */
+    @SerializedName("placements_enabled") val placementsEnabled: Boolean = false,
 )
 
 interface ConfigApiService {
@@ -37,7 +39,7 @@ object ConfigApi {
     private val retrofit by lazy {
         Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
-            .client(OkHttpClient())
+            .client(OkHttpClient.Builder().addInterceptor(ApiClient.placementsInterceptor).build())
             .addConverterFactory(GsonConverterFactory.create(TolerantJson.gson))
             .build()
     }

@@ -112,7 +112,8 @@ class AssignmentsViewModel(
             when (val result = repository.businessComplete(id)) {
                 is AssignmentResult.Success -> {
                     _actionState.value = AssignmentActionState.Success
-                    _paymentToOpen.value = result.data.wageObligationId
+                    // A generated day of a placement is paid by period from the seat, never from «تحويل الأجر».
+                    if (result.data.placementSeatId == null) _paymentToOpen.value = result.data.wageObligationId
                     val current = _uiState.value
                     if (current is AssignmentsUiState.Success) {
                         val updated = current.assignments.map {

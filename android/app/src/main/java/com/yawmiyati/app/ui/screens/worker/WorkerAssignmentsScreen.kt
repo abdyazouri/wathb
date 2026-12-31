@@ -1,5 +1,7 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import com.yawmiyati.app.ui.screens.placements.WorkerPlacementSeats
+import com.yawmiyati.app.viewmodels.PlacementLogic
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,6 +70,7 @@ import com.yawmiyati.app.ui.components.RequestWageDialog
 fun WorkerAssignmentsScreen(
     onBack: (() -> Unit)? = null,
     onManageAssignment: (assignmentId: String, workerPhone: String, businessPhone: String, assignmentStatus: String) -> Unit = { _, _, _, _ -> },
+    onOpenSeat: (seatId: Int) -> Unit = {},
     viewModel: AssignmentsViewModel = viewModel(),
     now: LocalDateTime = nowInGaza(),
 ) {
@@ -152,14 +155,19 @@ fun WorkerAssignmentsScreen(
             )
             is AssignmentsUiState.Success -> {
                 // Only jobs whose start time has come; earlier ones are in «طلباتي».
-                val tasks = splitMyWork(emptyList(), state.assignments, now).tasks
+                // The generated days of a placement seat are reached from the seat's calendar, not listed here.
+                val tasks = PlacementLogic.splitTasks(splitMyWork(emptyList(), state.assignments, now).tasks).daily
                 PullToRefreshBox(
                     isRefreshing = false,
                     onRefresh = { viewModel.loadAssignments() },
                     modifier = Modifier.padding(padding).fillMaxSize()
                 ) {
                 if (tasks.isEmpty()) {
-                    PullableState { EmptyState(message = NO_TASKS_YET, modifier = Modifier.fillMaxSize()) }
+                    PullableState { Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        Spacer(Modifier.height(8.dp))
+                        WorkerPlacementSeats(onOpenSeat = onOpenSeat)
+                        EmptyState(message = NO_TASKS_YET, modifier = Modifier.fillMaxSize())
+                    } }
                 } else LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -167,6 +175,7 @@ fun WorkerAssignmentsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item { Spacer(Modifier.height(8.dp)) }
+                    item { WorkerPlacementSeats(onOpenSeat = onOpenSeat) }
                     items(tasks, key = { it.id }) { assignment ->
                         AssignmentCard(
                             assignment = assignment,

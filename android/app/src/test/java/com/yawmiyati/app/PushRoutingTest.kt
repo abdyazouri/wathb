@@ -34,6 +34,25 @@ class PushRoutingTest {
         assertEquals(route(Screen.BusinessNotifications.route), dest("BUSINESS", "WageObligation", id = ""))
     }
 
+    // ── «فرص العمل الممتدة»: the placement objects reuse the existing notification types ──
+
+    @Test fun placementNotificationsOpenThePlacementOrTheSeat() {
+        assertEquals(route(Screen.PlacementDetail.createRoute(5)), dest("WORKER", "Placement", id = "5", type = "JOB_OFFER"))
+        assertEquals(route(Screen.PlacementDetail.createRoute(5)), dest("WORKER", "PlacementApplication", id = "5", type = "APPLICATION_REJECTED"))
+        assertEquals(route(Screen.Seat.createRoute(21)), dest("WORKER", "PlacementSeat", id = "21", type = "WORKER_ABSENCE"))
+        assertEquals(route(Screen.Seat.createRoute(21)), dest("WORKER", "PlacementSeat", id = "21"))
+        assertEquals(route(Screen.HostPlacement.createRoute(5)), dest("BUSINESS", "Placement", id = "5", type = "APPLICATION_ACCEPTED"))
+        assertEquals(route(Screen.HostSeat.createRoute(21)), dest("BUSINESS", "PlacementSeat", id = "21", type = "ASSIGNMENT_CANCELLED"))
+        // A period's pay: the host transfers it; the worker confirms it from the seat under «شغلي».
+        assertEquals(route(Screen.PeriodPay.createRoute(31)), dest("BUSINESS", "PeriodPay", id = "31", type = "WAGE_DUE"))
+        assertEquals(Home(HomeTab.MY_WORK), dest("WORKER", "PeriodPay", id = "31", type = "PAYMENT_DECLARED"))
+        assertEquals(Home(HomeTab.MY_WORK), dest("WORKER", "PayExtensionRequest", id = "4", type = "WAGE_DUE"))
+        assertEquals(route(Screen.BusinessNotifications.route), dest("BUSINESS", "PayExtensionRequest", id = "4", type = "ADMIN_ANNOUNCEMENT"))
+        // A broken id falls back to the list; an admin is never routed into the apps' placement screens.
+        assertEquals(route(Screen.WorkerNotifications.route), dest("WORKER", "PlacementSeat", id = "x"))
+        assertEquals(route(Screen.AdminVerification.route), dest("ADMIN", "PeriodPay", id = "31", type = "WAGE_DUE"))
+    }
+
     @Test fun businessOpensSupportPaymentsListWithOrWithoutId() {
         assertEquals(route(Screen.SupportPayments.route), dest("BUSINESS", "SupportPayment", id = "12"))
         assertEquals(route(Screen.SupportPayments.route), dest("BUSINESS", "SupportPayment", id = ""))

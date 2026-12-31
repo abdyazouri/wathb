@@ -1,5 +1,13 @@
 package com.yawmiyati.app.ui.screens.admin
 
+import com.yawmiyati.app.data.admin.AppRules
+import com.yawmiyati.app.data.api.PeriodPayResponse
+import com.yawmiyati.app.data.placements.PlacementsGate
+import com.yawmiyati.app.ui.screens.placements.PeriodSettleDialog
+import com.yawmiyati.app.ui.screens.placements.PlacementActionEffect
+import com.yawmiyati.app.ui.screens.placements.PlacementBadge
+import com.yawmiyati.app.viewmodels.AdminPeriodPaysViewModel
+import com.yawmiyati.app.viewmodels.PlacementAction
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +88,24 @@ fun AdminDisputesScreen(
     var phoneResolveTarget by remember { mutableStateOf<WageObligationResponse?>(null) }
     var walletFor by remember { mutableStateOf<WageObligationResponse?>(null) }
     var walletDone by remember { mutableStateOf<String?>(null) }
+
+    // «فرص العمل الممتدة» (docs/PLACEMENTS.md, section 12): a placement day's wage or dispute is marked, and a disputed
+    // period is settled through the period, never day by day. Nothing is loaded while placements are off.
+    val periodViewModel: AdminPeriodPaysViewModel = viewModel()
+    val rules by AppRules.current.collectAsState()
+    val marks by periodViewModel.marks.collectAsState()
+    val periodAction by periodViewModel.action.collectAsState()
+    var settleDialog by remember { mutableStateOf<Pair<PeriodPayResponse, String>?>(null) }
+    LaunchedEffect(rules) { if (PlacementsGate.enabled(rules)) periodViewModel.load() }
+    PlacementActionEffect(periodAction, snackbarHostState, { periodViewModel.resetAction() }) {
+        settleDialog = null
+        viewModel.load(); viewModel.loadStaleWages(); viewModel.loadUnpaidWages(); periodViewModel.load()
+    }
+    settleDialog?.let { (pay, action) ->
+        PeriodSettleDialog(pay, action, isLoading = periodAction is PlacementAction.Loading, onDismiss = { settleDialog = null }) { notes ->
+            periodViewModel.settle(pay.id, action, notes)
+        }
+    }
 
     LaunchedEffect(walletDone) {
         walletDone?.let { snackbarHostState.showSnackbar(it); walletDone = null }
@@ -167,6 +193,7 @@ fun AdminDisputesScreen(
                 unpaidWages.forEach { obligation ->
                     UnpaidWageCard(
                         obligation = obligation,
+                        periodPay = marks.payOf(obligation.id),
                         onChangeWallet = { walletFor = obligation },
                         modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)
                     )
@@ -183,8 +210,10 @@ fun AdminDisputesScreen(
                 staleWages.forEach { obligation ->
                     StaleWageCard(
                         obligation = obligation,
+                        periodPay = marks.payOf(obligation.id),
                         isActionLoading = phoneResolveState is DisputeActionState.Loading,
                         onAction = { phoneResolveTarget = obligation },
+                        onSettlePeriod = { pay, action -> settleDialog = pay to action },
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
                             .padding(bottom = 8.dp)
@@ -219,8 +248,10 @@ fun AdminDisputesScreen(
                         items(state.disputes, key = { it.id }) { dispute ->
                             DisputeCard(
                                 dispute = dispute,
+                                periodPay = marks.payOf(dispute.wageObligation),
                                 isActionLoading = actionState is DisputeActionState.Loading,
-                                onAction = { action -> resolveDialog = dispute to action }
+                                onAction = { action -> resolveDialog = dispute to action },
+                                onSettlePeriod = { pay, action -> settleDialog = pay to action }
                             )
                         }
                         item { Spacer(Modifier.height(16.dp)) }
@@ -233,7 +264,7 @@ fun AdminDisputesScreen(
 
 /** A wage due 3+ days with no payment declared: call the business. */
 @Composable
-private fun UnpaidWageCard(obligation: WageObligationResponse, onChangeWallet: () -> Unit, modifier: Modifier = Modifier) {
+private fun UnpaidWageCard(obligation: WageObligationResponse, periodPay: PeriodPayResponse? = null, onChangeWallet: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val phone = obligation.businessPhone.orEmpty()
     Card(modifier = modifier.fillMaxWidth()) {
@@ -261,6 +292,7 @@ private fun UnpaidWageCard(obligation: WageObligationResponse, onChangeWallet: (
                 color = MaterialTheme.colorScheme.error)
             Text("مستحق منذ: ${formatArabicDate(obligation.dueDate)}", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (periodPay != null) PeriodMark(periodPay)
             // The worker cannot receive at the wallet frozen on this assignment (before the wage is declared).
             TextButton(onClick = onChangeWallet) { Text("تغيير محفظة الأجر") }
         }
@@ -270,8 +302,10 @@ private fun UnpaidWageCard(obligation: WageObligationResponse, onChangeWallet: (
 @Composable
 private fun StaleWageCard(
     obligation: WageObligationResponse,
+    periodPay: PeriodPayResponse? = null,
     isActionLoading: Boolean,
     onAction: () -> Unit,
+    onSettlePeriod: (PeriodPayResponse, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -302,7 +336,11 @@ private fun StaleWageCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(
+            if (periodPay != null) {
+                // A placement day: the call's outcome is recorded for the whole period, not for this day.
+                PeriodMark(periodPay)
+                PeriodSettleButtons(isActionLoading) { action -> onSettlePeriod(periodPay, action) }
+            } else Button(
                 onClick = onAction,
                 enabled = !isActionLoading,
                 modifier = Modifier.fillMaxWidth()
@@ -368,8 +406,10 @@ private fun PhoneResolveDialog(
 @Composable
 private fun DisputeCard(
     dispute: DisputeResponse,
+    periodPay: PeriodPayResponse? = null,
     isActionLoading: Boolean,
     onAction: (action: String) -> Unit,
+    onSettlePeriod: (PeriodPayResponse, String) -> Unit = { _, _ -> },
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -403,7 +443,11 @@ private fun DisputeCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (dispute.canSettleWage) {
+            if (periodPay != null) {
+                // A placement day's dispute: settled through the period (all its days at once), never day by day.
+                PeriodMark(periodPay)
+                if (dispute.status in listOf("OPEN", "IN_REVIEW")) PeriodSettleButtons(isActionLoading) { action -> onSettlePeriod(periodPay, action) }
+            } else if (dispute.canSettleWage) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { onAction("verify") },
@@ -427,6 +471,25 @@ private fun DisputeCard(
                 ) { Text("حل النزاع") }
             }
         }
+    }
+}
+
+/** The clear mark of a placement day in the admin's lists: the period it belongs to and its amount. */
+@Composable
+private fun PeriodMark(pay: PeriodPayResponse) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        PlacementBadge()
+        Text("أجر الفترة ${pay.periodDisplay}: ${pay.totalAmountDisplay.toArabicAmountDisplay()} · ${pay.statusDisplay.ifBlank { pay.status }}",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PeriodSettleButtons(isActionLoading: Boolean, onSettle: (action: String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { onSettle("verify") }, enabled = !isActionLoading, modifier = Modifier.weight(1f)) { Text("الدفع تم (الفترة)") }
+        OutlinedButton(onClick = { onSettle("reject") }, enabled = !isActionLoading,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error), modifier = Modifier.weight(1f)) { Text("الدفع لم يتم (الفترة)") }
     }
 }
 

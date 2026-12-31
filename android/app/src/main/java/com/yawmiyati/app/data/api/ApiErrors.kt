@@ -1,6 +1,7 @@
 package com.yawmiyati.app.data.api
 
 import com.google.gson.Gson
+import com.yawmiyati.app.data.placements.PlacementErrors
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 
@@ -18,6 +19,9 @@ object ApiErrors {
             val json = Gson().fromJson(body, JsonObject::class.java)
             val fields = json["fields"]?.let { messages(it) }.orEmpty()
             when {
+                // A generated day of a placement: paid, confirmed and reported by period (docs/PLACEMENTS.md, section 10).
+                json["error"]?.takeIf { it.isJsonPrimitive }?.asString == PlacementErrors.PLACEMENT_PERIOD ->
+                    json["detail"]?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() } ?: PlacementErrors.PERIOD_ONLY
                 fields.isNotEmpty() -> fields.distinct().joinToString("\n")
                 json.has("detail") -> json["detail"].asString
                 json.has("non_field_errors") -> messages(json["non_field_errors"]).firstOrNull() ?: "بيانات غير صالحة"

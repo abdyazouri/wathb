@@ -50,4 +50,28 @@ sealed class Screen(val route: String) {
     object BusinessAssignmentById : Screen("business_assignment_by_id/{assignmentId}") {
         fun createRoute(assignmentId: String) = "business_assignment_by_id/$assignmentId"
     }
+
+    // ── «فرص العمل الممتدة» (docs/PLACEMENTS.md, section 14): reachable only through gated entry points ──
+    /** One placement as the worker sees it (apply, the offer, the seat). */
+    object PlacementDetail : Screen("placement/{placementId}") {
+        fun createRoute(placementId: Int) = "placement/$placementId"
+    }
+    /** The worker's seat: the calendar of days, the excuses, the period pays, the withdrawal. */
+    object Seat : Screen("placement_seat/{seatId}") {
+        fun createRoute(seatId: Int) = "placement_seat/$seatId"
+    }
+    /** The host posts a placement inside its programme. */
+    object PlacementCreate : Screen("placement_create")
+    /** One placement as its host sees it: applicants, offers, seats. */
+    object HostPlacement : Screen("host_placement/{placementId}") {
+        fun createRoute(placementId: Int) = "host_placement/$placementId"
+    }
+    /** A seat as its host sees it: days to confirm, absences, termination request, the period pays. */
+    object HostSeat : Screen("host_seat/{seatId}") {
+        fun createRoute(seatId: Int) = "host_seat/$seatId"
+    }
+    /** One period's pay: the host's single transfer with one transaction number. */
+    object PeriodPay : Screen("period_pay/{periodPayId}") {
+        fun createRoute(periodPayId: Int) = "period_pay/$periodPayId"
+    }
 }

@@ -1,5 +1,6 @@
 package com.yawmiyati.app.ui.screens.business
 
+import com.yawmiyati.app.ui.screens.placements.HostPlacementsSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,6 +74,8 @@ fun BusinessHomeScreen(
     onWages: () -> Unit = {},
     onNotifications: () -> Unit = {},
     unreadCount: Int = 0,
+    onOpenPlacement: (placementId: Int) -> Unit = {},
+    onCreatePlacement: () -> Unit = {},
     jobsViewModel: JobsViewModel = viewModel()
 ) {
     val jobsState by jobsViewModel.uiState.collectAsState()
@@ -166,10 +169,11 @@ fun BusinessHomeScreen(
                 onRefresh = { jobsViewModel.refresh() },
                 modifier = Modifier.padding(padding)
             ) {
-                PullableState { EmptyState(
-                    message = "لا توجد فرص عمل منشورة بعد.\nاضغط + لنشر أول فرصة عمل لك.",
-                    modifier = Modifier.fillMaxSize()
-                ) }
+                PullableState { Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    HostPlacementsSection(onOpen = onOpenPlacement, onCreate = onCreatePlacement)  // nothing while placements are off
+                    EmptyState(message = "لا توجد فرص عمل منشورة بعد.\nاضغط + لنشر أول فرصة عمل لك.", modifier = Modifier.fillMaxSize())
+                } }
             }
             is JobsUiState.Error -> Refreshable(
                 isRefreshing = false,
@@ -221,6 +225,7 @@ fun BusinessHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item { Spacer(Modifier.height(8.dp)) }
+                        item { HostPlacementsSection(onOpen = onOpenPlacement, onCreate = onCreatePlacement) }
                         items(state.jobs) { job ->
                             BusinessJobCard(
                                 job = job,

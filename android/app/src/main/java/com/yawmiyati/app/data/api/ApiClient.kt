@@ -31,6 +31,13 @@ object ApiClient {
         redactHeader("Authorization")
     }
 
+    /** The app understands placement items (docs/PLACEMENTS_ISOLATION.md): the lists may include them. */
+    const val PLACEMENTS_HEADER = "X-Wathb-Placements"
+
+    internal val placementsInterceptor = Interceptor { chain ->
+        chain.proceed(chain.request().newBuilder().header(PLACEMENTS_HEADER, "1").build())
+    }
+
     private val authInterceptor = Interceptor { chain ->
         val token = tokenManager?.getAccessToken()
         val request = if (token != null) {
@@ -94,6 +101,7 @@ object ApiClient {
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
             .addInterceptor(endpointInterceptor)
+            .addInterceptor(placementsInterceptor)
             .addInterceptor(authInterceptor)
             .addInterceptor(passwordChangeInterceptor)
             .addInterceptor(loggingInterceptor)
@@ -131,4 +139,5 @@ object ApiClient {
     val businessProfileApi: BusinessProfileApi by lazy { retrofit.create(BusinessProfileApi::class.java) }
     val moderationApi: ModerationApi by lazy { retrofit.create(ModerationApi::class.java) }
     val programmesApi: ProgrammesApi by lazy { retrofit.create(ProgrammesApi::class.java) }
+    val placementsApi: PlacementsApi by lazy { retrofit.create(PlacementsApi::class.java) }
 }
