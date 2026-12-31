@@ -11,6 +11,7 @@ the member's role is checked on the server, every view is audited, phones and wa
                                        service. In registration order, never ordered by any qualification field.
 Every page answers 404 while PLACEMENTS_ENABLED is off."""
 import datetime
+from collections import Counter
 
 from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
@@ -19,7 +20,8 @@ from django.views.decorators.http import require_POST
 
 from observers.audit import client_ip
 from placements import services
-from placements.models import Speciality
+from placements.models import PeriodPay, PeriodPayStatus, Speciality
+from programmes import ledger as L
 from programmes.models import EligibleWorker, MemberRole
 from programmes.views import log, org_page, worker_label
 
@@ -322,16 +324,32 @@ def dashboard_extras(ctx, programme):
         return
     t, fmt = ctx["t"], ctx["fmt"]
     n = reporting.dashboard_numbers(programme)
+    breakdown = recorded_breakdown(programme)
     seats = " · ".join(f"{t['seat_statuses'].get(k, k)} {fmt.n(v)}" for k, v in sorted(n["seats"].items())) or t["no_seats"]
+    outside = n["absent"] + n["excused"] + n["open"]
     cards = [
-        {"label": t["card_recorded"], "value": fmt.n(n["recorded"]), "sub": t["card_recorded_sub"]},
+        {"label": t["card_recorded"], "value": fmt.n(n["recorded"]),
+         "sub": t["card_recorded_breakdown"].format(unpaid=fmt.n(breakdown["unpaid"]), awaiting=fmt.n(breakdown["awaiting"]),
+                                                   disputed=fmt.n(breakdown["disputed"]))},
         {"label": t["card_p_verified"], "value": fmt.n(n["verified"]), "sub": t["card_p_verified_sub"].format(other=fmt.n(n["other_proof"]))},
+        # the generated days that are not recorded: outside «المسجَّلة», named so the numbers add up
+        {"label": t["card_outside_recorded"], "value": fmt.n(outside),
+         "sub": t["card_outside_recorded_sub"].format(absent=fmt.n(n["absent"]), excused=fmt.n(n["excused"]), open=fmt.n(n["open"]))},
         {"label": t["card_seats"], "value": fmt.n(n["seats_total"]), "sub": seats},
         {"label": t["card_late_pays"], "value": fmt.n(n["late_pays"]), "sub": t["card_late_pays_sub"]},
         {"label": t["card_open_extensions"], "value": fmt.n(n["open_extensions"]), "sub": t["card_decide_sub"] if ctx["member"].role == M else t["card_read_sub"]},
         {"label": t["card_open_terminations"], "value": fmt.n(n["open_terminations"]), "sub": t["card_decide_sub"] if ctx["member"].role == M else t["card_read_sub"]},
     ]
-    attention = list(ctx.get("attention") or [])
+    # the daily cards that say the same thing with the weekly ledger's eyes: each number once on a placement dashboard
+    daily_labels = {t["card_verified"], t["card_other"], t["card_pending"]}
+    daily_cards = [c for c in ctx["cards"] if c["label"] not in daily_labels]
+    # the weekly statement line speaks of pay periods here; the ledger itself is unchanged
+    weekly_prefix = t["att_unpaid"].split("{n}")[0]
+    attention = [item for item in (ctx.get("attention") or []) if not item[0].startswith(weekly_prefix)]
+    unpaid_periods = PeriodPay.objects.filter(seat__placement__programme=programme,
+                                              status__in=[PeriodPayStatus.DUE, PeriodPayStatus.LATE]).count()
+    if unpaid_periods:
+        attention.insert(0, (t["att_unpaid_periods"].format(n=fmt.n(unpaid_periods)), reverse("programmes:placements")))
     if n["late_pays"]:
         attention.insert(0, (t["att_late_pays"].format(n=fmt.n(n["late_pays"])), reverse("programmes:placements")))
     if n["open_extensions"]:
@@ -339,10 +357,24 @@ def dashboard_extras(ctx, programme):
     if n["open_terminations"]:
         attention.insert(0, (t["att_terminations"].format(n=fmt.n(n["open_terminations"])), reverse("programmes:termination-requests")))
     ret = reporting.retention(programme)
-    ctx.update(cards=cards + ctx["cards"], attention=attention, placement_dashboard=True,
+    # every elapsed week of the chart, the empty ones included; never the weeks still ahead
+    elapsed = L.week_number(programme, min(L.current_week(programme), L.week_start(programme.end_date)))
+    ctx.update(cards=cards + daily_cards, attention=attention, placement_dashboard=True, chart=ctx["chart"][:elapsed],
                recorded_def=t["recorded_verified_def"],
                retention_line=t["retention_line"].format(retained=fmt.n(ret["retained"]), seats=fmt.n(ret["seats"]), days=fmt.n(ret["days"]),
                                                          until=fmt.date(ret["window_end"])) if ret["active"] else "")
+
+
+def recorded_breakdown(programme):
+    """The recorded days by what their wage waits for: {"unpaid", "awaiting", "disputed"}, summing to the dashboard's
+    recorded count (a wage that exists and is neither verified nor cancelled)."""
+    from wages.models import WageObligation, WageObligationStatus
+    statuses = Counter(WageObligation.objects.filter(assignment__job__placement_seat__placement__programme=programme)
+                       .exclude(status__in=[WageObligationStatus.VERIFIED_PAID, WageObligationStatus.CANCELLED])
+                       .values_list("status", flat=True))
+    awaiting = statuses.pop(WageObligationStatus.AWAITING_ACK, 0)
+    disputed = statuses.pop(WageObligationStatus.DISPUTED, 0)
+    return {"unpaid": sum(statuses.values()), "awaiting": awaiting, "disputed": disputed}
 
 
 def day_log_extras(ctx, programme, rows):

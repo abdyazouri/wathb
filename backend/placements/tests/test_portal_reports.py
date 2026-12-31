@@ -12,7 +12,7 @@ from django.urls import reverse
 
 from audit.models import AuditEvent
 from placements import absence, periods, reporting
-from placements.models import PeriodPayStatus, PlacementApplication, PlacementSeat, SeatStatus
+from placements.models import PeriodPay, PeriodPayStatus, PlacementApplication, PlacementSeat, SeatStatus
 from placements.tests.helpers import ON, api, list_worker, make_member, make_worker, sign_in_member
 from placements.tests.test_days import gaza
 from placements.tests.test_periods import PP, PeriodBase
@@ -120,6 +120,54 @@ class DashboardTests(PortalBase):
         self.assertIn("أجور فترات متأخرة ومقاعد متوقفة: ١", html)
         assert_clean(self, html, "dashboard")
         self.assertNotIn("مهندسة", html)
+
+    def test_each_number_once_the_recorded_breakdown_sums_and_the_period_wording(self):
+        """The polish of the placement dashboard: no daily card repeats a placement number, the recorded days break down
+        into what their wage waits for and sum to the total, the days outside «المسجَّلة» are named (they are why the
+        weekly ledger's pending count was larger), one banner, pay-period wording, every elapsed week, own icons."""
+        from placements.portal import recorded_breakdown
+        from programmes import ledger as L
+        n = reporting.dashboard_numbers(self.programme)
+        b = recorded_breakdown(self.programme)
+        self.assertEqual(b["unpaid"] + b["awaiting"] + b["disputed"], n["recorded"])
+        # the cause of the two different counts: the ledger's pending days are the recorded ones plus the absent and the
+        # not yet recorded generated days (no wage yet), which «الأيام المسجَّلة» never counts
+        c = L.count(L.days(self.programme))
+        from assignments.models import Assignment
+        states = reporting.day_states(self.programme)
+        open_so_far = sum(1 for pk, date in Assignment.objects.filter(pk__in=states).values_list("pk", "job__work_date")
+                          if states[pk] == reporting.OPEN and date <= datetime.date.today())  # the ledger stops at today
+        self.assertEqual(c.pending, n["recorded"] + n["absent"] + n["excused"] + open_so_far)
+        self.assertGreater(c.pending, n["recorded"])
+        html = self.page(self.manager, "programmes:dashboard").content.decode()
+        for label in ("الأيام الموثّقة", "الأيام المسجَّلة", "أيام خارج المسجَّلة"):
+            self.assertEqual(html.count(f'<div class="l">{label}</div>'), 1, label)
+        self.assertNotIn('<div class="l">قيد الانتظار</div>', html)
+        self.assertNotIn('<div class="l">بإثبات آخر</div>', html)
+        from programmes.views import Fmt
+        ar = Fmt("ar")
+        self.assertIn(f"لم يُدفع أجرها بعد {ar.n(b['unpaid'])} · بانتظار إقرار العامل {ar.n(b['awaiting'])} · اعتراض مفتوح {ar.n(b['disputed'])}", html)
+        self.assertIn(f"غائب {ar.n(n['absent'])} · غائب بعذر {ar.n(n['excused'])} · لم يُسجَّل بعد {ar.n(n['open'])}", html)
+        # one banner holding both definitions
+        self.assertEqual(html.count('<p class="def">'), 1)
+        self.assertEqual(html.count("اليوم الموثّق:"), 1)
+        self.assertIn("اليوم المسجَّل:", html)
+        # pay-period wording instead of the weekly ledger's, in the attention list and the menu
+        self.assertNotIn("كشوف أسابيع انتهت", html)
+        unpaid_periods = PeriodPay.objects.filter(seat__placement__programme=self.programme, status__in=["DUE", "LATE"]).count()
+        self.assertGreater(unpaid_periods, 0)
+        self.assertIn(f"أجور فترات مستحقة لم يُسجَّل تحويلها: {ar.n(unpaid_periods)}", html)
+        self.assertNotIn(">الكشوف الأسبوعية<", html)
+        self.assertLess(html.index(">كشف الفترة<"), html.index(">الكشوف الأسبوعية (تفصيل كشف الفترة)<"))
+        self.assertIn(f'href="{reverse("programmes:statements")}"', html)  # the ledger page stays reachable
+        # every elapsed week on the chart, the empty ones too, and none of the weeks ahead
+        elapsed = L.week_number(self.programme, L.current_week(self.programme))
+        self.assertEqual(html.count('<div class="col"'), elapsed)
+        self.assertGreater(len(L.programme_weeks(self.programme)), elapsed)
+        self.assertIn('class="chart fit"', html)
+        # the gear icon belongs to «إعدادات البرنامج» only; every new item has its own shape
+        self.assertEqual(html.count("M19.4 15a1.7"), 1)
+        assert_clean(self, html, "dashboard")
 
     def test_the_day_log_has_the_state_column_with_the_absence_marker(self):
         html = self.page(self.manager, "programmes:days").content.decode()

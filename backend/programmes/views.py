@@ -181,6 +181,19 @@ def sample_url(lang):
     return f"{url}{'&' if '?' in url else '?'}lang={lang}"
 
 
+def _placement_nav(nav, t):
+    """A placement programme pays by period: «كشف الفترة» leads, and the weekly ledger follows it, labelled as the
+    detail behind it. The ledger page itself is unchanged."""
+    by_name = {item["name"]: item for item in nav}
+    period, weekly = by_name.get("period_statement"), by_name.get("statements")
+    if period is None or weekly is None:
+        return nav
+    weekly["label"] = t["nav_statements_detail"]
+    out = [item for item in nav if item["name"] != "period_statement"]
+    out.insert(out.index(weekly), period)
+    return out
+
+
 def in_sample(request):
     """A sample session (/org/sample/, demo only): read-only, no «البداية», a way back to the real account."""
     return bool(request.session.get(SAMPLE_SESSION_KEY))
@@ -193,6 +206,8 @@ def _context(request, member, programme, programmes, page, t, fmt):
                for name, roles, url in PAGES if member.role in roles
                and (name != "balance" or (programme is not None and payout.wathb_pays(programme)))
                and (name not in ("candidates", "placements", "requests", "extensions", "period_statement") or candidates_available(programme))]
+        if candidates_available(programme):
+            nav = _placement_nav(nav, t)
     else:  # no programme yet: no page would have anything (/org/ opens «حسابكم جاهز» for every role)
         nav = [{"name": name, "label": t["nav"][name], "url": reverse(url), "current": name == page}
                for name, _, url in PAGES if name in ("welcome", "dashboard")]
