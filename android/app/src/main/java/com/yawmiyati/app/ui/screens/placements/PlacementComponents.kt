@@ -40,7 +40,9 @@ import com.yawmiyati.app.ui.utils.formatArabicDate
 import com.yawmiyati.app.ui.utils.formatArabicTime
 import com.yawmiyati.app.ui.utils.isoDate
 import com.yawmiyati.app.ui.utils.toArabic
-import com.yawmiyati.app.ui.utils.toArabicAmountDisplay
+import com.yawmiyati.app.ui.utils.toShekels
+import com.yawmiyati.app.ui.utils.toWholeShekels
+import com.yawmiyati.app.viewmodels.PeriodViewer
 import com.yawmiyati.app.viewmodels.PlacementLogic
 import java.time.Instant
 import java.time.ZoneOffset
@@ -105,8 +107,9 @@ fun PlacementTerms(p: PlacementResponse) {
     Text("من ${formatArabicDate(p.startDate)} إلى ${formatArabicDate(p.endDate)}", style = MaterialTheme.typography.bodyMedium)
     Muted("أيام العمل: ${PlacementLogic.weekdayNames(p.workingWeekdays)}")
     Muted("الساعات: ${formatArabicTime(p.startTime)} إلى ${formatArabicTime(p.endTime)}")
-    Text("الأجر اليومي: ${p.dailyWageDisplay.toArabicAmountDisplay()}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-    p.monthlyEstimate?.let { Muted("${it.label}: ${it.display.toArabicAmountDisplay()}") }
+    Text("الأجر اليومي: ${p.dailyWage.toShekels()}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    // a whole number of shekels on one short line: the estimate is for information only
+    p.monthlyEstimate?.let { Muted("تقدير شهري للاطلاع: ${it.amount.toWholeShekels()}") }
     if (p.locationCity.isNotBlank()) Muted("الموقع: ${p.locationCity}${if (p.locationAddress.isNotBlank()) "، ${p.locationAddress}" else ""}")
     Muted("المقاعد: ${p.seatsHeld.toArabic()} / ${p.seatCount.toArabic()} · ${p.statusDisplay}")
 }
@@ -142,18 +145,21 @@ fun periodColor(status: String): Color = when (status) {
     else -> Color(0xFF616161)
 }
 
-/** The period's amount with its state; the actions come from the caller (one confirmation, one report, or the transfer). */
+/**
+ * The period's amount with its state, told in the viewer's words (the host never reads the worker's «أكّد الاستلام»);
+ * the actions come from the caller (one confirmation, one report, or the transfer).
+ */
 @Composable
-fun PeriodPayCard(pay: PeriodPayResponse, actions: @Composable () -> Unit = {}) {
+fun PeriodPayCard(pay: PeriodPayResponse, viewer: PeriodViewer = PeriodViewer.WORKER, actions: @Composable () -> Unit = {}) {
     Card(modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("أجر الفترة ${pay.periodDisplay}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 SmallBadge(pay.statusDisplay.ifBlank { pay.status }, periodColor(pay.status))
             }
-            Text(pay.totalAmountDisplay.toArabicAmountDisplay(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            Text(pay.totalAmount.toShekels(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             Muted("${pay.daysCount.toArabic()} يوم عمل مسجَّل · موعد الدفع ${formatArabicDate(pay.effectiveDueDate)}")
-            PlacementLogic.periodMessage(pay)?.let { NoteBox(it, error = pay.isLate) }
+            PlacementLogic.periodMessage(pay, viewer)?.let { NoteBox(it, error = pay.isLate) }
             PlacementLogic.extensionMessage(pay)?.let { Muted(it) }
             actions()
         }
@@ -221,7 +227,7 @@ fun ReportPeriodDialog(pay: PeriodPayResponse, isLoading: Boolean, onDismiss: ()
         title = { Text("أبلغ عن مشكلة في الأجر") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("أجر الفترة ${pay.periodDisplay}: ${pay.totalAmountDisplay.toArabicAmountDisplay()}. يُحسم البلاغ عن أيام الفترة كلها لدى مشرف وَثْب.",
+                Text("أجر الفترة ${pay.periodDisplay}: ${pay.totalAmount.toShekels()}. يُحسم البلاغ عن أيام الفترة كلها لدى مشرف وَثْب.",
                     style = MaterialTheme.typography.bodySmall)
                 listOf("PAYMENT_NOT_RECEIVED" to "لم يصل الأجر", "WAGE_DISPUTED" to "وصل ناقصًا").forEach { (value, label) ->
                     Row(modifier = Modifier.fillMaxWidth().selectable(selected = category == value, onClick = { category = value }),
@@ -312,7 +318,7 @@ fun PeriodSettleDialog(pay: PeriodPayResponse, action: String, isLoading: Boolea
         title = { Text(if (verify) "تأكيد: الدفع تم (عن الفترة كلها)" else "تأكيد: الدفع لم يتم (عن الفترة كلها)") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("أجر الفترة ${pay.periodDisplay}: ${pay.totalAmountDisplay.toArabicAmountDisplay()} عن ${pay.daysCount.toArabic()} يومًا.",
+                Text("أجر الفترة ${pay.periodDisplay}: ${pay.totalAmount.toShekels()} عن ${pay.daysCount.toArabic()} يومًا.",
                     style = MaterialTheme.typography.bodyMedium)
                 Text(if (verify) "تُسجَّل أيام الفترة كلها مدفوعة وتُغلق نزاعاتها." else "تعود أيام الفترة مستحقة، وعلى الجهة المستضيفة أن تدفع وتسجّل الدفع من جديد.",
                     style = MaterialTheme.typography.bodySmall)

@@ -302,7 +302,8 @@ def accept(seat, worker, ip=None, now=None):
     seat.terms_snapshot = seat_terms(seat)
     seat.payee_wallet, seat.payee_wallet_provider = wage_wallet.current(worker)
     seat.accepted_at = now
-    today = timezone.localtime(now).date()
+    from placements.days import gaza_date
+    today = gaza_date(now)
     seat.status = SeatStatus.ACTIVE if placement.start_date <= today else SeatStatus.ACCEPTED
     seat.save(update_fields=["terms_snapshot", "payee_wallet", "payee_wallet_provider", "accepted_at", "status"])
     if placement.status == PlacementStatus.PUBLISHED and placement.start_date <= today:
@@ -340,7 +341,15 @@ def _notify(recipient, kind, title, body, related_model, related_id):
 
 # ── JSON ─────────────────────────────────────────────────────────────────────────
 
+def monthly_estimate_display(agorot):
+    """«١٬٧٣٣ ₪»: a whole number of shekels (the nearest), grouped by thousands, for a line that is only an estimate."""
+    from yawmiyati.money import SHEKEL_SIGN, format_amount
+    whole = (int(agorot) + 50) // 100 * 100
+    return format_amount(whole, SHEKEL_SIGN, grouping=True, arabic=True)
+
+
 def placement_json(p, viewer=None):
+    from placements.days import gaza_iso
     from yawmiyati.money import format_money
     data = {
         "id": p.pk, "programme_id": p.programme_id, "programme_name": p.programme.name, "business_id": p.business_id,
@@ -352,10 +361,10 @@ def placement_json(p, viewer=None):
         "start_time": p.start_time.isoformat(timespec="minutes"), "end_time": p.end_time.isoformat(timespec="minutes"),
         "daily_hours": str(p.daily_hours()) if p.daily_hours() is not None else None,
         "daily_wage": p.daily_wage, "daily_wage_display": format_money(p.daily_wage),
-        "monthly_estimate": {"amount": p.monthly_estimate(), "display": format_money(p.monthly_estimate()),
-                             "label": "تقدير شهري: الأجر اليومي × أيام العمل في الشهر، للاطلاع فقط"},
+        "monthly_estimate": {"amount": p.monthly_estimate(), "display": monthly_estimate_display(p.monthly_estimate()),
+                             "label": "تقدير شهري للاطلاع"},
         "seat_count": p.seat_count, "seats_held": seats_held(p), "status": p.status, "status_display": p.get_status_display(),
-        "published_at": p.published_at.isoformat() if p.published_at else None,
+        "published_at": gaza_iso(p.published_at),
         "pay_period": p.programme.pay_period, "pay_grace_days": p.programme.pay_grace_days,
         "kind_display": "فرصة عمل ممتدة",
     }
@@ -368,21 +377,23 @@ def placement_json(p, viewer=None):
 
 
 def application_json(a):
+    from placements.days import gaza_iso
     profile = getattr(a.worker, "worker_profile", None)
     return {"id": a.pk, "placement_id": a.placement_id, "worker_id": str(a.worker_id),
             "worker_name": profile.full_name if profile else "", "status": a.status, "status_display": a.get_status_display(),
-            "cover_note": a.cover_note, "applied_at": a.applied_at.isoformat(),
-            "reviewed_at": a.reviewed_at.isoformat() if a.reviewed_at else None,
+            "cover_note": a.cover_note, "applied_at": gaza_iso(a.applied_at),
+            "reviewed_at": gaza_iso(a.reviewed_at),
             "seat_id": getattr(getattr(a, "seat", None), "pk", None) if hasattr(a, "seat") else None}
 
 
 def seat_json(s, with_days=False):
     from placements import days
+    from placements.days import gaza_iso
     profile = getattr(s.worker, "worker_profile", None)
     data = {"id": s.pk, "placement_id": s.placement_id, "placement_title": s.placement.title, "worker_id": str(s.worker_id),
             "worker_name": profile.full_name if profile else "", "status": s.status, "status_display": s.get_status_display(),
-            "offered_at": s.offered_at.isoformat(), "accepted_at": s.accepted_at.isoformat() if s.accepted_at else None,
-            "ended_at": s.ended_at.isoformat() if s.ended_at else None, "terms_snapshot": s.terms_snapshot,
+            "offered_at": gaza_iso(s.offered_at), "accepted_at": gaza_iso(s.accepted_at),
+            "ended_at": gaza_iso(s.ended_at), "terms_snapshot": s.terms_snapshot,
             "payee_wallet_last4": (s.payee_wallet or "")[-4:], "payee_wallet_provider": s.payee_wallet_provider,
             "days_generated": s.day_listings.count(), "end_reason": s.end_reason,
             "days_absent": s.absences.count(), "days_excused": s.absences.exclude(excuse_kind="").count()}

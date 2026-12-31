@@ -48,7 +48,8 @@ final class PlacementLogicTests: XCTestCase {
         XCTAssertTrue(PlacementLogic.periodMessage(F.periodPay(status: "AWAITING_ACK"))!.contains("مرة واحدة"))
         XCTAssertTrue(PlacementLogic.periodMessage(F.periodPay(status: "DISPUTED"))!.contains("مشرف وَثْب"))
         XCTAssertTrue(PlacementLogic.periodMessage(F.periodPay(status: "VERIFIED"))!.contains("موثّقة"))
-        XCTAssertNil(PlacementLogic.periodMessage(F.periodPay(status: "DECLARED")))
+        XCTAssertTrue(PlacementLogic.periodMessage(F.periodPay(status: "DECLARED"))!.contains("أعلنت الجهة المستضيفة"))  // every status has its sentence
+        XCTAssertNil(PlacementLogic.periodMessage(F.periodPay(status: "SOMETHING_NEW")))
     }
 
     func testTheExtensionRequestsStateReadsForTheWorkerAndTheHost() {
@@ -62,6 +63,12 @@ final class PlacementLogicTests: XCTestCase {
         XCTAssertTrue(PlacementLogic.extensionMessage(pay("APPROVED"))!.contains("مدير البرنامج"))
         XCTAssertTrue(PlacementLogic.extensionMessage(pay("REFUSED"))!.contains(ArabicFormat.date("2027-02-03")))
         XCTAssertTrue(PlacementLogic.extensionMessage(pay("REROUTED"))!.contains("مدير البرنامج"))
+        // «قررته المؤسسة», «قرره مشرف وَثْب»: the agreement follows who decided
+        var byInstitution = pay("APPROVED"); byInstitution.extensionRequest!.decidedAs = "INSTITUTION"
+        XCTAssertTrue(PlacementLogic.extensionMessage(byInstitution)!.contains("(قررته المؤسسة)"))
+        var byWathb = pay("APPROVED"); byWathb.extensionRequest!.decidedAs = "WATHB"
+        XCTAssertTrue(PlacementLogic.extensionMessage(byWathb)!.contains("(قرره مشرف وَثْب)"))
+        XCTAssertEqual(PlacementLogic.decidedBy(nil, display: nil), "")
     }
 
     func testTheExtensionDateMustBeAfterTheCurrentDueDateAndWithinTheServersMaximum() {
@@ -103,5 +110,91 @@ final class PlacementLogicTests: XCTestCase {
         XCTAssertEqual(marks["wg33-a"]?.id, 33)
         XCTAssertNil(marks["wg32-a"])
         XCTAssertNil(marks["other"])
+    }
+
+    // MARK: the hand run on an iPhone (1 January): what each reader sees
+
+    private func pay(_ status: String, since: String? = nil, reference: String? = nil, lateMessage: String = "", hint: String? = nil) -> PeriodPay {
+        var p = F.periodPay(status: status, lateMessage: lateMessage)
+        p.lateSince = since; p.transactionReference = reference; p.reportHint = hint
+        return p
+    }
+
+    func testEveryPeriodStatusReadsDifferentlyForTheWorkerTheHostAndTheAdmin() {
+        for status in ["OPEN", "DUE", "DECLARED", "AWAITING_ACK", "VERIFIED", "DISPUTED", "LATE"] {
+            let p = pay(status, since: "2027-02-04", reference: "TEST-1001")
+            let worker = PlacementLogic.periodMessage(p, viewer: .worker)
+            let host = PlacementLogic.periodMessage(p, viewer: .host)
+            let admin = PlacementLogic.periodMessage(p, viewer: .admin)
+            XCTAssertEqual([worker, host, admin].compactMap { $0 }.count, 3, "every role has a sentence for \(status)")
+            XCTAssertEqual(Set([worker, host, admin].compactMap { $0 }).count, 3, "three different sentences for \(status)")
+        }
+        // the host's late card: since when, the pause, what to record, the missed days
+        let late = PlacementLogic.periodMessage(pay("LATE", since: "2027-02-04", lateMessage: "يصلك إشعار لتأكيد الاستلام"), viewer: .host)!
+        for word in ["منذ ٤ فبراير ٢٠٢٧", "المقعد متوقف", "سجّل الدفع", "لا تُحتسب"] { XCTAssertTrue(late.contains(word), word) }
+        XCTAssertFalse(late.contains("يصلك إشعار"))  // never the worker's sentence
+        XCTAssertFalse(late.contains("أبلغ عن مشكلة"))
+        // the host's declared card: recorded, with the reference kept left to right, waiting for one confirmation
+        let declared = PlacementLogic.periodMessage(pay("AWAITING_ACK", reference: "TEST-1001", hint: "إن وصلك المبلغ كاملًا أكّده"), viewer: .host)!
+        XCTAssertTrue(declared.contains("سُجِّل الدفع برقم العملية \u{2066}TEST-1001\u{2069}"))
+        XCTAssertTrue(declared.contains("بانتظار تأكيد العامل"))
+        XCTAssertFalse(declared.contains("إن وصلك المبلغ"))
+        // the worker keeps the server's sentences, and reads the due date in Arabic
+        XCTAssertEqual(PlacementLogic.periodMessage(pay("AWAITING_ACK", hint: "إن وصلك المبلغ كاملًا أكّده"), viewer: .worker), "إن وصلك المبلغ كاملًا أكّده")
+        XCTAssertTrue(PlacementLogic.periodMessage(pay("DUE"), viewer: .worker)!.contains("٣ فبراير ٢٠٢٧"))
+        XCTAssertTrue(PlacementLogic.periodMessage(pay("DUE"), viewer: .host)!.contains("سجّل رقم العملية قبل ٣ فبراير ٢٠٢٧"))
+    }
+
+    func testTheProgrammesNameIsNeverPrefixedTwice() {
+        XCTAssertEqual(PlacementLogic.programmeLine("برنامج التشغيل الممتد (مثال)"), "برنامج التشغيل الممتد (مثال)")
+        XCTAssertEqual(PlacementLogic.programmeLine("الشتاء"), "برنامج الشتاء")
+        XCTAssertEqual(PlacementLogic.programmeLine(" برنامج الشتاء "), "برنامج الشتاء")
+    }
+
+    func testAnApplicantWhoWasOfferedASeatIsListedUnderTheSeats() {
+        let apps = [F.application(1, status: "PENDING"), F.application(2, status: "OFFERED"), F.application(3, status: "REJECTED"), F.application(4, status: "WITHDRAWN")]
+        XCTAssertEqual(PlacementLogic.applicantsShown(apps).map(\.id), [1, 3, 4])
+        XCTAssertEqual(PlacementLogic.applicantsUnderSeats(apps), 1)
+        XCTAssertEqual(PlacementLogic.applicantsUnderSeats([]), 0)
+    }
+
+    func testASeatWithNoDayYetNamesItsFirstWorkingDay() throws {
+        let seat = try F.decode(Seat.self, #"""
+        {"id":21,"placement_id":1,"placement_title":"مساعد مخبز","status":"ACTIVE","terms_snapshot":{"start_date":"2027-01-01","end_date":"2027-03-31",
+         "working_weekdays":[6,0,1,2,3],"start_time":"08:00:00","end_time":"14:00:00","daily_wage":8000,"pay_period":"MONTH","pay_grace_days":3}}
+        """#)
+        // accepted on Friday 1 January: the first day is Sunday 3 January
+        XCTAssertEqual(PlacementLogic.firstDayLine(seat, today: PlacementLogic.isoDay("2027-01-01")!), "أول يوم عمل: الأحد ٣ يناير. تظهر أيامك هنا يومًا بيوم.")
+        XCTAssertEqual(PlacementLogic.firstWorkingDay(start: "2027-01-01", end: "2027-03-31", weekdays: [6, 0, 1, 2, 3], today: PlacementLogic.isoDay("2026-12-20")!),
+                       PlacementLogic.isoDay("2027-01-03"))
+        XCTAssertEqual(PlacementLogic.firstWorkingDay(start: "2026-12-01", end: "2027-03-31", weekdays: Array(0...6), today: PlacementLogic.isoDay("2027-01-01")!),
+                       PlacementLogic.isoDay("2027-01-01"))
+        XCTAssertNil(PlacementLogic.firstWorkingDay(start: "2026-12-01", end: "2026-12-31", weekdays: Array(0...6), today: PlacementLogic.isoDay("2027-01-01")!))
+        XCTAssertEqual(PlacementLogic.seatWeekdays(seat), [6, 0, 1, 2, 3])
+        XCTAssertEqual(PlacementLogic.seatGraceDays(seat), 3)
+        XCTAssertEqual(PlacementLogic.seatTerm(seat, "start_time"), "08:00:00")
+        XCTAssertTrue(PlacementLogic.firstDayLine(F.seat(status: "ACTIVE"), today: PlacementLogic.isoDay("2027-01-01")!).contains("تاريخ البداية"))  // no terms
+    }
+
+    func testTheConsentDialogHasOneTitleAndFlowingParagraphs() {
+        let text = "رفع مستند المؤهل\n\nالمستند الذي ترفعه يُحفظ في تطبيق وَثْب، ولا يراه إلا:\n١. أعضاء المؤسسة.\n٢. فريق وَثْب.\n\nلا يراه أبدًا: المنشآت،\nولا المانحون."
+        let parts = PlacementLogic.consentParts(title: "رفع مستند المؤهل", text: text)
+        XCTAssertEqual(parts.title, "رفع مستند المؤهل")
+        XCTAssertEqual(parts.body, "المستند الذي ترفعه يُحفظ في تطبيق وَثْب، ولا يراه إلا: ١. أعضاء المؤسسة. ٢. فريق وَثْب.\n\nلا يراه أبدًا: المنشآت، ولا المانحون.")
+        XCTAssertFalse(parts.body.hasPrefix("رفع مستند"))
+        XCTAssertEqual(PlacementLogic.consentParts(title: "الظهور للمؤسسات كمرشَّح", text: "نص بلا عنوان").body, "نص بلا عنوان")
+    }
+
+    func testTheAdminsListShowsOneRowPerDisputedPeriodAndOnePerOrdinaryDay() {
+        let period = F.periodPay(31, status: "DISPUTED")
+        let items = [("w1", "day"), ("w2", "period"), ("w3", "period"), ("w4", "day"), ("w5", "period")]
+        let rows = PlacementLogic.groupByPeriod(items, wageId: { $0.0 }, pay: { id in items.first { $0.0 == id }?.1 == "period" ? period : nil })
+        XCTAssertEqual(rows.count, 3)
+        guard case .single(let first) = rows[0], case .period(let pay, let grouped) = rows[1], case .single(let last) = rows[2] else { return XCTFail("rows") }
+        XCTAssertEqual(first.0, "w1")
+        XCTAssertEqual(pay.id, 31)
+        XCTAssertEqual(grouped.map(\.0), ["w2", "w3", "w5"])
+        XCTAssertEqual(last.0, "w4")
+        XCTAssertTrue(PlacementLogic.groupByPeriod([String](), wageId: { $0 }, pay: { _ in nil }).isEmpty)
     }
 }

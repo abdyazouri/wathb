@@ -56,6 +56,23 @@ LATE_MESSAGE = ("تأخر أجر الفترة {period} عن موعده ({due}) �
                 "الدفع. حين تعلن الجهة المستضيفة الدفع يصلك إشعار لتأكيد الاستلام؛ وإن كان المبلغ ناقصًا أو لم يصل فاضغط "
                 "«أبلغ عن مشكلة في الأجر» من صفحة الفترة.")
 REPORT_HINT = "إن وصلك المبلغ كاملًا أكّده مرة واحدة عن الفترة كلها. إن كان ناقصًا أو لم يصل فأبلغ من هنا، ويحسم المشرف الأمر."
+# The same two moments in the host's and the admin's words (period_pay_json picks by the viewer's role): the host is
+# told what to do, never what the worker reads.
+HOST_LATE_MESSAGE = ("تأخر أجر الفترة {period} عن موعده ({due}) منذ {since}. المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، "
+                     "والأيام الفائتة أثناء التوقف لا تُحتسب. أُبلغت المؤسسة ووَثْب.")
+ADMIN_LATE_MESSAGE = ("تأخر أجر الفترة {period} عن موعده ({due}) منذ {since}. المقعد متوقف حتى تسجّل {host} الدفع، "
+                      "وأُبلغت المؤسسة.")
+HOST_DECLARED_HINT = "سُجِّل الدفع برقم العملية {reference}. بانتظار تأكيد العامل مرة واحدة عن الفترة كلها."
+ADMIN_DECLARED_HINT = "سجّلت {host} الدفع برقم العملية {reference}، وبانتظار تأكيد العامل مرة واحدة عن الفترة كلها."
+# A recorded day's wage on the period screen, in the placement's words (never the day-work «قيد الانتظار»).
+DAY_WAGE_LABELS = {"PENDING": "مسجَّل", "DUE": "مسجَّل", "DECLARED": "بانتظار تأكيد العامل", "AWAITING_ACK": "بانتظار تأكيد العامل",
+                   "UNDER_REVIEW": "متنازَع عليه", "DISPUTED": "متنازَع عليه", "VERIFIED_PAID": "موثّق",
+                   "REJECTED": "لم يثبت الدفع", "CANCELLED": "ملغى"}
+
+
+def isolated(text):
+    """A transaction number inside an Arabic sentence: Latin digits, left to right, never reordered (U+2066 … U+2069)."""
+    return f"\u2066{text}\u2069" if text else ""
 
 N = {  # notifications; the institution's members get emails (EMAILS)
     "closed_host": ("مستحق: أجر فترة {period}",
@@ -424,7 +441,7 @@ def declare(pp, host_user, transaction_reference, payment_date=None, ip=None, no
     pp.save(update_fields=["status", "declared_at", "transaction_reference", "updated_at"])
     audit(host_user, "period_pay_declared", "PeriodPay", pp.pk, ip=ip, days=len(wages), total_amount=pp.total_amount,
           reference_last4=reference[-4:])
-    _notify(pp.seat.worker, "PAYMENT_DECLARED", "declared_worker", pp, reference=reference[:200])
+    _notify(pp.seat.worker, "PAYMENT_DECLARED", "declared_worker", pp, reference=isolated(reference[:200]))
     _lift_pause(pp.seat, now, today)
     return pp
 
@@ -610,6 +627,7 @@ def _email_members(pp, key, roles):
 # ── JSON ─────────────────────────────────────────────────────────────────────────
 
 def dispute_summary(wage):
+    from placements.days import gaza_iso
     """What everyone may read of a covered day's dispute: category, status and outcome, never the text."""
     from disputes.models import Dispute
     d = Dispute.objects.filter(wage_obligation=wage).order_by("-created_at").first()
@@ -619,11 +637,23 @@ def dispute_summary(wage):
     if d.status in ("RESOLVED", "CLOSED"):
         outcome = "verified" if wage.status == "VERIFIED_PAID" else "rejected"
     return {"id": str(d.pk), "category": d.category, "category_display": d.get_category_display(), "status": d.status,
-            "status_display": d.get_status_display(), "opened_at": d.created_at.isoformat(),
-            "resolved_at": d.resolved_at.isoformat() if d.resolved_at else None, "outcome": outcome}
+            "status_display": d.get_status_display(), "opened_at": gaza_iso(d.created_at),
+            "resolved_at": gaza_iso(d.resolved_at), "outcome": outcome}
+
+
+def _message(pp, viewer, moment):
+    """The late sentence or the declared hint in the viewer's own words: the worker's (the default), the host's or
+    the Wathb admin's."""
+    role = getattr(viewer, "role", None)
+    texts = {"late": {"BUSINESS": HOST_LATE_MESSAGE, "ADMIN": ADMIN_LATE_MESSAGE},
+             "declared": {"BUSINESS": HOST_DECLARED_HINT, "ADMIN": ADMIN_DECLARED_HINT}}[moment]
+    if role not in texts:
+        return REPORT_HINT if moment == "declared" else LATE_MESSAGE.format(**_values(pp))
+    return texts[role].format(**_values(pp, reference=isolated(pp.transaction_reference)))
 
 
 def period_pay_json(pp, with_days=False, viewer=None):
+    from placements.days import gaza_iso
     seat = pp.seat
     data = {"id": pp.pk, "seat_id": seat.pk, "placement_id": seat.placement_id, "placement_title": seat.placement.title,
             "business_name": seat.placement.business.legal_name, "worker_id": str(seat.worker_id),
@@ -632,15 +662,13 @@ def period_pay_json(pp, with_days=False, viewer=None):
             "total_amount": pp.total_amount, "total_amount_display": format_money(pp.total_amount),
             "due_date": pp.due_date.isoformat(), "extended_until": pp.extended_until.isoformat() if pp.extended_until else None,
             "effective_due_date": pp.effective_due_date.isoformat(), "status": pp.status, "status_display": pp.get_status_display(),
-            "closed_at": pp.closed_at.isoformat() if pp.closed_at else None,
-            "declared_at": pp.declared_at.isoformat() if pp.declared_at else None,
+            "closed_at": gaza_iso(pp.closed_at), "declared_at": gaza_iso(pp.declared_at),
             "transaction_reference": pp.transaction_reference if viewer is None or viewer.role != "WORKER" else (pp.transaction_reference[-4:] if pp.transaction_reference else ""),
             "late_since": pp.late_since.isoformat() if pp.late_since else None,
-            "verified_at": pp.verified_at.isoformat() if pp.verified_at else None,
-            "disputed_at": pp.disputed_at.isoformat() if pp.disputed_at else None,
+            "verified_at": gaza_iso(pp.verified_at), "disputed_at": gaza_iso(pp.disputed_at),
             "payee_wallet_last4": (seat.payee_wallet or "")[-4:], "payee_wallet_provider": seat.payee_wallet_provider,
-            "late_message": LATE_MESSAGE.format(**_values(pp)) if pp.status == PeriodPayStatus.LATE else "",
-            "report_hint": REPORT_HINT if pp.status == PeriodPayStatus.AWAITING_ACK else ""}
+            "late_message": _message(pp, viewer, "late") if pp.status == PeriodPayStatus.LATE else "",
+            "report_hint": _message(pp, viewer, "declared") if pp.status in (PeriodPayStatus.AWAITING_ACK, PeriodPayStatus.DECLARED) else ""}
     from placements import extensions
     try:
         req = pp.extension_request
@@ -653,7 +681,8 @@ def period_pay_json(pp, with_days=False, viewer=None):
             wage = day.wage_obligation
             rows.append({"work_date": day.work_date.isoformat(), "wage_id": str(wage.pk), "amount": day.amount,
                          "amount_display": format_money(day.amount), "wage_status": wage.status,
-                         "wage_status_display": wage.get_status_display(), "proof_level": wage.proof_level,
+                         "wage_status_display": DAY_WAGE_LABELS.get(wage.status, wage.get_status_display()),
+                         "proof_level": wage.proof_level,
                          "dispute": dispute_summary(wage)})
         data["days"] = rows
     return data

@@ -63,6 +63,15 @@ enum PlacementErrors {
     }
 }
 
+/// Who reads a period's card: the same status is told in each one's own words.
+enum PeriodViewer { case worker, host, admin }
+
+/// A row of the admin's lists: an ordinary day's item alone, or one row for a whole period's items.
+enum AdminRow<T> {
+    case single(T)
+    case period(PeriodPay, [T])
+}
+
 /// The screens' pure decisions (android PlacementLogic.kt): what is listed where, and what the worker or host reads.
 enum PlacementLogic {
     static let weekdays: [(Int, String)] = [(0, "الاثنين"), (1, "الثلاثاء"), (2, "الأربعاء"), (3, "الخميس"), (4, "الجمعة"), (5, "السبت"), (6, "الأحد")]
@@ -105,20 +114,56 @@ enum PlacementLogic {
         }
     }
 
-    /// What the worker reads on a period card besides its status.
-    static func periodMessage(_ pp: PeriodPay) -> String? {
-        if pp.isLate, let m = pp.lateMessage, !m.isEmpty { return m }
-        if pp.isLate { return "تأخر أجر هذه الفترة عن موعده. أُبلغت المؤسسة ووَثْب." }
-        if pp.awaitsWorker {
-            if let h = pp.reportHint, !h.isEmpty { return h }
-            return "أعلنت الجهة المستضيفة دفع أجر الفترة. أكّد الاستلام مرة واحدة عن الفترة كلها، أو أبلغ إن كان ناقصًا أو لم يصل."
+    /// What a period card says besides its status, in the viewer's own words: the worker is asked to confirm or
+    /// report, the host is told what to record and what the pause means, the admin reads who waits for whom. The
+    /// server's sentence (late_message, report_hint) comes first: it is already written for the viewer's role.
+    static func periodMessage(_ pp: PeriodPay, viewer: PeriodViewer = .worker) -> String? {
+        let due = ArabicFormat.date(pp.effectiveDueDate)
+        let since = (pp.lateSince ?? "").isEmpty ? "" : " منذ \(ArabicFormat.date(pp.lateSince))"
+        let reference = (pp.transactionReference ?? "").isEmpty ? "" : " برقم العملية \(pp.transactionReference!.ltrIsolated)"
+        let declared = pp.status == "AWAITING_ACK" || pp.status == "DECLARED"
+        switch viewer {
+        case .worker:
+            if pp.isLate, let m = pp.lateMessage, !m.isEmpty { return m }
+            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده (\(due))\(since). أُبلغت المؤسسة ووَثْب، وتوقفت أيام العمل حتى يُسجَّل الدفع." }
+            if pp.awaitsWorker, let h = pp.reportHint, !h.isEmpty { return h }
+            if declared { return "أعلنت الجهة المستضيفة دفع أجر الفترة. أكّد الاستلام مرة واحدة عن الفترة كلها، أو أبلغ إن كان ناقصًا أو لم يصل." }
+            switch pp.status {
+            case "DISPUTED": return "أبلغت عن مشكلة في أجر هذه الفترة، ويحسمها مشرف وَثْب."
+            case "VERIFIED": return "أُكّد استلام أجر هذه الفترة. أيامها الآن موثّقة."
+            case "OPEN": return "الفترة جارية: يُجمع أجر أيامها المسجَّلة ويُدفع بعد نهايتها."
+            case "DUE": return "أُغلقت الفترة. موعد الدفع \(due)."
+            default: return nil
+            }
+        case .host:
+            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده (\(due))\(since). المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، والأيام الفائتة أثناء التوقف لا تُحتسب. أُبلغت المؤسسة ووَثْب." }
+            if declared { return "سُجِّل الدفع\(reference). بانتظار تأكيد العامل مرة واحدة عن الفترة كلها." }
+            switch pp.status {
+            case "DISPUTED": return "أبلغ العامل أن الأجر ناقص أو لم يصل. يحسم مشرف وَثْب نزاع أيام الفترة."
+            case "VERIFIED": return "أكّد العامل استلام أجر الفترة. أيامها الآن موثّقة."
+            case "OPEN": return "الفترة جارية: يُجمع أجر أيامها المسجَّلة، وتُغلق بعد نهايتها."
+            case "DUE": return "أُغلقت الفترة. حوّل المبلغ كاملًا إلى محفظة العامل وسجّل رقم العملية قبل \(due)."
+            default: return nil
+            }
+        case .admin:
+            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده (\(due))\(since). المقعد متوقف حتى تسجّل الجهة المستضيفة الدفع، وأُبلغت المؤسسة." }
+            if declared { return "سجّلت الجهة المستضيفة الدفع\(reference)، وبانتظار تأكيد العامل مرة واحدة عن الفترة كلها." }
+            switch pp.status {
+            case "DISPUTED": return "أبلغ العامل عن مشكلة في أجر الفترة. يُحسم النزاع عن أيام الفترة كلها من «نزاعات الأجور»."
+            case "VERIFIED": return "أكّد العامل استلام أجر الفترة. أيامها موثّقة."
+            case "OPEN": return "الفترة جارية لدى الجهة المستضيفة، وتُغلق بعد نهايتها."
+            case "DUE": return "أُغلقت الفترة، وموعد دفعها \(due)."
+            default: return nil
+            }
         }
-        switch pp.status {
-        case "DISPUTED": return "أبلغت عن مشكلة في أجر هذه الفترة، ويحسمها مشرف وَثْب."
-        case "VERIFIED": return "أُكّد استلام أجر هذه الفترة. أيامها الآن موثّقة."
-        case "OPEN": return "الفترة جارية: يُجمع أجر أيامها المسجَّلة ويُدفع بعد نهايتها."
-        case "DUE": return "أُغلقت الفترة. موعد الدفع \(ArabicFormat.date(pp.effectiveDueDate))."
-        default: return nil
+    }
+
+    /// «قررته المؤسسة» or «قرره مشرف وَثْب»: who decided an extension, with the right agreement.
+    static func decidedBy(_ decidedAs: String?, display: String?) -> String {
+        switch decidedAs {
+        case "INSTITUTION": return "قررته المؤسسة"
+        case "WATHB": return "قرره مشرف وَثْب"
+        default: return (display ?? "").isEmpty ? "" : "بقرار من \(display!)"
         }
     }
 
@@ -131,11 +176,124 @@ enum PlacementLogic {
         case "PENDING": return "طُلب تمديد موعد الدفع إلى \(until)، ويقرر فيه \(decider)."
         case "REROUTED": return "حُوِّل طلب التمديد إلى المؤسسة ليقرر فيه مدير البرنامج. الموعد الحالي \(ArabicFormat.date(pp.effectiveDueDate))."
         case "APPROVED":
-            let by = (e.decidedAsDisplay ?? "").isEmpty ? "" : " (قرره \(e.decidedAsDisplay!))"
-            return "قُبل تمديد موعد الدفع إلى \(until)\(by)."
+            let who = decidedBy(e.decidedAs, display: e.decidedAsDisplay)
+            return "قُبل تمديد موعد الدفع إلى \(until)\(who.isEmpty ? "" : " (\(who))")."
         case "REFUSED": return "رُفض طلب التمديد. يبقى موعد الدفع \(ArabicFormat.date(pp.effectiveDueDate))."
         default: return nil
         }
+    }
+
+    /// «برنامج التشغيل الممتد»: the programme's name after the word, never the word twice.
+    static func programmeLine(_ name: String) -> String {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        return n.hasPrefix("برنامج") ? n : "برنامج \(n)"
+    }
+
+    /// «المتقدّمون» on the host's screen: the applications not yet decided and the refused or withdrawn ones. An
+    /// application whose worker was offered a seat lives under «المقاعد» with the seat's real state (offered, accepted,
+    /// active, paused, withdrawn …), never here as «معروضة».
+    static func applicantsShown(_ applications: [PlacementApplication]) -> [PlacementApplication] {
+        applications.filter { $0.status != "OFFERED" }
+    }
+
+    static func applicantsUnderSeats(_ applications: [PlacementApplication]) -> Int { applications.filter { $0.status == "OFFERED" }.count }
+
+    // MARK: the seat's frozen terms
+
+    static func seatTerm(_ seat: Seat, _ key: String) -> String {
+        switch seat.termsSnapshot?[key] {
+        case .string(let s)?: return s
+        case .number(let n)?: return n == n.rounded() ? String(Int(n)) : String(n)
+        default: return ""
+        }
+    }
+
+    static func seatWeekdays(_ seat: Seat) -> [Int] {
+        guard case .array(let values)? = seat.termsSnapshot?["working_weekdays"] else { return [] }
+        return values.compactMap(\.int)
+    }
+
+    static func seatGraceDays(_ seat: Seat) -> Int? { seat.termsSnapshot?["pay_grace_days"]?.int }
+
+    /// The first working day on or after today (Python weekdays: 0 Monday … 6 Sunday), within the end date.
+    static func firstWorkingDay(start startIso: String, end endIso: String, weekdays: [Int], today: Date) -> Date? {
+        guard !weekdays.isEmpty, let start = isoDay(ArabicFormat.gazaDate(startIso)) else { return nil }
+        let end = isoDay(ArabicFormat.gazaDate(endIso)) ?? Date.distantFuture
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let todayDay = calendar.startOfDay(for: today)
+        var day = todayDay > start ? todayDay : start
+        for _ in 0..<7 {
+            if day > end { return nil }
+            let python = (calendar.component(.weekday, from: day) + 5) % 7  // Sunday 1 → 6, Monday 2 → 0
+            if weekdays.contains(python) { return day }
+            day = calendar.date(byAdding: .day, value: 1, to: day) ?? day
+        }
+        return nil
+    }
+
+    static func dayName(_ day: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let python = (calendar.component(.weekday, from: day) + 5) % 7
+        return weekdays.first { $0.0 == python }?.1 ?? ""
+    }
+
+    static func isoString(_ day: Date) -> String {
+        let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: day)
+    }
+
+    /// The empty «أيام العمل» of a seat with no day yet: «أول يوم عمل: الأحد ٣ يناير. تظهر أيامك هنا يومًا بيوم.»
+    static func firstDayLine(_ seat: Seat, today: Date = Date()) -> String {
+        // today as a Gaza date, read at UTC midnight like the rest of the day arithmetic here
+        let gazaToday = isoDay(ArabicFormat.gazaDate(ISO8601DateFormatter().string(from: today))) ?? today
+        guard let first = firstWorkingDay(start: seatTerm(seat, "start_date"), end: seatTerm(seat, "end_date"), weekdays: seatWeekdays(seat), today: gazaToday)
+        else { return "تظهر أيامك هنا يومًا بيوم من تاريخ البداية." }
+        return "أول يوم عمل: \(dayName(first)) \(ArabicFormat.dayMonth(isoString(first))). تظهر أيامك هنا يومًا بيوم."
+    }
+
+    // MARK: the consent dialog
+
+    /// One title and flowing paragraphs: the server's consent text opens with its own title line (dropped when the
+    /// dialog shows it) and wraps sentences with hard line breaks (joined; a blank line still separates paragraphs).
+    static func consentParts(title: String, text: String) -> (title: String, body: String) {
+        var lines = text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n")
+        if let first = lines.first?.trimmingCharacters(in: .whitespaces), first == title.trimmingCharacters(in: .whitespaces) || title.hasSuffix(first) {
+            lines.removeFirst()
+        }
+        var paragraphs: [String] = []
+        var current: [String] = []
+        for line in lines {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty {
+                if !current.isEmpty { paragraphs.append(current.joined(separator: " ")); current = [] }
+            } else {
+                current.append(t)
+            }
+        }
+        if !current.isEmpty { paragraphs.append(current.joined(separator: " ")) }
+        return (title, paragraphs.joined(separator: "\n\n"))
+    }
+
+    // MARK: the admin's lists
+
+    /// One row per period: the items (disputes, wages) whose wage belongs to a period pay are folded into one row for
+    /// that period, in the place of their first item; an ordinary day's item stays a row of its own.
+    static func groupByPeriod<T>(_ items: [T], wageId: (T) -> String?, pay: (String?) -> PeriodPay?) -> [AdminRow<T>] {
+        var rows: [AdminRow<T>] = []
+        var index: [Int: Int] = [:]
+        for item in items {
+            guard let p = pay(wageId(item)) else { rows.append(.single(item)); continue }
+            if let i = index[p.id], case .period(let pay, let list) = rows[i] {
+                rows[i] = .period(pay, list + [item])
+            } else {
+                index[p.id] = rows.count
+                rows.append(.period(p, [item]))
+            }
+        }
+        return rows
     }
 
     static let untilRequired = "حدّد التاريخ المطلوب للدفع."

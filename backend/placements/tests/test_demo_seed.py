@@ -54,10 +54,10 @@ class DemoSeedTests(TestCase):
         cls.plan = demo_seed.Plan(TODAY)
 
     def seat(self, key):
-        from accounts.utils import normalize_phone
+        """By the worker's list reference (the test worker's phone is the login's, not the pseudonym's)."""
         placement = Placement.objects.get(programme=self.programme, title=demo_seed.PLACEMENTS["P" + key[0]][1])
-        phone = normalize_phone(demo_seed.WORKER_PHONE.format(demo_seed.SEATS[key] + 1))
-        return PlacementSeat.objects.get(placement=placement, worker__phone=phone)
+        listed = self.programme.eligible_workers.get(reference=f"TEST-W{demo_seed.SEATS[key] + 1:02d}")
+        return PlacementSeat.objects.get(placement=placement, worker=listed.worker)
 
     def pays(self, key):
         return list(PeriodPay.objects.filter(seat=self.seat(key)).order_by("period_start"))
@@ -90,32 +90,51 @@ class DemoSeedTests(TestCase):
         self.assertEqual((manager.institution, manager.role), (self.sample.institution, "MANAGER"))
         self.assertTrue(manager.user.has_usable_password())
 
-    def test_three_placements_and_eight_seats_in_every_state(self):
+    def test_four_placements_and_nine_seats_in_every_state(self):
         placements = {pl.title: pl for pl in Placement.objects.filter(programme=self.programme)}
-        self.assertEqual(len(placements), 3)
-        p1, p2, p3 = (placements[demo_seed.PLACEMENTS[k][1]] for k in ("P1", "P2", "P3"))
-        self.assertEqual((p1.status, p2.status, p3.status), (PlacementStatus.ENDED, PlacementStatus.RUNNING, PlacementStatus.PUBLISHED))
+        self.assertEqual(len(placements), 4)
+        p1, p2, p3, p4 = (placements[demo_seed.PLACEMENTS[k][1]] for k in ("P1", "P2", "P3", "P4"))
+        self.assertEqual((p1.status, p2.status, p3.status, p4.status),
+                         (PlacementStatus.ENDED, PlacementStatus.RUNNING, PlacementStatus.PUBLISHED, PlacementStatus.RUNNING))
         self.assertEqual((p1.end_date, p3.start_date > TODAY), (self.plan.e2, True))
-        self.assertEqual(PlacementSeat.objects.filter(placement__programme=self.programme).count(), 8)
+        self.assertEqual(PlacementSeat.objects.filter(placement__programme=self.programme).count(), 9)
         from collections import Counter
         by_status = Counter(PlacementSeat.objects.filter(placement__programme=self.programme).values_list("status", flat=True))
         self.assertEqual(dict(by_status), {SeatStatus.COMPLETED: 3, SeatStatus.PAUSED_UNPAID: 1, SeatStatus.WITHDRAWN: 1,
-                                     SeatStatus.ACCEPTED: 2, SeatStatus.OFFERED: 1})
+                                     SeatStatus.ACCEPTED: 2, SeatStatus.OFFERED: 1, SeatStatus.ACTIVE: 1})
         self.assertEqual(self.seat("2b").end_reason, demo_seed.WITHDRAWAL_REASON)
         self.assertEqual(PlacementApplication.objects.filter(placement=p3, status="PENDING").count(), 1)
+
+    def test_the_test_worker_works_every_day_and_has_one_period_to_confirm_or_report(self):
+        """The hand run on a Friday or a Saturday: the test worker's seat has a day that day too, and its pay of two
+        months ago was declared by the host and waits, so both buttons of the period can be tried at once."""
+        seat = self.seat("4a")
+        self.assertEqual((seat.status, seat.worker.phone), (SeatStatus.ACTIVE, "+970599800102"))
+        self.assertEqual(seat.placement.weekdays, [0, 1, 2, 3, 4, 5, 6])
+        self.assertEqual(seat.placement.start_date, self.plan.m2)
+        self.assertEqual(seat.placement.business.legal_name, demo_seed.HOSTS[1][0])  # the hand run's host
+        generated = set(seat.day_listings.values_list("work_date", flat=True))
+        self.assertTrue(any(d.weekday() == 4 for d in generated) and any(d.weekday() == 5 for d in generated))
+        self.assertEqual([(pp.period_start, pp.status) for pp in self.pays("4a")],
+                         [(self.plan.m2, PeriodPayStatus.AWAITING_ACK), (self.plan.m1, PeriodPayStatus.VERIFIED), (self.plan.m0, PeriodPayStatus.OPEN)])
+        awaiting = self.pays("4a")[0]
+        self.assertTrue(awaiting.transaction_reference.startswith("TEST-"))
+        self.assertEqual(awaiting.days.count(), (self.plan.e2 - self.plan.m2).days + 1)  # every day of the month
+        # the test worker can still apply elsewhere, but not hold a second seat (placing.accept refuses it)
+        self.assertEqual(PlacementApplication.objects.filter(worker=seat.worker, status="PENDING").count(), 1)
 
     def test_period_pays_extensions_absences_and_the_termination_request(self):
         pays = PeriodPay.objects.filter(seat__placement__programme=self.programme)
         statuses = sorted(pays.values_list("status", flat=True))
-        self.assertEqual(statuses.count(PeriodPayStatus.VERIFIED), 8)
-        self.assertEqual(statuses.count(PeriodPayStatus.AWAITING_ACK), 1)
+        self.assertEqual(statuses.count(PeriodPayStatus.VERIFIED), 9)
+        self.assertEqual(statuses.count(PeriodPayStatus.AWAITING_ACK), 2)  # 1b's M-2 and the test worker's M-2
         self.assertEqual(statuses.count(PeriodPayStatus.DISPUTED), 1)
         self.assertEqual(statuses.count(PeriodPayStatus.LATE), 1)
-        self.assertEqual(statuses.count(PeriodPayStatus.OPEN), 1)  # 2b's current month, with the rerouted request
+        self.assertEqual(statuses.count(PeriodPayStatus.OPEN), 2)  # 2b's current month (with the rerouted request) and 4a's
         late = pays.get(status=PeriodPayStatus.LATE)
         self.assertEqual((late.seat, late.seat.status, late.late_since), (self.seat("2a"), SeatStatus.PAUSED_UNPAID,
                                                                            self.plan.e2 + datetime.timedelta(days=4)))
-        self.assertEqual(pays.get(status=PeriodPayStatus.AWAITING_ACK).seat, self.seat("1b"))
+        self.assertEqual(set(pays.filter(status=PeriodPayStatus.AWAITING_ACK).values_list("seat", flat=True)), {self.seat("1b").pk, self.seat("4a").pk})
         disputed = pays.get(status=PeriodPayStatus.DISPUTED)
         self.assertEqual(disputed.seat, self.seat("1c"))
         self.assertTrue(all(w.status == "DISPUTED" for w in WageObligation.objects.filter(period_pay_day__period_pay=disputed)))
@@ -186,7 +205,7 @@ class DemoSeedTests(TestCase):
             dashboard = self.page("dashboard")
             self.assertIn(demo_seed.PROGRAMME, dashboard)
             placements = self.page("placements")
-            for title in (demo_seed.PLACEMENTS[k][1] for k in ("P1", "P2", "P3")):
+            for title in (demo_seed.PLACEMENTS[k][1] for k in ("P1", "P2", "P3", "P4")):
                 self.assertIn(title, placements)
             for label in ("متوقف", "انسحب", "مكتمل", "متأخر", "بانتظار تأكيد العامل", "متنازَع عليه", "مدفوع ومؤكَّد"):
                 self.assertIn(label, placements)
@@ -251,10 +270,10 @@ class DemoSeedEarlyMonthTests(TestCase):
         programme = demo_seed.seed(admin, today=today)
         pays = PeriodPay.objects.filter(seat__placement__programme=programme)
         self.assertEqual(pays.filter(status=PeriodPayStatus.LATE).count(), 1)
-        self.assertEqual(pays.filter(status=PeriodPayStatus.AWAITING_ACK).count(), 1)
+        self.assertEqual(pays.filter(status=PeriodPayStatus.AWAITING_ACK).count(), 2)  # 1b's, and the test worker's M-2 (M-1 is only due)
         self.assertEqual(pays.filter(status=PeriodPayStatus.DISPUTED).count(), 1)
         self.assertGreaterEqual(pays.filter(status=PeriodPayStatus.VERIFIED).count(), 7)
         rerouted = PayExtensionRequest.objects.get(status=ExtensionStatus.REROUTED, period_pay__seat__placement__programme=programme)
         self.assertLessEqual(today, rerouted.period_pay.effective_due_date)
-        self.assertEqual(PlacementSeat.objects.filter(placement__programme=programme).count(), 8)
+        self.assertEqual(PlacementSeat.objects.filter(placement__programme=programme).count(), 9)
         self.assertEqual(TerminationRequest.objects.filter(seat__placement__programme=programme, status="PENDING").count(), 1)

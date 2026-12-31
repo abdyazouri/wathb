@@ -171,7 +171,7 @@ struct PlacementDetailView: View {
                     LoadingView().frame(height: 300)
                 } else if let p = model.placements.first(where: { $0.id == placementId }) {
                     Text(p.title).font(.wathb(22, .bold))
-                    Muted((p.businessName ?? "") + ((p.programmeName ?? "").isEmpty ? "" : " · برنامج \(p.programmeName!)"))
+                    Muted((p.businessName ?? "") + ((p.programmeName ?? "").isEmpty ? "" : " · \(PlacementLogic.programmeLine(p.programmeName!))"))
                     PlacementTerms(placement: p)
                     if let d = p.description, !d.isEmpty { Text(d).font(.wathb(15)) }
                     Muted("فترة الدفع: \(PlacementsGate.rules().label("pay_period", p.payPeriod)) · مهلة الدفع \((p.payGraceDays ?? 3).arabic) أيام بعد نهايتها")
@@ -303,9 +303,13 @@ struct SeatView: View {
                     if (model.absences?.terminationRequests ?? []).contains(where: { $0.status == "PENDING" }) {
                         NoteBox(text: "طلبت الجهة المستضيفة إنهاء مقعدك بعد غياب متتالٍ بلا عذر، ويقرر فيه مدير البرنامج في المؤسسة. يستمر المقعد حتى القرار.", error: true)
                     }
-                    if !model.days.isEmpty {
-                        Divider()
-                        Text("أيام العمل").font(.wathb(17, .medium))
+                    Divider()
+                    Text("أيام العمل").font(.wathb(17, .medium))
+                    if model.days.isEmpty {
+                        // no day yet: the first working day, so the screen is not empty before the start
+                        if ["ACCEPTED", "ACTIVE", "PAUSED_UNPAID", "OFFERED"].contains(seat.status) { Muted(PlacementLogic.firstDayLine(seat)) }
+                        else { Muted("لا أيام عمل لهذا المقعد.") }
+                    } else {
                         Muted("حضر: سجّلت حضورك. أتمّ: ضغطت «أتممت يوم عملي». مسجَّل: أكّدته الجهة المستضيفة ويُدفع مع الفترة. موثّق: أكّدت استلام أجره.")
                         ForEach(model.days.sorted { $0.workDate > $1.workDate }) { day in
                             SeatDayRow(day: day,
@@ -317,7 +321,7 @@ struct SeatView: View {
                         Divider()
                         Text("أجور الفترات").font(.wathb(17, .medium))
                         ForEach(model.periodPays.sorted { $0.periodStart > $1.periodStart }) { pp in
-                            PeriodPayCard(pay: pp) {
+                            PeriodPayCard(pay: pp, viewer: .worker) {
                                 if pp.awaitsWorker {
                                     Button("تأكيد استلام الأجر") { gate.request(String(pp.id)) }.buttonStyle(PrimaryButtonStyle())
                                     Button("أبلغ عن مشكلة في الأجر") { reporting = pp }.buttonStyle(OutlineButtonStyle(color: Brand.error))
@@ -355,18 +359,29 @@ struct SeatView: View {
     @State private var openDay: String?
 }
 
+/// The seat's frozen terms: dates, working days, hours, the daily wage, the pay period with its grace, the wallet.
 struct SeatTerms: View {
     let seat: Seat
     var body: some View {
         let t = seat.termsSnapshot ?? [:]
+        let term = { (key: String) in PlacementLogic.seatTerm(seat, key) }
         VStack(alignment: .leading, spacing: 4) {
-            if case .string(let start)? = t["start_date"], case .string(let end)? = t["end_date"] {
-                Muted("من \(ArabicFormat.date(start)) إلى \(ArabicFormat.date(end))")
+            if !term("start_date").isEmpty, !term("end_date").isEmpty {
+                Muted("من \(ArabicFormat.date(term("start_date"))) إلى \(ArabicFormat.date(term("end_date")))")
+            }
+            let weekdays = PlacementLogic.seatWeekdays(seat)
+            if !weekdays.isEmpty { Muted("أيام العمل: \(PlacementLogic.weekdayNames(weekdays))") }
+            if !term("start_time").isEmpty, !term("end_time").isEmpty {
+                Muted("الساعات: \(ArabicFormat.time(term("start_time"))) إلى \(ArabicFormat.time(term("end_time")))")
             }
             if case .number(let wage)? = t["daily_wage"] {
-                Text("الأجر اليومي: \(Int(wage / 100).arabic) ₪").font(.wathb(17, .medium)).foregroundStyle(Brand.primary)
+                Text("الأجر اليومي: \(Int(wage).shekels)").font(.wathb(17, .medium)).foregroundStyle(Brand.primary)
             }
-            if let last4 = seat.payeeWalletLast4, !last4.isEmpty { Muted("محفظة الأجر المجمّدة: •••• \(last4.arabicDigits)") }
+            if !term("pay_period").isEmpty {
+                let grace = PlacementLogic.seatGraceDays(seat).map { " · مهلة الدفع \($0.arabic) أيام بعد نهايتها" } ?? ""
+                Muted("فترة الدفع: \(PlacementsGate.rules().label("pay_period", term("pay_period")))\(grace)")
+            }
+            if let last4 = seat.payeeWalletLast4, !last4.isEmpty { Muted("محفظة الأجر المجمّدة: \("•••• \(last4)".ltrIsolated)") }
         }
     }
 }

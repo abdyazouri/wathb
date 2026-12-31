@@ -182,6 +182,8 @@ data class ExtensionRequestResponse(
     val status: String,
     @SerializedName("status_display") val statusDisplay: String = "",
     @SerializedName("decider_display") val deciderDisplay: String = "",
+    /** WATHB or INSTITUTION once decided. */
+    @SerializedName("decided_as") val decidedAs: String? = null,
     @SerializedName("decided_as_display") val decidedAsDisplay: String = "",
     @SerializedName("decided_at") val decidedAt: String? = null,
     @SerializedName("decision_note") val decisionNote: String = "",

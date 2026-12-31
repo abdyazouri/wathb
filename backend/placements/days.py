@@ -24,6 +24,16 @@ from programmes.services import audit
 
 logger = logging.getLogger(__name__)
 GAZA = ZoneInfo("Asia/Gaza")
+
+
+def gaza_date(dt):
+    """The Gaza calendar date of an aware moment (a decision at 00:37 on the 1st is the 1st, never the UTC 31st)."""
+    return timezone.localtime(dt, GAZA).date() if dt else None
+
+
+def gaza_iso(dt):
+    """An aware moment for the apps, written in Gaza time (its first ten characters are the Gaza date)."""
+    return timezone.localtime(dt, GAZA).isoformat() if dt else None
 GENERATE_AFTER_HOUR = 20  # Gaza time: tomorrow's days exist from eight in the evening
 GENERATED_NOTE = "يوم عمل ضمن فرصة عمل ممتدة، أنشأه التطبيق للمقعد."
 

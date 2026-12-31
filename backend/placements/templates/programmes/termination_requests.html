@@ -10,6 +10,7 @@
   <h2>{{ r.title }} <small class="note">· {{ r.host }} · {{ r.worker }} · {{ r.status }}</small></h2>
   <p class="note">{{ t.requested_on }}: {{ r.when }} · {{ t.absent_days }} ({{ r.n }}): {{ r.absent_days }} · {{ t.seat_status }}: {{ r.seat_status }}</p>
   <p>{{ t.reason }}: {{ r.reason }}</p>
+  {% if r.late_line %}<p class="note">{{ r.late_line }}</p>{% endif %}
   {% if r.excuses %}<p class="note">{{ t.excuses }}: {% for e in r.excuses %}{{ e.day }}: {{ e.kind }}{% if e.note %} ({{ e.note }}){% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
   {% if r.decided %}<p class="note">{{ t.decided_on }}: {{ r.decided }}</p>{% endif %}
   {% if r.pending and can_decide %}

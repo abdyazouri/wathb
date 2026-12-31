@@ -61,14 +61,16 @@ import com.yawmiyati.app.ui.utils.formatArabicDate
 import com.yawmiyati.app.ui.utils.formatArabicTime
 import com.yawmiyati.app.ui.utils.isoDate
 import com.yawmiyati.app.ui.utils.isoTime
+import com.yawmiyati.app.ui.utils.ltrIsolated
 import com.yawmiyati.app.ui.utils.toArabic
-import com.yawmiyati.app.ui.utils.toArabicNumerals
-import com.yawmiyati.app.ui.utils.toArabicAmountDisplay
+import com.yawmiyati.app.ui.utils.toShekels
+import com.yawmiyati.app.ui.utils.toWholeShekels
 import com.yawmiyati.app.ui.utils.toLocalPhone
 import com.yawmiyati.app.viewmodels.HostPlacementViewModel
 import com.yawmiyati.app.viewmodels.HostPlacementsViewModel
 import com.yawmiyati.app.viewmodels.HostPeriodPaysViewModel
 import com.yawmiyati.app.viewmodels.PeriodPayViewModel
+import com.yawmiyati.app.viewmodels.PeriodViewer
 import com.yawmiyati.app.viewmodels.PlacementAction
 import com.yawmiyati.app.viewmodels.PlacementLogic
 import com.yawmiyati.app.viewmodels.SeatViewModel
@@ -119,7 +121,7 @@ fun HostPeriodPaysSection(onOpenPeriod: (periodPayId: Int) -> Unit, viewModel: H
         Text("أجور فرص العمل الممتدة", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Muted("يُدفع أجر الفترة كاملًا بتحويل واحد ورقم عملية واحد، لا يومًا بيوم.")
         shown.forEach { pp ->
-            PeriodPayCard(pp) {
+            PeriodPayCard(pp, PeriodViewer.HOST) {
                 Muted(pp.placementTitle)
                 if (pp.payable) Button(onClick = { onOpenPeriod(pp.id) }, modifier = Modifier.fillMaxWidth()) { Text("تحويل أجر الفترة") }
                 else TextButton(onClick = { onOpenPeriod(pp.id) }) { Text("تفاصيل الفترة") }
@@ -225,7 +227,7 @@ fun PlacementCreateScreen(onBack: () -> Unit, onCreated: (placementId: Int) -> U
             OutlinedTextField(value = seats, onValueChange = { seats = it.digitsOnly().take(3) }, label = { Text("عدد المقاعد") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             wage.toLongOrNull()?.takeIf { it > 0 }?.let { w ->
-                Muted("تقدير شهري للاطلاع فقط: ${(w * weekdays.size * 52 / 12).toArabic()} ₪")
+                Muted("تقدير شهري للاطلاع: ${(w * 100 * weekdays.size * 52 / 12).toWholeShekels()}")
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Button(onClick = {
@@ -281,8 +283,10 @@ fun HostPlacementScreen(placementId: Int, onBack: () -> Unit, onOpenSeat: (seatI
                     }
                     HorizontalDivider()
                     Text("المتقدّمون", style = MaterialTheme.typography.titleMedium)
-                    if (state.applications.isEmpty()) Muted("لا طلبات بعد.")
-                    state.applications.forEach { a ->
+                    val applicants = PlacementLogic.applicantsShown(state.applications)
+                    if (applicants.isEmpty()) Muted("لا طلبات بعد.")
+                    if (PlacementLogic.applicantsUnderSeats(state.applications) > 0) Muted("من عُرض عليه مقعد يظهر تحت «المقاعد» بحالة مقعده الفعلية.")
+                    applicants.forEach { a ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -378,7 +382,7 @@ fun HostSeatScreen(seatId: Int, onBack: () -> Unit, onOpenDay: (assignmentId: St
                         HorizontalDivider()
                         Text("أجور الفترات", style = MaterialTheme.typography.titleMedium)
                         state.periodPays.sortedByDescending { it.periodStart }.forEach { pp ->
-                            PeriodPayCard(pp) {
+                            PeriodPayCard(pp, PeriodViewer.HOST) {
                                 if (pp.payable) Button(onClick = { onOpenPeriod(pp.id) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("تحويل أجر الفترة") }
                                 if (pp.canAskExtension) OutlinedButton(onClick = { extending = pp }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("طلب تمديد موعد الدفع") }
                                 if (pp.status == "DISPUTED" || pp.awaitsWorker) TextButton(onClick = { onOpenPeriod(pp.id) }) { Text("تفاصيل الفترة") }
@@ -395,7 +399,7 @@ fun HostSeatScreen(seatId: Int, onBack: () -> Unit, onOpenDay: (assignmentId: St
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PeriodPayScreen(periodPayId: Int, onBack: () -> Unit, viewModel: PeriodPayViewModel = viewModel()) {
+fun PeriodPayScreen(periodPayId: Int, onBack: () -> Unit, viewer: PeriodViewer = PeriodViewer.HOST, viewModel: PeriodPayViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
     val action by viewModel.action.collectAsState()
     val snackbar = remember { SnackbarHostState() }
@@ -409,7 +413,7 @@ fun PeriodPayScreen(periodPayId: Int, onBack: () -> Unit, viewModel: PeriodPayVi
     if (confirming && pay != null) AlertDialog(
         onDismissRequest = { confirming = false },
         title = { Text("حوّلت أجر الفترة") },
-        text = { Text("تؤكد أنك حوّلت ${pay.totalAmountDisplay.toArabicAmountDisplay()} كاملًا إلى محفظة العامل برقم العملية ${reference.trim().toArabicNumerals()}. يصل العامل إشعار ليؤكد الاستلام مرة واحدة عن الفترة كلها.") },
+        text = { Text("تؤكد أنك حوّلت ${pay.totalAmount.toShekels()} كاملًا إلى محفظة العامل برقم العملية ${reference.trim().ltrIsolated()}. يصل العامل إشعار ليؤكد الاستلام مرة واحدة عن الفترة كلها.") },
         confirmButton = { Button(onClick = { viewModel.declare(periodPayId, reference) }, enabled = !busy) { Text("تأكيد") } },
         dismissButton = { TextButton(onClick = { confirming = false }) { Text("إلغاء") } }
     )
@@ -424,29 +428,24 @@ fun PeriodPayScreen(periodPayId: Int, onBack: () -> Unit, viewModel: PeriodPayVi
                 state.loading -> LoadingIndicator()
                 pay == null -> ErrorMessage(message = state.error ?: "غير موجود", onRetry = { viewModel.load(periodPayId) })
                 else -> Column(modifier = Modifier.fillMaxSize().padding(16.dp).imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PeriodPayCard(pay)
+                    PeriodPayCard(pay, viewer)
                     Text("الأيام", style = MaterialTheme.typography.titleMedium)
                     pay.days.orEmpty().forEach { d ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(formatArabicDate(d.workDate), style = MaterialTheme.typography.bodyMedium)
-                            Muted("${d.amountDisplay.toArabicAmountDisplay()} · ${d.wageStatusDisplay}${d.dispute?.let { " · نزاع: ${it.statusDisplay}" } ?: ""}")
+                            Muted("${d.amount.toShekels()} · ${d.wageStatusDisplay}${d.dispute?.let { " · نزاع: ${it.statusDisplay}" } ?: ""}")
                         }
                     }
-                    HorizontalDivider()
-                    when {
-                        pay.payable -> {
-                            Text("تحويل أجر الفترة", style = MaterialTheme.typography.titleMedium)
-                            Muted("حوّل المبلغ كاملًا من محفظتك إلى محفظة العامل المجمّدة للمقعد" +
-                                (pay.payeeWalletLast4.takeIf { it.isNotBlank() }?.let { " (•••• ${it.toArabicNumerals()}، ${pay.payeeWalletProvider.toLocalPhone()})" } ?: "") +
-                                "، ثم سجّل رقم العملية هنا. يُعلَن الدفع عن أيام الفترة كلها بعملية واحدة.")
-                            OutlinedTextField(value = reference, onValueChange = { reference = it.take(200) }, label = { Text("رقم العملية") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Button(onClick = { confirming = true }, enabled = !busy && reference.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("حوّلت أجر الفترة") }
-                            if (pay.canAskExtension) OutlinedButton(onClick = { extending = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("طلب تمديد موعد الدفع") }
-                        }
-                        pay.awaitsWorker -> NoteBox("سُجِّل الدفع برقم العملية ${pay.transactionReference.toArabicNumerals()}. بانتظار تأكيد العامل مرة واحدة عن الفترة كلها.")
-                        pay.status == "DISPUTED" -> NoteBox("أبلغ العامل أن الأجر ناقص أو لم يصل. يحسم مشرف وَثْب نزاع أيام الفترة.", error = true)
-                        pay.status == "VERIFIED" -> NoteBox("أكّد العامل استلام أجر الفترة. أيامها الآن موثّقة.")
-                        pay.status == "OPEN" -> NoteBox("الفترة جارية: يُجمع أجر أيامها المسجَّلة، وتُغلق بعد نهايتها.")
+                    // the card above already says the period's state in the viewer's words; only the transfer form follows
+                    if (pay.payable && viewer == PeriodViewer.HOST) {
+                        HorizontalDivider()
+                        Text("تحويل أجر الفترة", style = MaterialTheme.typography.titleMedium)
+                        Muted("حوّل المبلغ كاملًا من محفظتك إلى محفظة العامل المجمّدة للمقعد" +
+                            (pay.payeeWalletLast4.takeIf { it.isNotBlank() }?.let { " (${"•••• $it".ltrIsolated()}، ${pay.payeeWalletProvider.toLocalPhone()})" } ?: "") +
+                            "، ثم سجّل رقم العملية هنا. يُعلَن الدفع عن أيام الفترة كلها بعملية واحدة.")
+                        OutlinedTextField(value = reference, onValueChange = { reference = it.take(200) }, label = { Text("رقم العملية") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = { confirming = true }, enabled = !busy && reference.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("حوّلت أجر الفترة") }
+                        if (pay.canAskExtension) OutlinedButton(onClick = { extending = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("طلب تمديد موعد الدفع") }
                     }
                 }
             }

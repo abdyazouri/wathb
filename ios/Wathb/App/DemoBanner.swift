@@ -2,8 +2,10 @@ import SwiftUI
 import UIKit
 
 /// The Demo build only (configuration Demo, compilation condition DEMO): «نسخة تجريبية - بيانات عرض» on every
-/// screen. It sits in its own pass-through window just below the status bar, so sheets show it too; RootView
-/// keeps the same height free at the top, so it never covers a screen's content.
+/// screen. It sits in its own pass-through window just below the status bar, so sheets show it too. The app's own
+/// window gets the same height added to its safe area (UIKit's additionalSafeAreaInsets), so the navigation bars,
+/// the titles and the scroll views of every screen start below it: a SwiftUI safeAreaInset on the root view did not
+/// reach the UIKit navigation bar, and the title sat under the strip.
 enum DemoBanner {
     #if DEMO
     static let isOn = true
@@ -27,6 +29,14 @@ enum DemoBanner {
         banner.isUserInteractionEnabled = false  // taps go to the app underneath
         banner.isHidden = false
         window = banner
+        reserveSpace(in: scene)
+    }
+
+    /// The app window's root controller keeps the strip's height free at the top, for UIKit and SwiftUI alike.
+    @MainActor private static func reserveSpace(in scene: UIWindowScene) {
+        let app = scene.windows.first { $0 !== window && $0.rootViewController != nil } ?? scene.keyWindow
+        guard let root = app?.rootViewController, root.additionalSafeAreaInsets.top < height else { return }
+        root.additionalSafeAreaInsets.top += height
     }
 
     private struct Strip: View {
@@ -47,11 +57,11 @@ enum DemoBanner {
 }
 
 extension View {
-    /// Keeps DemoBanner.height free at the top in the Demo build; nothing in the others.
+    /// Installs the strip and keeps its height free at the top in the Demo build (through the window's safe area,
+    /// see DemoBanner); nothing in the others.
     @ViewBuilder func demoBannerSpace() -> some View {
         if DemoBanner.isOn {
-            safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: DemoBanner.height) }
-                .onAppear { DemoBanner.install() }
+            onAppear { DemoBanner.install() }
         } else {
             self
         }

@@ -2,11 +2,27 @@ package com.yawmiyati.app.viewmodels
 
 import com.yawmiyati.app.data.api.AssignmentResponse
 import com.yawmiyati.app.data.api.PeriodPayResponse
+import com.yawmiyati.app.data.api.PlacementApplicationResponse
 import com.yawmiyati.app.data.api.PlacementResponse
 import com.yawmiyati.app.data.api.SeatResponse
 import com.yawmiyati.app.data.api.WageObligationResponse
 import com.yawmiyati.app.data.placements.isPlacementDay
+import com.yawmiyati.app.ui.utils.GAZA
+import com.yawmiyati.app.ui.utils.formatArabicDate
+import com.yawmiyati.app.ui.utils.formatArabicDayMonth
+import com.yawmiyati.app.ui.utils.gazaDate
+import com.yawmiyati.app.ui.utils.ltrIsolated
+import java.time.DayOfWeek
 import java.time.LocalDate
+
+/** Who reads a period's card: the same status is told in each one's own words. */
+enum class PeriodViewer { WORKER, HOST, ADMIN }
+
+/** A row of the admin's lists: an ordinary day's item alone, or one row for a whole period's items. */
+sealed class AdminRow<T> {
+    data class Single<T>(val item: T) : AdminRow<T>()
+    data class Period<T>(val pay: PeriodPayResponse, val items: List<T>) : AdminRow<T>()
+}
 
 /**
  * The rules of «فرص العمل الممتدة» the screens apply (docs/PLACEMENTS.md, section 14), pure so the tests run on the
@@ -53,30 +69,146 @@ object PlacementLogic {
         }
     }
 
-    /** What the worker reads on a period card besides its status. */
-    fun periodMessage(pp: PeriodPayResponse): String? = when {
-        pp.isLate && pp.lateMessage.isNotBlank() -> pp.lateMessage
-        pp.isLate -> "تأخر أجر هذه الفترة عن موعده. أُبلغت المؤسسة ووَثْب."
-        pp.awaitsWorker -> pp.reportHint.takeIf { it.isNotBlank() }
-            ?: "أعلنت الجهة المستضيفة دفع أجر الفترة. أكّد الاستلام مرة واحدة عن الفترة كلها، أو أبلغ إن كان ناقصًا أو لم يصل."
-        pp.status == "DISPUTED" -> "أبلغت عن مشكلة في أجر هذه الفترة، ويحسمها مشرف وَثْب."
-        pp.status == "VERIFIED" -> "أُكّد استلام أجر هذه الفترة. أيامها الآن موثّقة."
-        pp.status == "OPEN" -> "الفترة جارية: يُجمع أجر أيامها المسجَّلة ويُدفع بعد نهايتها."
-        pp.status == "DUE" -> "أُغلقت الفترة. موعد الدفع ${pp.effectiveDueDate}."
-        else -> null
+    /**
+     * What a period card says besides its status, in the viewer's own words: the worker is asked to confirm or
+     * report, the host is told what to record and what the pause means, the admin reads who waits for whom. The
+     * server's sentence (late_message, report_hint) comes first: it is already written for the viewer's role.
+     */
+    fun periodMessage(pp: PeriodPayResponse, viewer: PeriodViewer = PeriodViewer.WORKER): String? {
+        val due = formatArabicDate(pp.effectiveDueDate)
+        val since = pp.lateSince?.takeIf { it.isNotBlank() }?.let { " منذ ${formatArabicDate(it)}" } ?: ""
+        val reference = pp.transactionReference.takeIf { it.isNotBlank() }?.let { " برقم العملية ${it.ltrIsolated()}" } ?: ""
+        val declared = pp.status == "AWAITING_ACK" || pp.status == "DECLARED"
+        return when (viewer) {
+            PeriodViewer.WORKER -> when {
+                pp.isLate && pp.lateMessage.isNotBlank() -> pp.lateMessage
+                pp.isLate -> "تأخر أجر هذه الفترة عن موعده ($due)$since. أُبلغت المؤسسة ووَثْب، وتوقفت أيام العمل حتى يُسجَّل الدفع."
+                pp.awaitsWorker && pp.reportHint.isNotBlank() -> pp.reportHint
+                declared -> "أعلنت الجهة المستضيفة دفع أجر الفترة. أكّد الاستلام مرة واحدة عن الفترة كلها، أو أبلغ إن كان ناقصًا أو لم يصل."
+                pp.status == "DISPUTED" -> "أبلغت عن مشكلة في أجر هذه الفترة، ويحسمها مشرف وَثْب."
+                pp.status == "VERIFIED" -> "أُكّد استلام أجر هذه الفترة. أيامها الآن موثّقة."
+                pp.status == "OPEN" -> "الفترة جارية: يُجمع أجر أيامها المسجَّلة ويُدفع بعد نهايتها."
+                pp.status == "DUE" -> "أُغلقت الفترة. موعد الدفع $due."
+                else -> null
+            }
+            PeriodViewer.HOST -> when {
+                pp.isLate -> "تأخر أجر هذه الفترة عن موعده ($due)$since. المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، والأيام الفائتة أثناء التوقف لا تُحتسب. أُبلغت المؤسسة ووَثْب."
+                declared -> "سُجِّل الدفع$reference. بانتظار تأكيد العامل مرة واحدة عن الفترة كلها."
+                pp.status == "DISPUTED" -> "أبلغ العامل أن الأجر ناقص أو لم يصل. يحسم مشرف وَثْب نزاع أيام الفترة."
+                pp.status == "VERIFIED" -> "أكّد العامل استلام أجر الفترة. أيامها الآن موثّقة."
+                pp.status == "OPEN" -> "الفترة جارية: يُجمع أجر أيامها المسجَّلة، وتُغلق بعد نهايتها."
+                pp.status == "DUE" -> "أُغلقت الفترة. حوّل المبلغ كاملًا إلى محفظة العامل وسجّل رقم العملية قبل $due."
+                else -> null
+            }
+            PeriodViewer.ADMIN -> when {
+                pp.isLate -> "تأخر أجر هذه الفترة عن موعده ($due)$since. المقعد متوقف حتى تسجّل الجهة المستضيفة الدفع، وأُبلغت المؤسسة."
+                declared -> "سجّلت الجهة المستضيفة الدفع$reference، وبانتظار تأكيد العامل مرة واحدة عن الفترة كلها."
+                pp.status == "DISPUTED" -> "أبلغ العامل عن مشكلة في أجر الفترة. يُحسم النزاع عن أيام الفترة كلها من «نزاعات الأجور»."
+                pp.status == "VERIFIED" -> "أكّد العامل استلام أجر الفترة. أيامها موثّقة."
+                pp.status == "OPEN" -> "الفترة جارية لدى الجهة المستضيفة، وتُغلق بعد نهايتها."
+                pp.status == "DUE" -> "أُغلقت الفترة، وموعد دفعها $due."
+                else -> null
+            }
+        }
+    }
+
+    /** «قررته المؤسسة» or «قرره مشرف وَثْب»: who decided an extension, with the right agreement. */
+    fun decidedBy(decidedAs: String?, display: String): String = when (decidedAs) {
+        "INSTITUTION" -> "قررته المؤسسة"
+        "WATHB" -> "قرره مشرف وَثْب"
+        else -> display.takeIf { it.isNotBlank() }?.let { "بقرار من $it" } ?: ""
     }
 
     /** The extension request on a period, in the worker's or host's words. */
     fun extensionMessage(pp: PeriodPayResponse): String? {
         val e = pp.extensionRequest ?: return null
-        val until = e.requestedUntil
+        val until = formatArabicDate(e.requestedUntil)
+        val due = formatArabicDate(pp.effectiveDueDate)
         return when (e.status) {
             "PENDING" -> "طُلب تمديد موعد الدفع إلى $until، ويقرر فيه ${e.deciderDisplay.ifBlank { "المؤسسة" }}."
-            "REROUTED" -> "حُوِّل طلب التمديد إلى المؤسسة ليقرر فيه مدير البرنامج. الموعد الحالي ${pp.effectiveDueDate}."
-            "APPROVED" -> "قُبل تمديد موعد الدفع إلى $until" + (e.decidedAsDisplay.takeIf { it.isNotBlank() }?.let { " (قرره $it)" } ?: "") + "."
-            "REFUSED" -> "رُفض طلب التمديد. يبقى موعد الدفع ${pp.effectiveDueDate}."
+            "REROUTED" -> "حُوِّل طلب التمديد إلى المؤسسة ليقرر فيه مدير البرنامج. الموعد الحالي $due."
+            "APPROVED" -> "قُبل تمديد موعد الدفع إلى $until" + (decidedBy(e.decidedAs, e.decidedAsDisplay).takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") + "."
+            "REFUSED" -> "رُفض طلب التمديد. يبقى موعد الدفع $due."
             else -> null
         }
+    }
+
+    /** «برنامج التشغيل الممتد»: the programme's name after the word, never the word twice. */
+    fun programmeLine(name: String): String = name.trim().let { if (it.startsWith("برنامج")) it else "برنامج $it" }
+
+    /**
+     * «المتقدّمون» on the host's screen: the applications not yet decided and the refused or withdrawn ones. An
+     * application whose worker was offered a seat lives under «المقاعد» with the seat's real state (offered, accepted,
+     * active, paused, withdrawn …), never here as «معروضة».
+     */
+    fun applicantsShown(applications: List<PlacementApplicationResponse>): List<PlacementApplicationResponse> =
+        applications.filter { it.status != "OFFERED" }
+
+    fun applicantsUnderSeats(applications: List<PlacementApplicationResponse>): Int = applications.count { it.status == "OFFERED" }
+
+    // ── the seat's frozen terms ─────────────────────────────────────────────
+
+    fun seatTerm(seat: SeatResponse, key: String): String = seat.termsSnapshot?.get(key)?.toString().orEmpty()
+
+    fun seatWeekdays(seat: SeatResponse): List<Int> =
+        (seat.termsSnapshot?.get("working_weekdays") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }.orEmpty()
+
+    fun seatGraceDays(seat: SeatResponse): Int? = (seat.termsSnapshot?.get("pay_grace_days") as? Number)?.toInt()
+
+    /** The first working day on or after today (Python weekdays: 0 Monday … 6 Sunday), within the end date. */
+    fun firstWorkingDay(startDate: String, endDate: String, weekdays: List<Int>, today: LocalDate): LocalDate? {
+        val start = runCatching { LocalDate.parse(gazaDate(startDate)) }.getOrNull() ?: return null
+        val end = runCatching { LocalDate.parse(gazaDate(endDate)) }.getOrNull() ?: LocalDate.MAX
+        if (weekdays.isEmpty()) return null
+        var day = if (today.isAfter(start)) today else start
+        repeat(7) {
+            if (day.isAfter(end)) return null
+            if (day.dayOfWeek.value - 1 in weekdays) return day
+            day = day.plusDays(1)
+        }
+        return null
+    }
+
+    fun dayName(day: LocalDate): String = WEEKDAYS.first { it.first == day.dayOfWeek.value - 1 }.second
+
+    /** The empty «أيام العمل» of a seat with no day yet: «أول يوم عمل: الأحد ٣ يناير. تظهر أيامك هنا يومًا بيوم.» */
+    fun firstDayLine(seat: SeatResponse, today: LocalDate = LocalDate.now(GAZA)): String {
+        val first = firstWorkingDay(seatTerm(seat, "start_date"), seatTerm(seat, "end_date"), seatWeekdays(seat), today)
+            ?: return "تظهر أيامك هنا يومًا بيوم من تاريخ البداية."
+        return "أول يوم عمل: ${dayName(first)} ${formatArabicDayMonth(first.toString())}. تظهر أيامك هنا يومًا بيوم."
+    }
+
+    // ── the consent dialog ──────────────────────────────────────────────────
+
+    /**
+     * One title and flowing paragraphs: the server's consent text opens with its own title line (dropped when the
+     * dialog shows it) and wraps sentences with hard line breaks (joined; a blank line still separates paragraphs).
+     */
+    fun consentParts(title: String, text: String): Pair<String, String> {
+        val lines = text.trim().lines()
+        val body = if (lines.firstOrNull()?.trim() == title.trim() || lines.firstOrNull()?.trim()?.let { title.endsWith(it) } == true) lines.drop(1) else lines
+        val paragraphs = body.joinToString("\n").trim().split(Regex("\n[ \t]*\n")).map { it.lines().joinToString(" ") { l -> l.trim() }.trim() }
+        return title to paragraphs.filter { it.isNotEmpty() }.joinToString("\n\n")
+    }
+
+    // ── the admin's lists ───────────────────────────────────────────────────
+
+    /**
+     * One row per period: the items (disputes, wages) whose wage belongs to a period pay are folded into one row for
+     * that period, in the place of their first item; an ordinary day's item stays a row of its own.
+     */
+    fun <T> groupByPeriod(items: List<T>, wageIdOf: (T) -> String?, payOf: (String?) -> PeriodPayResponse?): List<AdminRow<T>> {
+        val rows = mutableListOf<AdminRow<T>>()
+        val byPeriod = linkedMapOf<Int, MutableList<T>>()
+        val index = mutableMapOf<Int, Int>()
+        for (item in items) {
+            val pay = payOf(wageIdOf(item))
+            if (pay == null) { rows += AdminRow.Single(item); continue }
+            val list = byPeriod.getOrPut(pay.id) { index[pay.id] = rows.size; rows += AdminRow.Period(pay, mutableListOf()); mutableListOf() }
+            list += item
+            rows[index.getValue(pay.id)] = AdminRow.Period(pay, list.toList())
+        }
+        return rows
     }
 
     const val UNTIL_REQUIRED = "حدّد التاريخ المطلوب للدفع."

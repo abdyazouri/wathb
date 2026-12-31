@@ -41,12 +41,32 @@ struct AdminDisputesView: View {
                 }
                 if !stale.isEmpty {
                     header("بانتظار إقرار العامل")
-                    ForEach(stale) { staleCard($0) }
+                    // one card per period: a period awaiting the worker covers many days, settled once
+                    ForEach(Array(PlacementLogic.groupByPeriod(stale, wageId: { $0.id }, pay: { $0.flatMap { marks[$0] } }).enumerated()), id: \.offset) { _, row in
+                        switch row {
+                        case .single(let w): staleCard(w)
+                        case .period(let pay, let wages):
+                            periodCard(pay, who: wages[0].workerName ?? wages[0].workerPhone?.localPhone ?? "",
+                                       line: "تاريخ الإعلان: \(wages[0].declarations?.first.map { ArabicFormat.date($0.declaredAt) } ?? "بلا تاريخ")",
+                                       status: nil, showButtons: true)
+                        }
+                    }
                     Divider().padding(.vertical, 4)
                 }
                 if let disputes {
                     if disputes.isEmpty { MessageView(message: "لا توجد نزاعات أجور مفتوحة") }
-                    ForEach(disputes) { disputeCard($0) }
+                    // a disputed period's days share one card; an ordinary day's dispute keeps its own
+                    ForEach(Array(PlacementLogic.groupByPeriod(disputes, wageId: { $0.wageObligation }, pay: { $0.flatMap { marks[$0] } }).enumerated()), id: \.offset) { _, row in
+                        switch row {
+                        case .single(let d): disputeCard(d)
+                        case .period(let pay, let list):
+                            let open = list.filter { ["OPEN", "IN_REVIEW"].contains($0.status) }.count
+                            periodCard(pay, who: list[0].raisedByPhone.localPhone,
+                                       line: "\(list[0].description) · تاريخ الرفع: \(ArabicFormat.date(list[0].createdAt)) · نزاعات الأيام: \(list.count.arabic)"
+                                           + (open > 0 && open < list.count ? " (\(open.arabic) مفتوحة)" : ""),
+                                       status: open > 0 ? "OPEN" : "RESOLVED", showButtons: open > 0)
+                        }
+                    }
                 } else if let error {
                     MessageView(message: error, isError: true) { Task { await load() } }
                 } else {
@@ -103,9 +123,28 @@ struct AdminDisputesView: View {
     private func periodMark(_ pay: PeriodPay) -> some View {
         HStack(spacing: 8) {
             PlacementBadge()
-            Text("أجر الفترة \(pay.period): \(pay.amountDisplay.arabicAmount) · \((pay.statusDisplay ?? "").isEmpty ? pay.status : pay.statusDisplay!)")
+            Text("أجر الفترة \(pay.period): \(pay.totalAmount.shekels) · \((pay.statusDisplay ?? "").isEmpty ? pay.status : pay.statusDisplay!)")
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
         }
+    }
+
+    /// One card for a whole period (never one per covered day): the period, its amount, the number of days, its
+    /// status, and the period-level buttons once.
+    private func periodCard(_ pay: PeriodPay, who: String, line: String, status: String?, showButtons: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top) {
+                Text(who).font(.wathb(16, .medium))
+                Spacer()
+                if let status { StatusBadge(text: AdminLabels.dispute(status), color: disputeColor(status)) } else { PlacementBadge() }
+            }
+            if status != nil { PlacementBadge() }
+            Text("أجر الفترة \(pay.period)").font(.wathb(15))
+            Text(pay.totalAmount.shekels).font(.wathb(18, .bold)).foregroundStyle(Brand.primary)
+            Text("\((pay.daysCount ?? 0).arabic) يوم عمل · \((pay.statusDisplay ?? "").isEmpty ? pay.status : pay.statusDisplay!)").font(.wathb(13)).foregroundStyle(Brand.muted)
+            Text(line).font(.wathb(13)).foregroundStyle(Brand.muted)
+            if showButtons { periodButtons(pay) }
+        }
+        .card()
     }
 
     private func periodButtons(_ pay: PeriodPay) -> some View {

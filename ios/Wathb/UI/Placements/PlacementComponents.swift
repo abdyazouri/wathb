@@ -54,8 +54,9 @@ struct PlacementTerms: View {
             Text("من \(ArabicFormat.date(p.startDate)) إلى \(ArabicFormat.date(p.endDate))").font(.wathb(15))
             Muted("أيام العمل: \(PlacementLogic.weekdayNames(p.weekdays))")
             Muted("الساعات: \(ArabicFormat.time(p.startTime)) إلى \(ArabicFormat.time(p.endTime))")
-            Text("الأجر اليومي: \(p.wageDisplay.arabicAmount)").font(.wathb(17, .medium)).foregroundStyle(Brand.primary)
-            if let m = p.monthlyEstimate { Muted("\(m.label): \(m.display.arabicAmount)") }
+            Text("الأجر اليومي: \(p.dailyWage.shekels)").font(.wathb(17, .medium)).foregroundStyle(Brand.primary)
+            // a whole number of shekels on one short line: the estimate is for information only
+            if let m = p.monthlyEstimate { Muted("تقدير شهري للاطلاع: \(m.amount.wholeShekels)").lineLimit(1) }
             if let city = p.locationCity, !city.isEmpty {
                 Muted("الموقع: \(city)" + ((p.locationAddress ?? "").isEmpty ? "" : "، \(p.locationAddress!)"))
             }
@@ -111,13 +112,15 @@ struct SeatDayRow: View {
     }
 }
 
-/// The period's amount with its state; the actions come from the caller (one confirmation, one report, or the transfer).
+/// The period's amount with its state, told in the viewer's words (the host never reads the worker's «أكّد الاستلام»);
+/// the actions come from the caller (one confirmation, one report, or the transfer).
 struct PeriodPayCard<Actions: View>: View {
     let pay: PeriodPay
+    var viewer: PeriodViewer = .worker
     @ViewBuilder var actions: () -> Actions
 
-    init(pay: PeriodPay, @ViewBuilder actions: @escaping () -> Actions = { EmptyView() }) {
-        self.pay = pay; self.actions = actions
+    init(pay: PeriodPay, viewer: PeriodViewer = .worker, @ViewBuilder actions: @escaping () -> Actions = { EmptyView() }) {
+        self.pay = pay; self.viewer = viewer; self.actions = actions
     }
 
     var body: some View {
@@ -127,9 +130,9 @@ struct PeriodPayCard<Actions: View>: View {
                 Spacer()
                 StatusBadge(text: (pay.statusDisplay ?? "").isEmpty ? pay.status : pay.statusDisplay!, color: periodColor(pay.status))
             }
-            Text(pay.amountDisplay.arabicAmount).font(.wathb(22, .bold)).foregroundStyle(Brand.primary)
+            Text(pay.totalAmount.shekels).font(.wathb(22, .bold)).foregroundStyle(Brand.primary)
             Muted("\((pay.daysCount ?? 0).arabic) يوم عمل مسجَّل · موعد الدفع \(ArabicFormat.date(pay.effectiveDueDate))")
-            if let m = PlacementLogic.periodMessage(pay) { NoteBox(text: m, error: pay.isLate) }
+            if let m = PlacementLogic.periodMessage(pay, viewer: viewer) { NoteBox(text: m, error: pay.isLate) }
             if let e = PlacementLogic.extensionMessage(pay) { Muted(e) }
             actions()
         }
@@ -226,7 +229,7 @@ struct ReportPeriodSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("أجر الفترة \(pay.period): \(pay.amountDisplay.arabicAmount). يُحسم البلاغ عن أيام الفترة كلها لدى مشرف وَثْب.")
+                Text("أجر الفترة \(pay.period): \(pay.totalAmount.shekels). يُحسم البلاغ عن أيام الفترة كلها لدى مشرف وَثْب.")
                     .font(.wathb(14)).foregroundStyle(Brand.muted)
                 Picker("", selection: $category) {
                     Text("لم يصل الأجر").tag("PAYMENT_NOT_RECEIVED")
@@ -321,7 +324,7 @@ struct PeriodSettleSheet: View {
         NotesSheet(
             title: verify ? "تأكيد: الدفع تم (عن الفترة كلها)" : "تأكيد: الدفع لم يتم (عن الفترة كلها)",
             message: verify ? "تُسجَّل أيام الفترة كلها مدفوعة وتُغلق نزاعاتها." : "تعود أيام الفترة مستحقة، وعلى الجهة المستضيفة أن تدفع وتسجّل الدفع من جديد.",
-            subtitle: "أجر الفترة \(pay.period): \(pay.amountDisplay.arabicAmount) عن \((pay.daysCount ?? 0).arabic) يومًا."
+            subtitle: "أجر الفترة \(pay.period): \(pay.totalAmount.shekels) عن \((pay.daysCount ?? 0).arabic) يومًا."
         ) { _, notes in try await onConfirm(notes) }
     }
 }

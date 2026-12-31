@@ -276,6 +276,15 @@ class LatePayTests(PeriodBase):
         worker_view = api(self.worker).get(f"{PP}{pp.pk}/").json()
         self.assertIn("منذ", worker_view["late_message"])
         self.assertIn("أبلغ عن مشكلة في الأجر", worker_view["late_message"])
+        # the host and the admin read their own sentence, never the worker's
+        host_view = api(self.host_user).get(f"{PP}{pp.pk}/").json()
+        admin_view = api(self.admin).get(f"{PP}{pp.pk}/").json()
+        self.assertNotIn("أبلغ عن مشكلة", host_view["late_message"])
+        for word in ("منذ", "المقعد متوقف", "سجّل الدفع", "لا تُحتسب"):
+            self.assertIn(word, host_view["late_message"])
+        self.assertIn(self.placement.business.legal_name, admin_view["late_message"])
+        self.assertEqual(len({worker_view["late_message"], host_view["late_message"], admin_view["late_message"]}), 3)
+        self.assertEqual([d["wage_status_display"] for d in host_view["days"]], ["مسجَّل"])  # never «قيد الانتظار»
         # no new days while paused
         missed = [late_day + datetime.timedelta(days=i) for i in range(1, 8) if self.placement.is_working_day(late_day + datetime.timedelta(days=i))]
         before = set(JobListing.objects.filter(placement_seat=self.seat).values_list("work_date", flat=True))
@@ -298,6 +307,17 @@ class LatePayTests(PeriodBase):
         self.assertEqual(days.ensure_day(self.seat, missed[0], gaza(nxt, 7)), (None, False))
         pp.refresh_from_db()
         self.assertEqual(pp.status, PeriodPayStatus.AWAITING_ACK)
+        # declared: the worker is asked to confirm, the host and the admin told it waits; the reference is isolated
+        worker_view = api(self.worker).get(f"{PP}{pp.pk}/").json()
+        host_view = api(self.host_user).get(f"{PP}{pp.pk}/").json()
+        admin_view = api(self.admin).get(f"{PP}{pp.pk}/").json()
+        self.assertEqual(worker_view["report_hint"], periods.REPORT_HINT)
+        self.assertIn("\u2066JP-1001\u2069", host_view["report_hint"])
+        self.assertIn("بانتظار تأكيد العامل", host_view["report_hint"])
+        self.assertIn(self.placement.business.legal_name, admin_view["report_hint"])
+        self.assertEqual(len({worker_view["report_hint"], host_view["report_hint"], admin_view["report_hint"]}), 3)
+        self.assertEqual({d["wage_status_display"] for d in host_view["days"]}, {"بانتظار تأكيد العامل"})
+        self.assertIn("\u2066JP-1001\u2069", Notification.objects.filter(recipient=self.worker, title__startswith="أعلنت").latest("created_at").body)
         # the phase 5 hook: an approved extension moves the effective due date
         periods.extend_due_date(pp, due + datetime.timedelta(days=10), self.admin)
         pp.refresh_from_db()

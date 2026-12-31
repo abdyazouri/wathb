@@ -58,18 +58,20 @@ struct QualificationSection: View {
                               + (checked > 0 ? " · \(labels["DOCUMENT_CHECKED"] ?? "موثّق بمستند") (\(checked.arabic))" : "")
                               + ((t.provenByWorkDays ?? 0) > 0 ? " · \(labels["PROVEN_BY_WORK"] ?? "مثبت بالعمل"): \((t.provenByWorkDays ?? 0).arabic) يومًا" : ""))
                     }
-                    Picker("المستوى التعليمي", selection: $education) {
-                        ForEach(q.options("education_level"), id: \.0) { Text($0.1).tag($0.0) }
+                    // each picker with its label beside it (a menu picker alone shows only its value)
+                    labelled("المستوى التعليمي") {
+                        Picker("المستوى التعليمي", selection: $education) {
+                            ForEach(q.options("education_level"), id: \.0) { Text($0.1).tag($0.0) }
+                        }
                     }
-                    .pickerStyle(.menu).font(.wathb(15))
                     let specialities = q.options("speciality")
-                    if !specialities.isEmpty {
+                    labelled("التخصص") {
                         Picker("التخصص", selection: $speciality) {
-                            Text("بلا").tag("")
+                            Text("بلا تخصص").tag("")
                             ForEach(specialities, id: \.0) { Text($0.1).tag($0.0) }
                         }
-                        .pickerStyle(.menu).font(.wathb(15))
                     }
+                    if specialities.isEmpty { Muted("قائمة التخصصات لم تصل من الخادم بعد.") }
                     HStack(spacing: 8) {
                         FormField(label: "سنة التخرج", text: $year, keyboard: .numberPad, arabicDigits: true)
                         FormField(label: "سنوات الخبرة", text: $years, keyboard: .numberPad, arabicDigits: true)
@@ -77,9 +79,12 @@ struct QualificationSection: View {
                     FormField(label: "النقابة (اختياري)", text: $syndicateName)
                     FormField(label: "رقم العضوية (اختياري)", text: $syndicateNumber)
                     FormField(label: "جهة عمل سابقة للمرجعية (اختياري)", text: $referenceName)
-                    FormField(label: "هاتف المرجعية (لا يراه أحد غيرك)", text: $referencePhone, keyboard: .phonePad, contentType: .telephoneNumber)
+                    FormField(label: "هاتف المرجعية (اختياري)", text: $referencePhone, keyboard: .phonePad, contentType: .telephoneNumber)
+                    // the truth about this number: no institution or business reads it; it only links the reference to a verified business by name
+                    Muted("لا يظهر الرقم للمؤسسات ولا للمنشآت ولا في صفحات المؤهل. يُستخدم فقط لمطابقته برقم منشأة موثّقة في وَثْب، فيظهر اسم المنشأة للمؤسسة بجانب المرجعية.")
                     LoadingButton(title: "حفظ المؤهل", loading: model.busy, action: save)
-                    ForEach((q.consents ?? [:]).keys.sorted(), id: \.self) { kind in
+                    // the upload consent is asked only once uploads are on; the line below says why it is not here
+                    ForEach((q.consents ?? [:]).keys.sorted().filter { $0 != "DOCUMENT_UPLOAD" || q.uploadsEnabled }, id: \.self) { kind in
                         let c = q.consents![kind]!
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -102,11 +107,21 @@ struct QualificationSection: View {
             }
             .task { if model.qualification == nil { await model.load(); fill() } }
             .alert(item: $consentFor) { prompt in
-                Alert(title: Text(prompt.kind == "DOCUMENT_UPLOAD" ? "موافقة رفع المستند" : "موافقة الظهور كمرشَّح"),
-                      message: Text(prompt.text),
+                // one title and flowing paragraphs: the server's text opens with its own title line and wraps its sentences
+                let parts = PlacementLogic.consentParts(title: prompt.kind == "DOCUMENT_UPLOAD" ? "رفع مستند المؤهل" : "الظهور للمؤسسات كمرشَّح", text: prompt.text)
+                return Alert(title: Text(parts.title),
+                      message: Text(parts.body),
                       primaryButton: .default(Text("أوافق")) { run { try await model.consent(prompt.kind, given: true); toast = "سُجِّلت موافقتك" } },
                       secondaryButton: .cancel(Text("ليس الآن")))
             }
+        }
+    }
+
+    private func labelled<P: View>(_ label: String, @ViewBuilder picker: () -> P) -> some View {
+        HStack {
+            Text(label).font(.wathb(15)).foregroundStyle(Brand.muted)
+            Spacer()
+            picker().pickerStyle(.menu).font(.wathb(15)).labelsHidden()
         }
     }
 

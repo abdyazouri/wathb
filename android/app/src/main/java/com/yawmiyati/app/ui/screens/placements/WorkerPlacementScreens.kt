@@ -49,8 +49,11 @@ import com.yawmiyati.app.ui.components.LoadingIndicator
 import com.yawmiyati.app.ui.components.Refreshable
 import com.yawmiyati.app.ui.components.rememberWageAcknowledgeGate
 import com.yawmiyati.app.ui.utils.formatArabicDate
+import com.yawmiyati.app.ui.utils.formatArabicTime
+import com.yawmiyati.app.ui.utils.ltrIsolated
 import com.yawmiyati.app.ui.utils.toArabic
-import com.yawmiyati.app.ui.utils.toArabicNumerals
+import com.yawmiyati.app.ui.utils.toShekels
+import com.yawmiyati.app.viewmodels.PeriodViewer
 import com.yawmiyati.app.viewmodels.PlacementAction
 import com.yawmiyati.app.viewmodels.PlacementLogic
 import com.yawmiyati.app.viewmodels.SeatViewModel
@@ -210,7 +213,7 @@ fun PlacementDetailScreen(placementId: Int, onBack: () -> Unit, onOpenSeat: (sea
                 placement == null -> ErrorMessage(message = state.error ?: "فرصة العمل غير موجودة أو غير متاحة.", onRetry = { viewModel.load() })
                 else -> Column(modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(placement.title, style = MaterialTheme.typography.headlineSmall)
-                    Muted(placement.businessName + (placement.programmeName.takeIf { it.isNotBlank() }?.let { " · برنامج $it" } ?: ""))
+                    Muted(placement.businessName + (placement.programmeName.takeIf { it.isNotBlank() }?.let { " · ${PlacementLogic.programmeLine(it)}" } ?: ""))
                     PlacementTerms(placement)
                     if (placement.description.isNotBlank()) Text(placement.description, style = MaterialTheme.typography.bodyMedium)
                     Muted("فترة الدفع: ${PlacementsGate.rules().label("pay_period", placement.payPeriod)} · مهلة الدفع ${placement.payGraceDays.toArabic()} أيام بعد نهايتها")
@@ -284,9 +287,13 @@ fun SeatScreen(seatId: Int, onBack: () -> Unit, onOpenDay: (assignmentId: String
                         NoteBox("طلبت الجهة المستضيفة إنهاء مقعدك بعد غياب متتالٍ بلا عذر، ويقرر فيه مدير البرنامج في المؤسسة. يستمر المقعد حتى القرار.", error = true)
                     }
 
-                    if (state.days.isNotEmpty()) {
-                        HorizontalDivider()
-                        Text("أيام العمل", style = MaterialTheme.typography.titleMedium)
+                    HorizontalDivider()
+                    Text("أيام العمل", style = MaterialTheme.typography.titleMedium)
+                    if (state.days.isEmpty()) {
+                        // no day yet: the first working day, so the screen is not empty before the start
+                        if (seat.status in listOf("ACCEPTED", "ACTIVE", "PAUSED_UNPAID", "OFFERED")) Muted(PlacementLogic.firstDayLine(seat))
+                        else Muted("لا أيام عمل لهذا المقعد.")
+                    } else {
                         Muted("حضر: سجّلت حضورك. أتمّ: ضغطت «أتممت يوم عملي». مسجَّل: أكّدته الجهة المستضيفة ويُدفع مع الفترة. موثّق: أكّدت استلام أجره.")
                         state.days.sortedByDescending { it.workDate }.forEach { day ->
                             SeatDayRow(day, onOpen = { onOpenDay(day.assignmentId) },
@@ -298,7 +305,7 @@ fun SeatScreen(seatId: Int, onBack: () -> Unit, onOpenDay: (assignmentId: String
                         HorizontalDivider()
                         Text("أجور الفترات", style = MaterialTheme.typography.titleMedium)
                         state.periodPays.sortedByDescending { it.periodStart }.forEach { pp ->
-                            PeriodPayCard(pp) {
+                            PeriodPayCard(pp, PeriodViewer.WORKER) {
                                 if (pp.awaitsWorker) {
                                     Button(onClick = { confirm(pp.id.toString()) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("تأكيد استلام الأجر") }
                                     OutlinedButton(onClick = { reporting = pp }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
@@ -319,14 +326,23 @@ fun SeatScreen(seatId: Int, onBack: () -> Unit, onOpenDay: (assignmentId: String
     }
 }
 
+/** The seat's frozen terms: dates, working days, hours, the daily wage, the pay period with its grace, the wallet. */
 @Composable
 fun SeatTerms(seat: SeatResponse) {
     val t = seat.termsSnapshot.orEmpty()
-    fun s(key: String) = t[key]?.toString().orEmpty()
+    fun s(key: String) = PlacementLogic.seatTerm(seat, key)
     if (t.isNotEmpty()) {
         Muted("من ${formatArabicDate(s("start_date"))} إلى ${formatArabicDate(s("end_date"))}")
+        val weekdays = PlacementLogic.seatWeekdays(seat)
+        if (weekdays.isNotEmpty()) Muted("أيام العمل: ${PlacementLogic.weekdayNames(weekdays)}")
+        if (s("start_time").isNotBlank() && s("end_time").isNotBlank()) Muted("الساعات: ${formatArabicTime(s("start_time"))} إلى ${formatArabicTime(s("end_time"))}")
         val wage = (t["daily_wage"] as? Number)?.toLong()
-        if (wage != null) Text("الأجر اليومي: ${(wage / 100).toArabic()} ₪", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        if (seat.payeeWalletLast4.isNotBlank()) Muted("محفظة الأجر المجمّدة: •••• ${seat.payeeWalletLast4.toArabicNumerals()}")
+        if (wage != null) Text("الأجر اليومي: ${wage.toShekels()}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        if (s("pay_period").isNotBlank()) {
+            val grace = PlacementLogic.seatGraceDays(seat)
+            Muted("فترة الدفع: ${PlacementsGate.rules().label("pay_period", s("pay_period"))}" +
+                (grace?.let { " · مهلة الدفع ${it.toArabic()} أيام بعد نهايتها" } ?: ""))
+        }
+        if (seat.payeeWalletLast4.isNotBlank()) Muted("محفظة الأجر المجمّدة: ${"•••• ${seat.payeeWalletLast4}".ltrIsolated()}")
     }
 }

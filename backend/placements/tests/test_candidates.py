@@ -51,6 +51,7 @@ class CandidateTests(TestCase):
             self.assertEqual(r.status_code, 200)
             html = r.content.decode()
             self.assertLess(html.index("ظاهر</td>"), html.index("ظاهر ثانٍ"))
+            self.assertIn("<td>الهندسة</td>", html)  # the speciality saved from the phone («مؤهلي») reaches the page
             self.assertNotIn("0599", html)
             self.assertNotIn("+970", html)
             for query in ("?ordering=-years_experience", "?sort=education_level", "?order=proven"):
