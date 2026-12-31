@@ -12,6 +12,13 @@
     <tbody>{% for s in p.seat_rows %}<tr><td>{{ s.label }}{% if s.end_reason %}<br><small class="note">{{ t.end_reason }}: {{ s.end_reason }}</small>{% endif %}</td><td>{{ s.status }}</td><td>{{ s.generated }}</td><td>{{ s.attended }}</td><td>{{ s.recorded }}</td><td>{{ s.absent }}</td><td>{{ s.excused }}{% if s.excuses %}<br><small class="note">{% for e in s.excuses %}{{ e.day }}: {{ e.kind }}{% if e.note %} ({{ e.note }}){% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</small>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="7">{{ t.no_seats }}</td></tr>{% endfor %}</tbody>
   </table></div>
+  {% for s in p.seat_rows %}{% if s.period_pays %}
+  <h3 class="note">{{ t.period_pays }} · {{ s.label }}</h3>
+  <div class="frame"><table>
+    <thead><tr><th scope="col">{{ t.period }}</th><th scope="col">{{ t.days_recorded }}</th><th scope="col">{{ t.amount }}</th><th scope="col">{{ t.due_on }}</th><th scope="col">{{ t.pp_status }}</th><th scope="col">{{ t.late_since }}</th><th scope="col">{{ t.dispute }}</th></tr></thead>
+    <tbody>{% for pp in s.period_pays %}<tr><td>{{ pp.period }}</td><td>{{ pp.n }}</td><td>{{ pp.amount }}</td><td>{{ pp.due }}</td><td>{{ pp.status }}</td><td>{{ pp.late }}</td><td>{{ pp.dispute }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}{% endfor %}
 </section>
 {% empty %}<div class="card"><p class="note">{{ t.no_placements }}</p></div>{% endfor %}
 <p class="foot">{{ t.recorded_def }}</p>

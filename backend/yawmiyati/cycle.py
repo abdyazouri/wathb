@@ -11,7 +11,9 @@ most once a minute, as a backup. Steps, each one isolated (a failure is logged a
 4. assignments.supported_days.auto_confirm_all: the 24-hour auto-confirm of attendance and completion;
 5. audit.client_errors.purge: the apps' unreadable-answer reports older than 30 days are deleted;
 6. placements.days.generate: the day records of active placement seats, one day ahead (nothing while
-   PLACEMENTS_ENABLED is off).
+   PLACEMENTS_ENABLED is off);
+7. placements.periods.tick: period pays of placement seats close, fall late (the seat pauses) and remind (nothing
+   while PLACEMENTS_ENABLED is off).
 
 A scheduled run writes its heartbeat (audit.SchedulerHeartbeat "run_cycle") at its start and its end, whether or not it
 did anything: the admin web panel's overview reads it, so a stopped scheduler shows within about half an hour.
@@ -34,6 +36,7 @@ def run(now=None, scheduled=False):
     from fund import weekly
     from placements import absence as placement_absence
     from placements import days as placement_days
+    from placements import periods as placement_periods
     now = now or timezone.now()
     if scheduled:
         _beat(started_at=now, finished_at=None)
@@ -43,7 +46,7 @@ def run(now=None, scheduled=False):
 
     failed = 0
     for step in (fund_lazy, placement_absence.mark_absences, supported_days.open_completions, supported_days.auto_confirm_all,
-                 client_errors.purge, placement_days.generate):
+                 client_errors.purge, placement_days.generate, placement_periods.tick):
         try:
             step(now)
         except Exception:

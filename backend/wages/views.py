@@ -76,6 +76,7 @@ class WageObligationDetailView(generics.RetrieveAPIView):
 
 RESERVED_DETAIL = "يدفع وَثْب هذا الأجر من رصيدكم المحجوز، فلا تحوّله بنفسك."
 PLACEMENT_PERIOD_DETAIL = "يُدفع أجر فرصة العمل الممتدة عن الفترة كاملة بعد نهايتها، لا يومًا بيوم."
+PLACEMENT_CONFIRM_DETAIL = "يُؤكَّد أجر فرصة العمل الممتدة عن الفترة كلها مرة واحدة من صفحة الفترة، لا يومًا بيوم."
 
 
 class DeclarePaymentView(APIView):
@@ -165,6 +166,8 @@ class AcknowledgePaymentView(APIView):
                 {"detail": "لا يوجد إعلان دفع بانتظار إقرارك."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if obligation.assignment.job.placement_seat_id is not None:  # a placement period is confirmed once (phase 4)
+            return Response({"error": "placement_period", "detail": PLACEMENT_CONFIRM_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
 
         declaration = obligation.declarations.filter(
             status=PaymentDeclarationStatus.SUBMITTED
@@ -198,6 +201,8 @@ class DisputePaymentView(APIView):
                 {"detail": "لا يوجد ما يمكن الاعتراض عليه في هذه المرحلة."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if obligation.assignment.job.placement_seat_id is not None:  # a placement period is reported once (phase 4)
+            return Response({"error": "placement_period", "detail": PLACEMENT_CONFIRM_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
 
         declaration = obligation.declarations.filter(
             status=PaymentDeclarationStatus.SUBMITTED

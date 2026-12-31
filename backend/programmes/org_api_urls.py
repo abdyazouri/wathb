@@ -14,6 +14,7 @@ urlpatterns = [
     path("programmes/<int:pk>/placements/", org_api.OrgPlacementsView.as_view(), name="org-programme-placements"),
     path("programmes/<int:pk>/termination-requests/", org_api.OrgTerminationRequestsView.as_view(),
          name="org-programme-termination-requests"),
+    path("programmes/<int:pk>/period-pays/", org_api.OrgPeriodPaysView.as_view(), name="org-programme-period-pays"),
     path("termination-requests/<int:pk>/approve/", org_api.OrgTerminationDecisionView.as_view(approve=True),
          name="org-termination-approve"),
     path("termination-requests/<int:pk>/refuse/", org_api.OrgTerminationDecisionView.as_view(approve=False),

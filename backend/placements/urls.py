@@ -30,4 +30,11 @@ urlpatterns = [
     path("seats/<int:pk>/termination-requests/", pa.SeatTerminationRequestsView.as_view(),
          name="placements-seat-termination-requests"),
     path("absences/<int:pk>/excuse/", pa.AbsenceExcuseView.as_view(), name="placements-absence-excuse"),
+    # phase 4 (section 10)
+    path("period-pays/", pa.PeriodPayListView.as_view(), name="placements-period-pays"),
+    path("period-pays/<int:pk>/", pa.PeriodPayDetailView.as_view(), name="placements-period-pay"),
+    path("period-pays/<int:pk>/declare/", pa.PeriodPayDeclareView.as_view(), name="placements-period-pay-declare"),
+    path("period-pays/<int:pk>/confirm/", pa.PeriodPayConfirmView.as_view(), name="placements-period-pay-confirm"),
+    path("period-pays/<int:pk>/report/", pa.PeriodPayReportView.as_view(), name="placements-period-pay-report"),
+    path("period-pays/<int:pk>/settle/", pa.PeriodPaySettleView.as_view(), name="placements-period-pay-settle"),
 ]

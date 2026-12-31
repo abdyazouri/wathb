@@ -101,3 +101,55 @@ class PortalAndOrgApiTests(DayBase):
             task = api(self.worker).get(f"/api/v1/assignments/{task_pk}/").json()
             self.assertNotIn("completion_label", task)
             self.assertNotIn("placement_seat_id", task)
+
+
+# Phase 4: an ordinary day's declare, acknowledge, auto steps, admin phone follow-up and dispute, unchanged with the
+# setting on (the existing wage and dispute tests run a second time under it).
+from disputes.tests import test_disputes as disputes  # noqa: E402
+from wages.tests import test_payments as payments  # noqa: E402
+from wages.tests import test_wages as wages  # noqa: E402
+
+
+@ON_ONLY
+class PaymentDeclarationWithPlacementsOn(wages.PaymentDeclarationTests):
+    pass
+
+
+@ON_ONLY
+class PaymentAcknowledgmentWithPlacementsOn(wages.PaymentAcknowledgmentTests):
+    pass
+
+
+@ON_ONLY
+class PaymentDisputeWithPlacementsOn(wages.PaymentDisputeTests):
+    pass
+
+
+@ON_ONLY
+class AdminVerifyPaymentWithPlacementsOn(wages.AdminVerifyPaymentTests):
+    pass
+
+
+@ON_ONLY
+class AdminPhoneResolveWithPlacementsOn(wages.AdminPhoneResolveTests):
+    pass
+
+
+@ON_ONLY
+class ListCallSideEffectWithPlacementsOn(wages.ListCallSideEffectTests):
+    pass
+
+
+@ON_ONLY
+class AcknowledgementWindowWithPlacementsOn(payments.AcknowledgementWindowTests):
+    pass
+
+
+@ON_ONLY
+class ManualModeWithPlacementsOn(payments.ManualModeTests):
+    pass
+
+
+@ON_ONLY
+class WageDisputeResolveWithPlacementsOn(disputes.WageDisputeResolveTests):
+    pass

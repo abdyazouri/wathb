@@ -261,6 +261,9 @@ class PlacementSeat(models.Model):
     ended_at = models.DateTimeField(null=True, blank=True)
     end_reason = models.CharField(max_length=500, blank=True, default="", db_default="",
                                   help_text="Phase 3: the worker's withdrawal reason or the approved termination.")
+    paused_at = models.DateTimeField(null=True, blank=True, help_text="Phase 4: when the seat paused for a late period pay.")
+    generate_from = models.DateField(null=True, blank=True,
+                                     help_text="Phase 4: after a pause, no day before this date is generated (missed days are never created).")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -335,3 +338,71 @@ class TerminationRequest(models.Model):
 
     def __str__(self):
         return f"Termination request {self.pk} for seat {self.seat_id} ({self.status})"
+
+
+# ── Phase 4: paying by period (section 10) ───────────────────────────────────────
+
+class PeriodPayStatus(models.TextChoices):
+    OPEN = "OPEN", "الفترة جارية"
+    DUE = "DUE", "مستحق"
+    DECLARED = "DECLARED", "أُعلن الدفع"
+    AWAITING_ACK = "AWAITING_ACK", "بانتظار تأكيد العامل"
+    VERIFIED = "VERIFIED", "مدفوع ومؤكَّد"
+    DISPUTED = "DISPUTED", "متنازَع عليه"
+    LATE = "LATE", "متأخر"
+
+
+UNPAID_PERIOD_STATUSES = (PeriodPayStatus.OPEN, PeriodPayStatus.DUE, PeriodPayStatus.LATE)
+
+
+class PeriodPay(models.Model):
+    """One period's pay for one seat (placements.periods): the recorded days it covers (PeriodPayDay), one amount,
+    one due date, one transfer by the host, one confirmation by the worker. OPEN while the period runs (a running
+    total), DUE once closed, LATE past the due date with no payment recorded (the seat pauses), AWAITING_ACK after the
+    host records the transfer, VERIFIED when the worker confirmed it once (every covered wage VERIFIED_PAID with
+    WORKER_ACK, in one transaction), DISPUTED when the worker reported it short or missing (every covered day
+    disputed, settled by the Wathb admin as today). extended_until is the phase 5 hook: an approved extension moves
+    the effective due date, nothing else here knows about extensions."""
+
+    seat = models.ForeignKey(PlacementSeat, on_delete=models.PROTECT, related_name="period_pays")
+    period_start = models.DateField()
+    period_end = models.DateField()
+    total_amount = models.PositiveBigIntegerField(default=0, help_text="Agorot: the covered wages, recomputed on attach.")
+    due_date = models.DateField(help_text="period_end plus the programme's pay_grace_days.")
+    extended_until = models.DateField(null=True, blank=True, help_text="Phase 5: an approved extension moves the due date here.")
+    status = models.CharField(max_length=15, choices=PeriodPayStatus.choices, default=PeriodPayStatus.OPEN)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    declared_at = models.DateTimeField(null=True, blank=True)
+    transaction_reference = models.CharField(max_length=200, blank=True, default="", db_default="")
+    late_since = models.DateField(null=True, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    disputed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-period_start", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["seat", "period_start"], name="one_period_pay_per_seat_period")]
+
+    def __str__(self):
+        return f"Period pay of seat {self.seat_id}, {self.period_start} to {self.period_end} ({self.status})"
+
+    @property
+    def effective_due_date(self):
+        return self.extended_until or self.due_date
+
+
+class PeriodPayDay(models.Model):
+    """A recorded day inside a period pay: its wage, once."""
+
+    period_pay = models.ForeignKey(PeriodPay, on_delete=models.PROTECT, related_name="days")
+    wage_obligation = models.OneToOneField("wages.WageObligation", on_delete=models.PROTECT, related_name="period_pay_day")
+    work_date = models.DateField()
+    amount = models.PositiveBigIntegerField(help_text="Agorot, the wage's amount when attached.")
+    attached_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["work_date", "pk"]
+
+    def __str__(self):
+        return f"Day {self.work_date} in period pay {self.period_pay_id}"

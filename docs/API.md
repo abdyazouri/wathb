@@ -190,6 +190,42 @@ wages are not touched) and free the seat: the placement accepts another listed w
 institution's MANAGER and ME members get an email for each request and each withdrawal, under the programme pseudonym.
 The `placements` object of `app/rules/` carries the `excuse_kind` list and the texts `absent` and `excused`.
 
+Phase 4 (section 10), the same 404 while off. The first placement endpoints that touch wage states, and only those of
+generated days; an ordinary day's wage never passes through them.
+
+```
+GET    placements/period-pays/?seat={id}          worker: own; host: its seats'; admin: all
+GET    placements/period-pays/{id}/               parties and admin: the covered days with each wage's status and its dispute
+                                                   (category, status, outcome, never the text); late_message and report_hint
+POST   placements/period-pays/{id}/declare/       host: {"transaction_reference", "payment_date"?}: one transfer for the whole
+                                                   period to the seat's frozen wallet (one PaymentDeclaration per covered
+                                                   wage, every one AWAITING_ACK); lifts a pause (400 not_payable,
+                                                   nothing_covered, reference_required)
+POST   placements/period-pays/{id}/confirm/       worker: {"password"?} as wages/{id}/acknowledge/; once for every covered day:
+                                                   each wage VERIFIED_PAID with WORKER_ACK through mark_verified_paid, in one
+                                                   transaction, or nothing (400 not_awaiting, partial)
+POST   placements/period-pays/{id}/report/        worker: {"category": PAYMENT_NOT_RECEIVED | WAGE_DISPUTED, "description"?}:
+                                                   every covered day disputed through the existing dispute records
+POST   placements/period-pays/{id}/settle/        admin: {"action": verify | reject, "review_notes"}: the settlement of
+                                                   wages/{id}/declarations/{dec}/verify/ applied to every disputed covered day
+                                                   at once (the per-day endpoint still works as today)
+GET    org/programmes/{id}/period-pays/           institution API (MANAGER, ME, FINANCE): read only, pseudonyms
+```
+
+A `PeriodPay` is one period of one seat: OPEN while the period runs (recorded days attach to it as they are
+confirmed, a running total), DUE once the scheduled cycle closes it after the period's last day (`due_date` =
+period end + the programme's `pay_grace_days`), LATE once the Gaza date is past the effective due date with no payment
+recorded (the seat becomes PAUSED_UNPAID, generates no days, and the worker, the host, the institution's MANAGER, ME
+and FINANCE members and the Wathb admins are told the same day), AWAITING_ACK after the host records the transfer
+(which lifts the pause; days missed during it are never created), VERIFIED after the worker's one confirmation,
+DISPUTED after the worker's report. There is no automatic confirmation of a period pay; the admin's phone follow-up
+(`admin-phone-resolve/`, ADMIN_PHONE) and dispute settlement work per covered day exactly as today, and the period's
+status follows its days. A recorded day confirmed after its period's pay was declared joins the current period's
+pay. Per-day `acknowledge/` and `dispute-payment/` are refused for a placement day (`placement_period`): the period
+is confirmed or reported once. `extended_until` is the phase 5 hook (an approved extension moves the effective due
+date). Support owed by the programme still comes from verified days through the weekly ledger, unchanged; see the
+phase 4 pull request about monthly statements.
+
 While on, `GET /api/v1/app/config/` carries `placements_enabled: true`, `GET /api/v1/app/rules/` carries a
 `placements` object (lists, defaults, texts) and the admin programme JSON carries `placements` (the programme's
 kind and settings). Trust has three levels and never a score: `declared`, `document_checked` (per programme, who and
