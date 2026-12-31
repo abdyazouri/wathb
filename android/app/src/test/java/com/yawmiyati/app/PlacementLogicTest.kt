@@ -6,8 +6,12 @@ import com.yawmiyati.app.PlacementFixtures.placement
 import com.yawmiyati.app.PlacementFixtures.seat
 import com.yawmiyati.app.PlacementFixtures.wage
 import com.yawmiyati.app.data.api.ExtensionRequestResponse
+import com.yawmiyati.app.viewmodels.AdminRow
+import com.yawmiyati.app.viewmodels.PeriodViewer
 import com.yawmiyati.app.viewmodels.PlacementLogic
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,7 +62,8 @@ class PlacementLogicTest {
         assertTrue(PlacementLogic.periodMessage(periodPay(status = "AWAITING_ACK"))!!.contains("مرة واحدة"))
         assertTrue(PlacementLogic.periodMessage(periodPay(status = "DISPUTED"))!!.contains("مشرف وَثْب"))
         assertTrue(PlacementLogic.periodMessage(periodPay(status = "VERIFIED"))!!.contains("موثّقة"))
-        assertNull(PlacementLogic.periodMessage(periodPay(status = "DECLARED")))
+        assertTrue(PlacementLogic.periodMessage(periodPay(status = "DECLARED"))!!.contains("أعلنت الجهة المستضيفة"))  // every status has its sentence
+        assertNull(PlacementLogic.periodMessage(periodPay(status = "SOMETHING_NEW")))
     }
 
     @Test fun `the extension request's state reads for the worker and the host`() {
@@ -67,7 +72,11 @@ class PlacementLogicTest {
         assertNull(PlacementLogic.extensionMessage(periodPay()))
         assertTrue(PlacementLogic.extensionMessage(periodPay().copy(extensionRequest = req("PENDING")))!!.contains("المؤسسة"))
         assertTrue(PlacementLogic.extensionMessage(periodPay().copy(extensionRequest = req("APPROVED")))!!.contains("مدير البرنامج"))
-        assertTrue(PlacementLogic.extensionMessage(periodPay().copy(extensionRequest = req("REFUSED")))!!.contains("2027-02-03"))
+        assertTrue(PlacementLogic.extensionMessage(periodPay().copy(extensionRequest = req("REFUSED")))!!.contains("٣ فبراير ٢٠٢٧"))  // the date in Arabic, never ISO
+        // «قررته المؤسسة», «قرره مشرف وَثْب»: the agreement follows who decided
+        assertTrue(PlacementLogic.extensionMessage(periodPay().copy(extensionRequest = req("APPROVED").copy(decidedAs = "INSTITUTION")))!!.contains("(قررته المؤسسة)"))
+        assertTrue(PlacementLogic.extensionMessage(periodPay().copy(extensionRequest = req("APPROVED").copy(decidedAs = "WATHB")))!!.contains("(قرره مشرف وَثْب)"))
+        assertEquals("", PlacementLogic.decidedBy(null, ""))
         assertTrue(PlacementLogic.extensionMessage(periodPay().copy(extensionRequest = req("REROUTED")))!!.contains("مدير البرنامج"))
     }
 
@@ -95,5 +104,85 @@ class PlacementLogicTest {
         assertTrue(err(wage = 0)!!.contains("الأجر اليومي"))
         assertTrue(err(seats = 0)!!.contains("المقاعد"))
         assertTrue(err(seats = 201)!!.contains("المقاعد"))
+    }
+
+    // ── the hand run on an iPhone (1 January): what each reader sees ─────────
+
+    @Test fun `every period status reads differently for the worker, the host and the admin`() {
+        val statuses = listOf("OPEN", "DUE", "DECLARED", "AWAITING_ACK", "VERIFIED", "DISPUTED", "LATE")
+        for (status in statuses) {
+            val pp = periodPay(status = status).copy(lateSince = "2027-02-04", transactionReference = "TEST-1001", lateMessage = "", reportHint = "")
+            val worker = PlacementLogic.periodMessage(pp, PeriodViewer.WORKER)
+            val host = PlacementLogic.periodMessage(pp, PeriodViewer.HOST)
+            val admin = PlacementLogic.periodMessage(pp, PeriodViewer.ADMIN)
+            assertEquals("every role has a sentence for $status", 3, listOfNotNull(worker, host, admin).size)
+            assertEquals("three different sentences for $status", 3, setOf(worker, host, admin).size)
+        }
+        // the host's late card: since when, the pause, what to record, the missed days
+        val late = PlacementLogic.periodMessage(periodPay(status = "LATE").copy(lateSince = "2027-02-04", lateMessage = "يصلك إشعار لتأكيد الاستلام"), PeriodViewer.HOST)!!
+        for (word in listOf("منذ ٤ فبراير ٢٠٢٧", "المقعد متوقف", "سجّل الدفع", "لا تُحتسب")) assertTrue(word, late.contains(word))
+        assertFalse(late.contains("يصلك إشعار"))  // never the worker's sentence
+        assertFalse(late.contains("أبلغ عن مشكلة"))
+        // the host's declared card: recorded, with the reference kept left to right, waiting for one confirmation
+        val declared = PlacementLogic.periodMessage(periodPay(status = "AWAITING_ACK").copy(transactionReference = "TEST-1001", reportHint = "إن وصلك المبلغ كاملًا أكّده"), PeriodViewer.HOST)!!
+        assertTrue(declared.contains("سُجِّل الدفع برقم العملية \u2066TEST-1001\u2069"))
+        assertTrue(declared.contains("بانتظار تأكيد العامل"))
+        assertFalse(declared.contains("إن وصلك المبلغ"))
+        // the worker keeps the server's sentences, and reads the due date in Arabic
+        assertEquals("إن وصلك المبلغ كاملًا أكّده", PlacementLogic.periodMessage(periodPay(status = "AWAITING_ACK").copy(reportHint = "إن وصلك المبلغ كاملًا أكّده"), PeriodViewer.WORKER))
+        assertTrue(PlacementLogic.periodMessage(periodPay(status = "DUE"), PeriodViewer.WORKER)!!.contains("٣ فبراير ٢٠٢٧"))
+        assertTrue(PlacementLogic.periodMessage(periodPay(status = "DUE"), PeriodViewer.HOST)!!.contains("سجّل رقم العملية قبل ٣ فبراير ٢٠٢٧"))
+    }
+
+    @Test fun `the programme's name is never prefixed twice`() {
+        assertEquals("برنامج التشغيل الممتد (مثال)", PlacementLogic.programmeLine("برنامج التشغيل الممتد (مثال)"))
+        assertEquals("برنامج الشتاء", PlacementLogic.programmeLine("الشتاء"))
+        assertEquals("برنامج الشتاء", PlacementLogic.programmeLine(" برنامج الشتاء "))
+    }
+
+    @Test fun `an applicant who was offered a seat is listed under the seats, not as معروضة`() {
+        val apps = listOf(PlacementFixtures.application(1, "PENDING"), PlacementFixtures.application(2, "OFFERED"),
+            PlacementFixtures.application(3, "REJECTED"), PlacementFixtures.application(4, "WITHDRAWN"))
+        assertEquals(listOf(1, 3, 4), PlacementLogic.applicantsShown(apps).map { it.id })
+        assertEquals(1, PlacementLogic.applicantsUnderSeats(apps))
+        assertEquals(0, PlacementLogic.applicantsUnderSeats(emptyList()))
+    }
+
+    @Test fun `a seat with no day yet names its first working day`() {
+        val terms = mapOf("start_date" to "2027-01-01", "end_date" to "2027-03-31", "working_weekdays" to listOf(6.0, 0.0, 1.0, 2.0, 3.0),
+            "start_time" to "08:00:00", "end_time" to "14:00:00", "pay_period" to "MONTH", "pay_grace_days" to 3.0)
+        val seat = seat(status = "ACTIVE").copy(termsSnapshot = terms)
+        // accepted on Friday 1 January: the first day is Sunday 3 January
+        assertEquals("أول يوم عمل: الأحد ٣ يناير. تظهر أيامك هنا يومًا بيوم.", PlacementLogic.firstDayLine(seat, LocalDate.of(2027, 1, 1)))
+        // before the start: the start's first working day
+        assertEquals(LocalDate.of(2027, 1, 3), PlacementLogic.firstWorkingDay("2027-01-01", "2027-03-31", listOf(6, 0, 1, 2, 3), LocalDate.of(2026, 12, 20)))
+        // every day works: today
+        assertEquals(LocalDate.of(2027, 1, 1), PlacementLogic.firstWorkingDay("2026-12-01", "2027-03-31", (0..6).toList(), LocalDate.of(2027, 1, 1)))
+        assertNull(PlacementLogic.firstWorkingDay("2026-12-01", "2026-12-31", (0..6).toList(), LocalDate.of(2027, 1, 1)))  // ended
+        assertEquals(listOf(6, 0, 1, 2, 3), PlacementLogic.seatWeekdays(seat))
+        assertEquals(3, PlacementLogic.seatGraceDays(seat))
+        assertTrue(PlacementLogic.firstDayLine(seat(status = "ACTIVE"), LocalDate.of(2027, 1, 1)).contains("تاريخ البداية"))  // no terms
+    }
+
+    @Test fun `the consent dialog has one title and flowing paragraphs`() {
+        val text = "رفع مستند المؤهل\n\nالمستند الذي ترفعه يُحفظ في تطبيق وَثْب، ولا يراه إلا:\n١. أعضاء المؤسسة.\n٢. فريق وَثْب.\n\nلا يراه أبدًا: المنشآت،\nولا المانحون."
+        val (title, body) = PlacementLogic.consentParts("رفع مستند المؤهل", text)
+        assertEquals("رفع مستند المؤهل", title)
+        assertEquals("المستند الذي ترفعه يُحفظ في تطبيق وَثْب، ولا يراه إلا: ١. أعضاء المؤسسة. ٢. فريق وَثْب.\n\nلا يراه أبدًا: المنشآت، ولا المانحون.", body)
+        assertFalse(body.startsWith("رفع مستند"))
+        assertEquals("نص بلا عنوان", PlacementLogic.consentParts("الظهور للمؤسسات كمرشَّح", "نص بلا عنوان").second)
+    }
+
+    @Test fun `the admin's list shows one row per disputed period and one per ordinary day`() {
+        val period = periodPay(id = 31, status = "DISPUTED")
+        val items = listOf("w1" to "day", "w2" to "period", "w3" to "period", "w4" to "day", "w5" to "period")
+        val rows = PlacementLogic.groupByPeriod(items, { it.first }, { id -> if (items.first { it.first == id }.second == "period") period else null })
+        assertEquals(3, rows.size)
+        assertTrue(rows[0] is AdminRow.Single)
+        val grouped = rows[1] as AdminRow.Period
+        assertEquals(31, grouped.pay.id)
+        assertEquals(listOf("w2", "w3", "w5"), grouped.items.map { it.first })
+        assertEquals("w4", (rows[2] as AdminRow.Single).item.first)
+        assertTrue(PlacementLogic.groupByPeriod(emptyList<String>(), { it }, { null }).isEmpty())
     }
 }

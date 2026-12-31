@@ -46,10 +46,27 @@ private val MONTH_NAMES = listOf(
     "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
 )
 
-/** Accepts "YYYY-MM-DD" or full ISO datetime — returns "١٦ أكتوبر ٢٠٢٦" */
+/** Gaza's clock: the one calendar the app's dates are read in, whatever the phone or the server wrote. */
+val GAZA: java.time.ZoneId = java.time.ZoneId.of("Asia/Gaza")
+
+/**
+ * "YYYY-MM-DD" of an ISO value, as a Gaza date: a plain date is kept as it is; a datetime with an offset
+ * ("2026-12-31T22:37:00Z", "2027-01-01T00:37:00+02:00") is moved to Gaza time first, so a decision taken at
+ * 00:37 on 1 January never reads as 31 December. A datetime without an offset is read by its own date.
+ */
+fun gazaDate(iso: String): String {
+    if (iso.length <= 10 || !iso.contains('T')) return iso.take(10)
+    return try {
+        java.time.OffsetDateTime.parse(iso).atZoneSameInstant(GAZA).toLocalDate().toString()
+    } catch (e: Exception) {
+        iso.take(10)
+    }
+}
+
+/** Accepts "YYYY-MM-DD" or a full ISO datetime and returns "١٦ أكتوبر ٢٠٢٦" (the Gaza date, see [gazaDate]). */
 fun formatArabicDate(isoDate: String): String {
     return try {
-        val datePart = isoDate.take(10)
+        val datePart = gazaDate(isoDate)
         val parts = datePart.split("-")
         val year  = parts[0].toInt()
         val month = parts[1].toInt()
@@ -90,8 +107,47 @@ fun formatArabicTime(isoTime: String): String {
     }
 }
 
+/** "٣ يناير": a day and its month, for a line that already says the year is this one. */
+fun formatArabicDayMonth(isoDate: String): String {
+    return try {
+        val (_, month, day) = gazaDate(isoDate).split("-").map { it.toInt() }
+        "${day.toArabic()} ${MONTH_NAMES[month - 1]}"
+    } catch (e: Exception) {
+        formatArabicDate(isoDate)
+    }
+}
+
 /** "250 ILS" from server → "٢٥٠ ₪" */
 fun String.toArabicAmountDisplay(): String = replace("ILS", "₪").toArabicNumerals()
+
+private const val NBSP = '\u00A0'
+private const val ARABIC_THOUSANDS = "\u066C"  // «٬»
+private const val ARABIC_DECIMAL = "\u066B"    // «٫»
+
+/**
+ * The app's one money formatter from agorot: "١٬١٢٠ ₪", "١٬٢٥٠٫٥٠ ₪", "٨٠ ₪" (the same text the server writes for its
+ * grouped Arabic amounts). Thousands are separated, whole amounts carry no fraction, and the shekel sign is attached
+ * with a no-break space so it never wraps alone.
+ */
+fun Long.toShekels(): String {
+    val sign = if (this < 0) "-" else ""
+    val abs = kotlin.math.abs(this)
+    val major = (abs / 100).toString().reversed().chunked(3).joinToString(ARABIC_THOUSANDS).reversed()
+    val minor = abs % 100
+    val number = if (minor == 0L) major else major + ARABIC_DECIMAL + minor.toString().padStart(2, '0')
+    return sign + number.toArabicNumerals() + NBSP + "₪"
+}
+
+fun Int.toShekels(): String = toLong().toShekels()
+
+/** Agorot rounded to the nearest whole shekel, then [toShekels]: "١٬٧٣٣ ₪" for an estimate. */
+fun Long.toWholeShekels(): String = ((this + 50) / 100 * 100).toShekels()
+
+/**
+ * A value kept exactly as typed inside an Arabic sentence (a transaction number, a wallet's last digits): Latin
+ * digits, left to right, isolated from the text around it (U+2066 … U+2069), so "TEST-1001" never becomes «١٠٠١-TEST».
+ */
+fun String.ltrIsolated(): String = if (isEmpty()) this else "\u2066$this\u2069"
 
 /** wage_amount (minor units) → "٢٥٠ ₪ / يوم" */
 fun formatArabicWage(minorUnits: Long, currency: String, basis: String): String {

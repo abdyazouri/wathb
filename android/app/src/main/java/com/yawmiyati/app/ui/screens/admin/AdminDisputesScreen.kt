@@ -6,8 +6,12 @@ import com.yawmiyati.app.data.placements.PlacementsGate
 import com.yawmiyati.app.ui.screens.placements.PeriodSettleDialog
 import com.yawmiyati.app.ui.screens.placements.PlacementActionEffect
 import com.yawmiyati.app.ui.screens.placements.PlacementBadge
+import com.yawmiyati.app.ui.utils.toArabic
+import com.yawmiyati.app.ui.utils.toShekels
 import com.yawmiyati.app.viewmodels.AdminPeriodPaysViewModel
+import com.yawmiyati.app.viewmodels.AdminRow
 import com.yawmiyati.app.viewmodels.PlacementAction
+import com.yawmiyati.app.viewmodels.PlacementLogic
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -207,17 +211,25 @@ fun AdminDisputesScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
-                staleWages.forEach { obligation ->
-                    StaleWageCard(
-                        obligation = obligation,
-                        periodPay = marks.payOf(obligation.id),
-                        isActionLoading = phoneResolveState is DisputeActionState.Loading,
-                        onAction = { phoneResolveTarget = obligation },
-                        onSettlePeriod = { pay, action -> settleDialog = pay to action },
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = 8.dp)
-                    )
+                // one card per period: a period awaiting the worker covers many days, settled once
+                PlacementLogic.groupByPeriod(staleWages, { it.id }, { marks.payOf(it) }).forEach { row ->
+                    when (row) {
+                        is AdminRow.Single -> StaleWageCard(
+                            obligation = row.item,
+                            isActionLoading = phoneResolveState is DisputeActionState.Loading,
+                            onAction = { phoneResolveTarget = row.item },
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 8.dp)
+                        )
+                        is AdminRow.Period -> PeriodCard(
+                            pay = row.pay, who = row.items.first().let { it.workerName ?: it.workerPhone.toLocalPhone() },
+                            line = "تاريخ الإعلان: ${row.items.first().declarations.firstOrNull()?.declaredAt?.let(::formatArabicDate) ?: "بلا تاريخ"}",
+                            showButtons = true, isActionLoading = periodAction is PlacementAction.Loading,
+                            onSettlePeriod = { pay, action -> settleDialog = pay to action },
+                            modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)
+                        )
+                    }
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             }
@@ -245,14 +257,27 @@ fun AdminDisputesScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item { Spacer(Modifier.height(8.dp)) }
-                        items(state.disputes, key = { it.id }) { dispute ->
-                            DisputeCard(
-                                dispute = dispute,
-                                periodPay = marks.payOf(dispute.wageObligation),
-                                isActionLoading = actionState is DisputeActionState.Loading,
-                                onAction = { action -> resolveDialog = dispute to action },
-                                onSettlePeriod = { pay, action -> settleDialog = pay to action }
-                            )
+                        // a disputed period's days share one card; an ordinary day's dispute keeps its own
+                        val rows = PlacementLogic.groupByPeriod(state.disputes, { it.wageObligation }, { marks.payOf(it) })
+                        items(rows, key = { row -> if (row is AdminRow.Period) "period-${row.pay.id}" else (row as AdminRow.Single).item.id }) { row ->
+                            when (row) {
+                                is AdminRow.Single -> DisputeCard(
+                                    dispute = row.item,
+                                    isActionLoading = actionState is DisputeActionState.Loading,
+                                    onAction = { action -> resolveDialog = row.item to action }
+                                )
+                                is AdminRow.Period -> {
+                                    val open = row.items.count { it.status in listOf("OPEN", "IN_REVIEW") }
+                                    PeriodCard(
+                                        pay = row.pay, who = row.items.first().raisedByPhone.toLocalPhone(),
+                                        line = "${row.items.first().description} · تاريخ الرفع: ${formatArabicDate(row.items.first().createdAt)}" +
+                                            " · نزاعات الأيام: ${row.items.size.toArabic()}" + (if (open in 1 until row.items.size) " (${open.toArabic()} مفتوحة)" else ""),
+                                        status = if (open > 0) "OPEN" else "RESOLVED",
+                                        showButtons = open > 0, isActionLoading = periodAction is PlacementAction.Loading,
+                                        onSettlePeriod = { pay, action -> settleDialog = pay to action }
+                                    )
+                                }
+                            }
                         }
                         item { Spacer(Modifier.height(16.dp)) }
                     }
@@ -332,7 +357,7 @@ private fun StaleWageCard(
             Text(obligation.amountDisplay.toArabicAmountDisplay(), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary)
             Text(
-                "تاريخ الإعلان: ${obligation.declarations.firstOrNull()?.declaredAt?.let(::formatArabicDate) ?: "—"}",
+                "تاريخ الإعلان: ${obligation.declarations.firstOrNull()?.declaredAt?.let(::formatArabicDate) ?: "بلا تاريخ"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -479,8 +504,32 @@ private fun DisputeCard(
 private fun PeriodMark(pay: PeriodPayResponse) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         PlacementBadge()
-        Text("أجر الفترة ${pay.periodDisplay}: ${pay.totalAmountDisplay.toArabicAmountDisplay()} · ${pay.statusDisplay.ifBlank { pay.status }}",
+        Text("أجر الفترة ${pay.periodDisplay}: ${pay.totalAmount.toShekels()} · ${pay.statusDisplay.ifBlank { pay.status }}",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * One card for a whole period in the admin's lists (never one per covered day): the period, its amount, the number of
+ * days, its status, and the period-level buttons once.
+ */
+@Composable
+private fun PeriodCard(pay: PeriodPayResponse, who: String, line: String, status: String? = null, showButtons: Boolean,
+                       isActionLoading: Boolean, onSettlePeriod: (PeriodPayResponse, String) -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(who, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (status != null) DisputeStatusBadge(status) else PlacementBadge()
+            }
+            if (status != null) PlacementBadge()
+            Text("أجر الفترة ${pay.periodDisplay}", style = MaterialTheme.typography.bodyMedium)
+            Text(pay.totalAmount.toShekels(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text("${pay.daysCount.toArabic()} يوم عمل · ${pay.statusDisplay.ifBlank { pay.status }}", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showButtons) PeriodSettleButtons(isActionLoading) { action -> onSettlePeriod(pay, action) }
+        }
     }
 }
 

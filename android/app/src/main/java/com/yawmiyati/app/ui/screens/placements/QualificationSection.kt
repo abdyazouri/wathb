@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -34,6 +36,7 @@ import com.yawmiyati.app.data.placements.PlacementsGate
 import com.yawmiyati.app.ui.utils.digitsOnly
 import com.yawmiyati.app.ui.utils.toArabic
 import com.yawmiyati.app.viewmodels.PlacementAction
+import com.yawmiyati.app.viewmodels.PlacementLogic
 import com.yawmiyati.app.viewmodels.QualificationViewModel
 
 /**
@@ -72,10 +75,12 @@ fun QualificationSection(onMessage: (String) -> Unit, viewModel: QualificationVi
     val specialities = q.lists["speciality"].orEmpty()
 
     consentText?.let { (kind, text) ->
+        // one title and flowing paragraphs: the server's text opens with its own title line and wraps its sentences
+        val (title, body) = PlacementLogic.consentParts(if (kind == "DOCUMENT_UPLOAD") "رفع مستند المؤهل" else "الظهور للمؤسسات كمرشَّح", text)
         AlertDialog(
             onDismissRequest = { consentText = null },
-            title = { Text(if (kind == "DOCUMENT_UPLOAD") "موافقة رفع المستند" else "موافقة الظهور كمرشَّح") },
-            text = { Text(text, style = MaterialTheme.typography.bodySmall) },
+            title = { Text(title) },
+            text = { Text(body, style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { Button(onClick = { viewModel.consent(kind, true); consentText = null }, enabled = !busy) { Text("أوافق") } },
             dismissButton = { TextButton(onClick = { consentText = null }) { Text("ليس الآن") } }
         )
@@ -110,8 +115,10 @@ fun QualificationSection(onMessage: (String) -> Unit, viewModel: QualificationVi
         OutlinedTextField(value = syndicateName, onValueChange = { syndicateName = it.take(200) }, label = { Text("النقابة (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = syndicateNumber, onValueChange = { syndicateNumber = it.take(60) }, label = { Text("رقم العضوية (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = referenceName, onValueChange = { referenceName = it.take(200) }, label = { Text("جهة عمل سابقة للمرجعية (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = referencePhone, onValueChange = { referencePhone = it.take(20) }, label = { Text("هاتف المرجعية (لا يراه أحد غيرك)") }, singleLine = true,
+        OutlinedTextField(value = referencePhone, onValueChange = { referencePhone = it.take(20) }, label = { Text("هاتف المرجعية (اختياري)") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+        // the truth about this number: nobody reads it; it only links the reference to a verified business by its name
+        Muted("لا يظهر الرقم للمؤسسات ولا للمنشآت ولا في صفحات المؤهل. يُستخدم فقط لمطابقته برقم منشأة موثّقة في وَثْب، فيظهر اسم المنشأة للمؤسسة بجانب المرجعية.")
         Button(onClick = {
             viewModel.save(QualificationUpdateRequest(
                 educationLevel = education, speciality = speciality.ifBlank { null }, graduationYear = year.toIntOrNull(),
@@ -119,7 +126,8 @@ fun QualificationSection(onMessage: (String) -> Unit, viewModel: QualificationVi
                 referenceName = referenceName.trim(), referencePhone = referencePhone.trim()))
         }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("حفظ المؤهل") }
 
-        q.consents.forEach { (kind, c) ->
+        // the upload consent is asked only once uploads are on; the line below says why it is not here
+        q.consents.filterKeys { it != "DOCUMENT_UPLOAD" || q.documentsEnabled }.forEach { (kind, c) ->
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(if (kind == "DOCUMENT_UPLOAD") "رفع مستند المؤهل" else "الظهور للمؤسسات كمرشَّح", style = MaterialTheme.typography.bodyLarge)
