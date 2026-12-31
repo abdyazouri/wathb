@@ -92,10 +92,14 @@ def days(programme, today=None):
     """Every day of the programme, oldest first."""
     from assignments.models import Assignment, AssignmentStatus
     today = today or timezone.localdate()
-    tasks = list(Assignment.objects.filter(
+    rows = Assignment.objects.filter(
         job__programme=programme, job__work_date__lte=today,
         status__in=[AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE, AssignmentStatus.COMPLETED],
-    ).select_related("job__business", "wage_obligation").order_by("job__work_date", "offered_at"))
+    )
+    from placements.services import enabled as placements_enabled
+    if not placements_enabled():  # the setting off: a generated placement day is nowhere (docs/PLACEMENTS.md, section 12)
+        rows = rows.filter(job__placement_seat__isnull=True)
+    tasks = list(rows.select_related("job__business", "wage_obligation").order_by("job__work_date", "offered_at"))
     if programme.funding_path == "FUND":  # the fund supports only the weeks its check activated
         from fund.models import ProgrammeWeek
         active = set(ProgrammeWeek.objects.filter(programme=programme).values_list("week_start", flat=True))

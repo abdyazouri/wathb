@@ -235,10 +235,11 @@ class AdminPayableAssignmentsView(APIView):
         profile = WorkerProfile.objects.select_related("user").filter(pk=pk).first()
         if profile is None:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        return Response(payable_assignments(profile))
+        from placements.client import knows_placements
+        return Response(payable_assignments(profile, include_placements=knows_placements(request)))
 
 
-def payable_assignments(profile):
+def payable_assignments(profile, include_placements=True):
     """The worker's accepted assignments whose wage is not declared paid yet, newest first, with the wallet frozen on
     each (the API above and the admin web panel)."""
     from assignments.models import Assignment, AssignmentStatus
@@ -247,6 +248,8 @@ def payable_assignments(profile):
     rows = (Assignment.objects.filter(worker=profile.user, status__in=(
         AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE, AssignmentStatus.COMPLETED))
         .select_related("job__business", "worker", "wage_obligation").order_by("-job__work_date", "-accepted_at"))
+    if not include_placements:  # the admin app, until it knows placements (placements.client)
+        rows = rows.filter(job__placement_seat__isnull=True)
     out = []
     for a in rows:
         wage = getattr(a, "wage_obligation", None)

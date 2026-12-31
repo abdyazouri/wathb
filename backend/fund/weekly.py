@@ -238,7 +238,8 @@ def _notify_workers(category, check):
     from jobs.models import JobApplication
     from notifications.models import Notification, NotificationType
     since = timezone.now() - datetime.timedelta(days=60)
-    ids = JobApplication.objects.filter(job__category=category, applied_at__gte=since).values("worker_id")
+    ids = JobApplication.objects.filter(job__category=category, applied_at__gte=since,
+                                        job__placement_seat__isnull=True).values("worker_id")  # never a generated placement day
     label = categories.label(category)
     for worker in User.objects.filter(pk__in=ids, role=Role.WORKER, is_verified=True, is_active=True,
                                       deleted_at__isnull=True):

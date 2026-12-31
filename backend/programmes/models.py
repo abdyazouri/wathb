@@ -232,6 +232,8 @@ class Programme(models.Model):
                 errors["eligibility"] = "برنامج التشغيل الممتد يعمل بقائمة المؤسسة فقط."
             if self.funding_path == FundingPath.FUND:
                 errors["kind"] = "برنامج التشغيل الممتد لا يكون على مسار صندوق وَثْب."
+            if self.payer == Payer.WATHB:  # its wages are paid by period by the host, never day by day by Wathb
+                errors["payer"] = "برنامج التشغيل الممتد لا يكون على «وَثْب يدفع عنكم»؛ تدفع الجهة المستضيفة أجر الفترة."
         if errors:
             raise ValidationError(errors)
 

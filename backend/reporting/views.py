@@ -48,14 +48,14 @@ def _compute_pilot_summary():
 
     from placements.days import exclude_generated
     published_jobs = exclude_generated(JobListing.objects.exclude(status=JobListingStatus.DRAFT)).exclude(test_business("business__")).count()
-    applications = JobApplication.objects.exclude(test_work()).count()
-    assignments = Assignment.objects.exclude(test_work())
+    applications = exclude_generated(JobApplication.objects.exclude(test_work()), "job__").count()
+    assignments = exclude_generated(Assignment.objects.exclude(test_work()), "job__")
     accepted_assignments = assignments.exclude(
         status__in=[AssignmentStatus.DECLINED, AssignmentStatus.CANCELLED]
     ).count()
     completed_assignments = assignments.filter(status=AssignmentStatus.COMPLETED).count()
 
-    wages = WageObligation.objects.exclude(test_work("assignment__job__", "assignment__worker__"))
+    wages = exclude_generated(WageObligation.objects.exclude(test_work("assignment__job__", "assignment__worker__")), "assignment__job__")
     wages_created = wages.count()
     payments_declared = wages.filter(
         status__in=[
@@ -73,7 +73,7 @@ def _compute_pilot_summary():
         wages.filter(status=WageObligationStatus.VERIFIED_PAID).values_list("amount", flat=True)
     )
 
-    disputes = Dispute.objects.exclude(test_work("assignment__job__", "assignment__worker__"))
+    disputes = exclude_generated(Dispute.objects.exclude(test_work("assignment__job__", "assignment__worker__")), "assignment__job__")
     disputes_opened = disputes.count()
     disputes_resolved = disputes.filter(status=DisputeStatus.RESOLVED).count()
 
@@ -113,10 +113,11 @@ class ReconciliationView(APIView):
 
     def get(self, request):
         from reporting import reconciliation
+        from placements.client import knows_placements
         week = _week(request)
         if week is None:
             return Response({"detail": "الأسبوع بصيغة YYYY-MM-DD."}, status=400)
-        return Response(reconciliation.for_admin(week))
+        return Response(reconciliation.for_admin(week, include_placements=knows_placements(request)))
 
 
 class ReconciliationExportView(APIView):
@@ -128,10 +129,11 @@ class ReconciliationExportView(APIView):
         from audit.models import AuditEvent
         from reporting import reconciliation
         from yawmiyati.request_ip import client_ip
+        from placements.client import knows_placements
         week = _week(request)
         if week is None:
             return Response({"detail": "الأسبوع بصيغة YYYY-MM-DD."}, status=400)
-        report = reconciliation.for_admin(week)
+        report = reconciliation.for_admin(week, include_placements=knows_placements(request))
         out = io.StringIO()
         rows = reconciliation.csv_rows(report)
         csv_safe.write(out, reconciliation.CSV_HEADER, rows)

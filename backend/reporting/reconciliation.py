@@ -60,7 +60,8 @@ def _item(section, item_id, date, business, amount, status, waiting_hours, refer
             "reference": reference, "detail": detail, **extra}
 
 
-def _wages(start, end, now):
+def _wages(start, end, now, include_placements=False):
+    """include_placements: the wages of generated placement days too (a client that knows placements, placements.client)."""
     from disputes.models import Dispute, DisputeStatus
     from wages.models import PaymentDeclarationStatus, WageObligation, WageObligationStatus
     cutoff = now - datetime.timedelta(hours=settings.RECONCILIATION_WAGE_HOURS)
@@ -70,6 +71,8 @@ def _wages(start, end, now):
         declarations__status=PaymentDeclarationStatus.SUBMITTED, declarations__declared_at__lte=cutoff)
         .distinct().select_related("assignment__job__business", "assignment__job__programme",
                                    "assignment__worker__worker_profile").prefetch_related("declarations"))
+    if not include_placements:
+        rows = rows.filter(assignment__job__placement_seat__isnull=True)
     for wage in rows:
         declaration = next((d for d in wage.declarations.all() if d.status == PaymentDeclarationStatus.SUBMITTED), None)
         job = wage.assignment.job
@@ -81,9 +84,11 @@ def _wages(start, end, now):
             worker_name=getattr(getattr(wage.assignment.worker, "worker_profile", None), "full_name", ""),
             provider=declaration.payment_method))
     disputed = []
-    for dispute in (Dispute.objects.filter(status__in=(DisputeStatus.OPEN, DisputeStatus.IN_REVIEW),
-                                           wage_obligation__isnull=False,
-                                           assignment__job__work_date__range=(start, end))
+    disputes = Dispute.objects.filter(status__in=(DisputeStatus.OPEN, DisputeStatus.IN_REVIEW), wage_obligation__isnull=False,
+                                      assignment__job__work_date__range=(start, end))
+    if not include_placements:
+        disputes = disputes.filter(assignment__job__placement_seat__isnull=True)
+    for dispute in (disputes
                     .select_related("wage_obligation", "assignment__job__business", "assignment__job__programme",
                                     "assignment__worker__worker_profile")):
         job = dispute.assignment.job
@@ -190,11 +195,11 @@ def _returns_due(end, today):
     return items
 
 
-def for_admin(week, now=None):
+def for_admin(week, now=None, include_placements=False):
     now = now or timezone.now()
     start = week_of(week)
     end = start + datetime.timedelta(days=6)
-    unconfirmed, disputed = _wages(start, end, now)
+    unconfirmed, disputed = _wages(start, end, now, include_placements)
     sections = {"wages_unconfirmed": unconfirmed, "wages_disputed": disputed,
                 "duplicate_references": _duplicates(start, end), **_support(start, end, now),
                 "programme_returns_due": _returns_due(end, timezone.localdate())}

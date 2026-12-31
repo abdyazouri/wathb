@@ -86,8 +86,13 @@ def usage(code):
     from jobs.models import JobListing
     from programmes.models import Programme
     from django.db.models import Q
+    from placements.services import enabled as placements_enabled
+    jobs = JobListing.objects.filter(category=code, placement_seat__isnull=True).count()  # never a generated placement day
+    if placements_enabled():  # a placement is an opportunity in the category too (docs/PLACEMENTS.md, section 12)
+        from placements.models import Placement
+        jobs += Placement.objects.filter(category=code).count()
     counts = {
-        "jobs": JobListing.objects.filter(category=code).count(),
+        "jobs": jobs,
         "businesses": BusinessProfile.objects.filter(category=code).count(),
         "programmes": Programme.objects.filter(category=code).count(),
         "donations": Donation.objects.filter(Q(category=code) | Q(suggested_category=code)).count(),

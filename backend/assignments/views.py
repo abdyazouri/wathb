@@ -31,14 +31,17 @@ class AssignmentListView(generics.ListAPIView):
     serializer_class = AssignmentSerializer
 
     def get_queryset(self):
+        from placements.client import for_client
         user = self.request.user
         if user.role == Role.WORKER:
-            return Assignment.objects.filter(worker=user).select_related("job__business", "worker")
+            qs = Assignment.objects.filter(worker=user).select_related("job__business", "worker")
         elif user.role == Role.BUSINESS:
-            return Assignment.objects.filter(job__business__user=user).select_related("job__business", "worker")
+            qs = Assignment.objects.filter(job__business__user=user).select_related("job__business", "worker")
         elif user.role == Role.ADMIN:
-            return Assignment.objects.all().select_related("job__business", "worker")
-        return Assignment.objects.none()
+            qs = Assignment.objects.all().select_related("job__business", "worker")
+        else:
+            return Assignment.objects.none()
+        return for_client(qs, self.request, "job__")  # a generated placement day only for a client that knows placements
 
 
 class AssignmentDetailView(generics.RetrieveAPIView):

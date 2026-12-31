@@ -8,7 +8,7 @@ from django.contrib.auth.password_validation import (
     MinimumLengthValidator, get_default_password_validators, validate_password,
 )
 from django.core.exceptions import ValidationError
-from django.db.models import Count, Min
+from django.db.models import Count, Q, Min
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.encoding import force_str
@@ -182,12 +182,12 @@ def _lists(profile, t, records):
     businesses = [{
         "name": _business_label(profile, t, b), "status": st["business"].get(b.verification_status, b.verification_status),
         "registered": _date(b.user.date_joined), "jobs": b.n_jobs,
-    } for b in records.businesses().select_related("user").annotate(n_jobs=Count("job_listings", distinct=True))
+    } for b in records.businesses().select_related("user").annotate(n_jobs=Count("job_listings", filter=Q(job_listings__placement_seat__isnull=True), distinct=True))
         .order_by("-user__date_joined")]
     workers = [{
         "name": _worker_label(profile, t, w), "status": t["verified"] if w.is_verified else t["pending"],
         "registered": _date(w.date_joined), "tasks": w.n_tasks,
-    } for w in records.workers().select_related("worker_profile").annotate(n_tasks=Count("assignments", distinct=True))
+    } for w in records.workers().select_related("worker_profile").annotate(n_tasks=Count("assignments", filter=Q(assignments__job__placement_seat__isnull=True), distinct=True))
         .order_by("-date_joined")]
     jobs = [{
         "title": _job_title(profile, j), "business": _business_label(profile, t, j.business),

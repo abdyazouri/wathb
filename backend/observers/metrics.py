@@ -102,9 +102,9 @@ class Records:
 
     def workers(self):
         qs = User.objects.filter(role=Role.WORKER).exclude(test_worker())
-        if not self.all:
-            qs = qs.filter(Q(job_applications__job__business_id__in=self.ids)
-                           | Q(assignments__job__business_id__in=self.ids))
+        if not self.all:  # through ordinary days only: a generated placement day never brings a worker into scope
+            qs = qs.filter(Q(job_applications__job__business_id__in=self.ids, job_applications__job__placement_seat__isnull=True)
+                           | Q(assignments__job__business_id__in=self.ids, assignments__job__placement_seat__isnull=True))
         return qs.filter(self.f.dates("date_joined"), self.f.text(*WORKER_TEXT)).distinct()
 
     def jobs(self):
@@ -113,26 +113,30 @@ class Records:
                                                            self.f.text(*JOB_TEXT))).exclude(test_business("business__")).distinct()
 
     def tasks(self):
-        return Assignment.objects.filter(self._scope("job__"), self.f.dates("job__work_date", is_date=True),
-                                         self.f.text(*TASK_TEXT)).exclude(test_work()).distinct()
+        from placements.days import exclude_generated
+        return exclude_generated(Assignment.objects.filter(self._scope("job__"), self.f.dates("job__work_date", is_date=True),
+                                                           self.f.text(*TASK_TEXT)), "job__").exclude(test_work()).distinct()
 
     def wages(self):
-        return WageObligation.objects.filter(self._scope("assignment__job__"),
-                                             self.f.dates("assignment__job__work_date", is_date=True),
-                                             self.f.text(*_prefixed("assignment__", TASK_TEXT))
-                                             ).exclude(test_work("assignment__job__", "assignment__worker__")).distinct()
+        from placements.days import exclude_generated
+        return exclude_generated(WageObligation.objects.filter(self._scope("assignment__job__"),
+                                                               self.f.dates("assignment__job__work_date", is_date=True),
+                                                               self.f.text(*_prefixed("assignment__", TASK_TEXT))),
+                                 "assignment__job__").exclude(test_work("assignment__job__", "assignment__worker__")).distinct()
 
     def declarations(self):
-        return PaymentDeclaration.objects.filter(self._scope("wage_obligation__assignment__job__"),
-                                                 self.f.dates("declared_at"),
-                                                 self.f.text(*_prefixed("wage_obligation__assignment__", TASK_TEXT))
-                                                 ).exclude(test_work("wage_obligation__assignment__job__",
-                                                                     "wage_obligation__assignment__worker__")).distinct()
+        from placements.days import exclude_generated
+        return exclude_generated(PaymentDeclaration.objects.filter(self._scope("wage_obligation__assignment__job__"),
+                                                                   self.f.dates("declared_at"),
+                                                                   self.f.text(*_prefixed("wage_obligation__assignment__", TASK_TEXT))),
+                                 "wage_obligation__assignment__job__").exclude(test_work("wage_obligation__assignment__job__",
+                                                                                           "wage_obligation__assignment__worker__")).distinct()
 
     def disputes(self):
-        return Dispute.objects.filter(self._scope("assignment__job__"), self.f.dates("created_at"),
-                                      self.f.text(*_prefixed("assignment__", TASK_TEXT))
-                                      ).exclude(test_work("assignment__job__", "assignment__worker__")).distinct()
+        from placements.days import exclude_generated
+        return exclude_generated(Dispute.objects.filter(self._scope("assignment__job__"), self.f.dates("created_at"),
+                                                        self.f.text(*_prefixed("assignment__", TASK_TEXT))),
+                                 "assignment__job__").exclude(test_work("assignment__job__", "assignment__worker__")).distinct()
 
 
 def _by_status(qs, field, statuses):
