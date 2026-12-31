@@ -83,7 +83,8 @@ def ensure_day(seat, day, now=None):
     from jobs.models import ApplicationStatus, JobApplication, JobListing, JobListingStatus
     placement = seat.placement
     if seat.status != SeatStatus.ACTIVE or not placement.is_working_day(day) \
-            or placement.status not in (PlacementStatus.PUBLISHED, PlacementStatus.RUNNING):
+            or placement.status not in (PlacementStatus.PUBLISHED, PlacementStatus.RUNNING) \
+            or (seat.generate_from is not None and day < seat.generate_from):  # missed during a pause: never created
         return None, False
     now = now or timezone.now()
     terms = day_terms(seat)
@@ -131,7 +132,7 @@ def _advance_states(today):
         placement.status = PlacementStatus.ENDED
         placement.save(update_fields=["status"])
         audit(None, "placement_ended", "Placement", placement.pk)
-        for seat in placement.seats.filter(status__in=[SeatStatus.ACCEPTED, SeatStatus.ACTIVE]):
+        for seat in placement.seats.filter(status__in=[SeatStatus.ACCEPTED, SeatStatus.ACTIVE, SeatStatus.PAUSED_UNPAID]):
             seat.status = SeatStatus.COMPLETED
             seat.ended_at = timezone.now()
             seat.save(update_fields=["status", "ended_at"])

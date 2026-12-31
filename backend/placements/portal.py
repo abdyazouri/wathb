@@ -155,11 +155,12 @@ def placements_page(request, member, programme, ctx):
         raise Http404
     t, fmt = ctx["t"], ctx["fmt"]
     from placements import days as day_rules
+    from placements import periods
     from placements.models import Placement
     from programmes.models import EligibleWorker
     by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
     rows = []
-    for p in Placement.objects.filter(programme=programme).select_related("business").prefetch_related("seats__worker", "seats__absences").order_by("start_date", "pk"):
+    for p in Placement.objects.filter(programme=programme).select_related("business").prefetch_related("seats__worker", "seats__absences", "seats__period_pays").order_by("start_date", "pk"):
         seats = []
         for s in p.seats.all():
             counts = {"generated": 0, "attended": 0, "recorded": 0}
@@ -168,7 +169,24 @@ def placements_page(request, member, programme, ctx):
                 counts["attended"] += d["state"] in (day_rules.ATTENDED, day_rules.DONE, day_rules.RECORDED, day_rules.VERIFIED)
                 counts["recorded"] += d["state"] in (day_rules.RECORDED, day_rules.VERIFIED)
             absences = list(s.absences.all())
-            seats.append({"label": worker_label(programme, t, fmt, by_worker.get(s.worker_id), s.worker),
+            pays = []
+            for pp in s.period_pays.all():
+                periods.refresh_status(pp)
+                pp.refresh_from_db()
+                wages = list(periods.covered_wages(pp))
+                disputes = [periods.dispute_summary(w) for w in wages]
+                disputes = [d for d in disputes if d]
+                if any(d["status"] in ("OPEN", "IN_REVIEW") for d in disputes):
+                    dispute = t["dispute_outcomes"]["open"]
+                elif disputes:
+                    dispute = t["dispute_outcomes"]["verified" if all(d["outcome"] == "verified" for d in disputes) else "rejected"]
+                else:
+                    dispute = ""
+                pays.append({"period": fmt.period(pp.period_start, pp.period_end), "n": fmt.n(pp.days.count()),
+                             "amount": fmt.money(pp.total_amount), "due": fmt.date(pp.effective_due_date),
+                             "status": t["period_pay_statuses"].get(pp.status, pp.status),
+                             "late": fmt.date(pp.late_since) if pp.late_since else "", "dispute": dispute})
+            seats.append({"period_pays": pays, "label": worker_label(programme, t, fmt, by_worker.get(s.worker_id), s.worker),
                           "status": t["seat_statuses"].get(s.status, s.status),
                           "generated": fmt.n(counts["generated"]), "attended": fmt.n(counts["attended"]),
                           "recorded": fmt.n(counts["recorded"]), "absent": fmt.n(len(absences)),

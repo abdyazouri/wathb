@@ -26,6 +26,7 @@ def _create_wage_reminders(user):
         status=WageObligationStatus.AWAITING_ACK,
         declarations__status=PaymentDeclarationStatus.SUBMITTED,
         declarations__provider_confirmed=False,
+        assignment__job__placement_seat__isnull=True,  # a placement period is reminded once (docs/PLACEMENTS.md)
     ).distinct().prefetch_related("declarations")
     for obl in obligations:
         declared_at = obl.declarations.filter(

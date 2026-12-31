@@ -22,6 +22,14 @@ GET      placements/seats/<id>/absences/            parties and admin: absent da
 POST     placements/absences/<id>/excuse/           worker, once per absent day: {"kind", "note"?}
 POST     placements/seats/<id>/withdraw/            worker: {"reason"}
 GET/POST placements/seats/<id>/termination-requests/ host (POST, at the threshold), parties and admin (GET)
+
+Phase 4 (section 10):
+GET      placements/period-pays/?seat=<id>          worker: own; host: its seats'; admin: all
+GET      placements/period-pays/<id>/               parties and admin, with the covered days and their dispute outcome
+POST     placements/period-pays/<id>/declare/       host: {"transaction_reference", "payment_date"?}, one transfer for the period
+POST     placements/period-pays/<id>/confirm/       worker: {"password"?}, once for every covered day
+POST     placements/period-pays/<id>/report/        worker: {"category": PAYMENT_NOT_RECEIVED | WAGE_DISPUTED, "description"?}
+POST     placements/period-pays/<id>/settle/        admin: {"action": verify | reject, "review_notes"}, every disputed day
 """
 import datetime
 
@@ -32,13 +40,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import Role
-from accounts.permissions import IsBusiness, IsVerifiedBusiness, IsWorker
+from accounts.permissions import IsAdminRole, IsBusiness, IsVerifiedBusiness, IsWorker
 from placements import absence as absence_rules
 from placements import days as day_rules
 from placements import ending
+from placements import periods
 from placements import placing
 from placements.api import PlacementsSwitchMixin
-from placements.models import Placement, PlacementAbsence, PlacementApplication, PlacementSeat, Speciality
+from placements.models import PeriodPay, Placement, PlacementAbsence, PlacementApplication, PlacementSeat, Speciality
 from programmes.models import Programme
 from yawmiyati.request_ip import client_ip
 
@@ -401,3 +410,108 @@ class SeatTerminationRequestsView(PlacementsSwitchMixin, APIView):
         except ending.EndingError as exc:
             return _refused_rule(exc)
         return Response(ending.request_json(req), status=status.HTTP_201_CREATED)
+
+
+# ── phase 4: paying by period ────────────────────────────────────────────────────
+
+def _period_pays_for(user):
+    qs = PeriodPay.objects.select_related("seat__placement__programme", "seat__placement__business", "seat__worker")
+    if user.role == Role.WORKER:
+        return qs.filter(seat__worker=user)
+    if user.role == Role.BUSINESS:
+        return qs.filter(seat__placement__business__user=user)
+    if user.role == Role.ADMIN:
+        return qs
+    return qs.none()
+
+
+class PeriodPayListView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        qs = _period_pays_for(request.user)
+        seat = request.query_params.get("seat")
+        if seat and seat.isdigit():
+            qs = qs.filter(seat_id=seat)
+        for pp in qs:
+            periods.refresh_status(pp)
+        return Response([periods.period_pay_json(pp, viewer=request.user) for pp in qs])
+
+
+class PeriodPayDetailView(PlacementsSwitchMixin, APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        pp = _period_pays_for(request.user).filter(pk=pk).first()
+        if pp is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        periods.refresh_status(pp)
+        pp.refresh_from_db()
+        return Response(periods.period_pay_json(pp, with_days=True, viewer=request.user))
+
+
+class _PeriodPayAction(PlacementsSwitchMixin, APIView):
+    role = None
+
+    def post(self, request, pk):
+        if request.user.role != self.role:
+            return Response({"detail": "ليس لديك صلاحية للقيام بهذا الإجراء."}, status=status.HTTP_403_FORBIDDEN)
+        pp = _period_pays_for(request.user).filter(pk=pk).first()
+        if pp is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        try:
+            self.act(request, pp)
+        except periods.PeriodError as exc:
+            return _refused_rule(exc)
+        pp.refresh_from_db()
+        return Response(periods.period_pay_json(pp, with_days=True, viewer=request.user))
+
+
+class PeriodPayDeclareView(_PeriodPayAction):
+    permission_classes = [IsBusiness]
+    role = Role.BUSINESS
+
+    def act(self, request, pp):
+        from wages.serializers import PaymentDeclarationCreateSerializer
+        ser = PaymentDeclarationCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        periods.declare(pp, request.user, ser.validated_data["transaction_reference"],
+                        payment_date=ser.validated_data.get("payment_date"), ip=client_ip(request))
+
+
+class PeriodPayConfirmView(_PeriodPayAction):
+    """As wages.views.AcknowledgePaymentView: the app confirms the worker first (device), or the password comes here."""
+    permission_classes = [IsWorker]
+    role = Role.WORKER
+
+    def get_throttles(self):
+        from wages.views import _AcknowledgePasswordThrottle
+        return [_AcknowledgePasswordThrottle()] if "password" in self.request.data else []
+
+    def post(self, request, pk):
+        password = request.data.get("password")
+        if password is not None and not request.user.check_password(password):
+            return Response({"detail": "كلمة المرور غير صحيحة."}, status=status.HTTP_403_FORBIDDEN)
+        return super().post(request, pk)
+
+    def act(self, request, pp):
+        periods.confirm(pp, request.user, ip=client_ip(request),
+                        confirmed_with="password" if request.data.get("password") is not None else "device")
+
+
+class PeriodPayReportView(_PeriodPayAction):
+    permission_classes = [IsWorker]
+    role = Role.WORKER
+
+    def act(self, request, pp):
+        periods.report(pp, request.user, category=str(request.data.get("category", "PAYMENT_NOT_RECEIVED")),
+                       description=str(request.data.get("description", "")), ip=client_ip(request))
+
+
+class PeriodPaySettleView(_PeriodPayAction):
+    permission_classes = [IsAdminRole]
+    role = Role.ADMIN
+
+    def act(self, request, pp):
+        periods.settle(pp, request.user, str(request.data.get("action", "")), str(request.data.get("review_notes", "")),
+                       ip=client_ip(request))

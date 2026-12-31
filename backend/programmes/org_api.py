@@ -228,6 +228,41 @@ class OrgTerminationRequestsView(OrgView):
                          "absence_threshold_days": programme.absence_threshold_days, "requests": out})
 
 
+class OrgPeriodPaysView(OrgView):
+    """GET /api/v1/org/programmes/<id>/period-pays/ (placements, section 10): every period pay of the programme's
+    seats with its covered days, status, due date, late date and each day's dispute (category, status, outcome;
+    never the text). MANAGER, ME and FINANCE read; nobody here decides anything. 404 while PLACEMENTS_ENABLED is
+    off or for a programme that is not a placement programme."""
+    page = "placements"
+    roles = {M, ME, F}
+
+    def get(self, request, pk):
+        from placements import periods
+        from placements.models import PeriodPay
+        from placements.services import candidates_available
+        programme = self.programme(request, pk)
+        if programme is None or not candidates_available(programme):
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        by_worker = {e.worker_id: e for e in EligibleWorker.objects.filter(programme=programme, worker__isnull=False)}
+        out = []
+        for pp in PeriodPay.objects.filter(seat__placement__programme=programme).select_related(
+                "seat__placement__programme", "seat__placement__business", "seat__worker"):
+            periods.refresh_status(pp)
+            pp.refresh_from_db()
+            data = periods.period_pay_json(pp, with_days=True)
+            data.pop("worker_id")
+            data.pop("transaction_reference")
+            data.pop("payee_wallet_last4")
+            data.pop("payee_wallet_provider")
+            for day in data["days"]:
+                day.pop("wage_id", None)
+            number, label = _pseudonym(by_worker.get(pp.seat.worker_id))
+            data.update(worker=label, pseudonym=number, host=pp.seat.placement.business.legal_name,
+                        total_amount=money(pp.total_amount), seat_status=pp.seat.status)
+            out.append(data)
+        return Response({"programme": {"id": programme.pk, "name": programme.name}, "period_pays": out})
+
+
 class OrgTerminationDecisionView(OrgView):
     """POST /api/v1/org/termination-requests/<id>/approve/ | refuse/ {"note"?}: MANAGER only, on a pending request of
     the member's own institution. Approval ends the seat (TERMINATED) and stops its days; the host and the worker are

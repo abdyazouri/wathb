@@ -37,12 +37,13 @@ def org_client(member):
 
 
 class AbsenceBase(DayBase):
-    """The seat accepted on the first working day from today; past working days made on demand."""
+    """The seat accepted on the first working day after today (so the day the acceptance generates never ends its
+    hours during the test run, whatever the time of day); past working days made on demand."""
 
     def setUp(self):
         super().setUp()
-        self.today_day = self.working_day()
-        self.accept(gaza(self.today_day, 9))
+        self.first_day = self.working_day(1)
+        self.accept(gaza(self.first_day, 9))
         self.manager = make_member(self.programme, MemberRole.MANAGER, email="manager@p3.org")
         self.me = make_member(self.programme, MemberRole.ME, email="me@p3.org")
         self.finance = make_member(self.programme, MemberRole.FINANCE, email="finance@p3.org")
@@ -112,7 +113,7 @@ class AbsentDayTests(AbsenceBase):
         # the seat goes on: still ACTIVE, the next day is generated as before
         self.seat.refresh_from_db()
         self.assertEqual(self.seat.status, SeatStatus.ACTIVE)
-        nxt = days.next_working_day(self.placement, self.today_day)
+        nxt = days.next_working_day(self.placement, self.first_day)
         self.assertTrue(days.ensure_day(self.seat, nxt, gaza(nxt, 7))[1])
         seat = api(self.host_user).get(f"{SEATS}{self.seat.pk}/").json()
         self.assertEqual((seat["days_absent"], seat["days_excused"], seat["end_reason"]), (1, 0, ""))
@@ -245,7 +246,7 @@ class TerminationRequestTests(AbsenceBase):
         d0, d1, d2, d3 = self.past_working_days(4)
         wage = self.record(d0)
         self.absent(d1, d2, d3)
-        tomorrow = days.next_working_day(self.placement, self.today_day)
+        tomorrow = days.next_working_day(self.placement, self.first_day)
         self.assertTrue(days.ensure_day(self.seat, tomorrow, gaza(tomorrow, 7))[1])  # an untouched day ahead
         req_id = self.request()["id"]
         r = org_client(self.manager).post(f"/api/v1/org/termination-requests/{req_id}/approve/", {}, format="json")
@@ -304,7 +305,7 @@ class WithdrawalTests(AbsenceBase):
         wage = self.record(d0)
         self.absent(d1, d2, d3)
         req_id = self.request()["id"]
-        tomorrow = days.next_working_day(self.placement, self.today_day)
+        tomorrow = days.next_working_day(self.placement, self.first_day)
         days.ensure_day(self.seat, tomorrow, gaza(tomorrow, 7))
         url = f"{SEATS}{self.seat.pk}/withdraw/"
         self.assertEqual(api(self.host_user).post(url, {"reason": "x"}, format="json").status_code, 403)
@@ -344,7 +345,7 @@ class WithdrawalTests(AbsenceBase):
         r = api(self.host_user).post(f"{url}applications/{app['id']}/offer/")
         self.assertEqual(r.status_code, 200, r.content[:300])
         new_seat = PlacementSeat.objects.get(worker=second)
-        with mock.patch("django.utils.timezone.now", return_value=gaza(self.today_day, 9)):
+        with mock.patch("django.utils.timezone.now", return_value=gaza(self.first_day, 9)):
             r = api(second).post(f"{SEATS}{new_seat.pk}/accept/")
         self.assertEqual(r.status_code, 200, r.content[:300])
         self.assertEqual(r.json()["status"], "ACTIVE")
@@ -373,7 +374,7 @@ class SettingOffTests(AbsenceBase):
             sign_in_member(self.client, self.manager)
             self.assertEqual(self.client.get(reverse("programmes:termination-requests")).status_code, 404)
             self.assertNotIn("طلبات الإنهاء", self.client.get(reverse("programmes:dashboard")).content.decode())
-            self.assertEqual(absence.mark_absences(gaza(self.today_day, 23)), 0)
+            self.assertEqual(absence.mark_absences(gaza(self.first_day, 23)), 0)
             self.assertNotIn("excuse_kind", str(APIClient().get("/api/v1/app/rules/").json()))
         self.seat.refresh_from_db()
         self.assertEqual(self.seat.status, SeatStatus.ACTIVE)
