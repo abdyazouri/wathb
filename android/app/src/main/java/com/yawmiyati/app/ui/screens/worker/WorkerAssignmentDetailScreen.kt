@@ -272,6 +272,8 @@ fun WorkerAssignmentDetailScreen(
                                         onConfirmCompletion = { viewModel.confirmCompletion(assignmentId) },
                                         onDisputeCompletion = { viewModel.disputeCompletion(assignmentId) },
                                         finishLabel = current?.completionLabel?.takeIf { it.isNotBlank() } ?: DEFAULT_FINISH_LABEL,
+                                        dayState = current?.placements?.state,
+                                        dayStateDisplay = current?.placements?.stateDisplay,
                                         placementDay = current?.isPlacementDay == true,
                                     )
                                 }

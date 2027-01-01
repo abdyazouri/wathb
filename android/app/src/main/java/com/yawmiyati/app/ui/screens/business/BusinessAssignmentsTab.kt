@@ -172,7 +172,8 @@ private fun BusinessAssignmentCard(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
-                AssignmentStatusBadge(assignment.status)
+                if (assignment.isPlacementDay && assignment.placements != null) PlacementDayBadge(assignment.placements.stateDisplay)
+                else AssignmentStatusBadge(assignment.status)
             }
 
             Text(
@@ -191,6 +192,8 @@ private fun BusinessAssignmentCard(
 
             val workerAsked = assignment.completionStatus == "SUBMITTED" &&
                 assignment.completionRequestedByWorker == true
+            // a placement day reads its seat calendar's state, and is never recorded by the host alone
+            if (assignment.isPlacementDay) PlacementDayHostSection(assignment, isActionLoading, onComplete, onNotDone) else
             when {
                 assignment.status in listOf("ACCEPTED", "ACTIVE") && workerAsked -> {
                     // The worker pressed «أتممت يوم عملي واطلب أجري».

@@ -134,7 +134,43 @@ object PlacementLogic {
 
         /** Before the work date: «يبدأ ١ يناير ٢٠٢٧ الساعة ٨:٠٠ صباحًا», no dash. */
         fun upcomingLine(date: String, time: String): String = "يبدأ $date الساعة $time"
+
+        // the host's «المهام» card of a placement day (section 9: never recorded by the host alone)
+        const val HOST_CONFIRM = "تأكيد إتمام اليوم"
+        const val HOST_RECORD_DIALOG = "يُرسل تسجيلك إلى العامل ليؤكده، ويُسجَّل اليوم عند تأكيده. لا يُسجَّل اليوم من دون العامل."
+        const val HOST_RECORD_TOAST = "أُرسل التسجيل إلى العامل ليؤكده"
+        const val HOST_WAITING = "سجّلت إتمام اليوم، وهو بانتظار تأكيد العامل."
+        const val HOST_RECORDED_DONE = "سُجِّل اليوم، ويُدفع أجره مع الفترة."
+        const val HOST_ABSENT = "سُجِّل هذا اليوم غيابًا، ولا يُسجَّل إتمامه. للعامل أن يضيف عذرًا من صفحة مقعده."
+        const val HOST_EXCUSED = "أضاف العامل عذرًا عن غيابه، ولا يُسجَّل اليوم."
+        const val WORKER_ABSENT = "سُجِّل هذا اليوم غيابًا، فلا يُسجَّل حضوره ولا إتمامه. إن كان لك عذر فأضفه من صفحة المقعد."
     }
+
+    /** What the host's card of a placement day offers, from the seat calendar's state (the server's `placements.state`). */
+    enum class HostDayAction { NONE, RECORD, CONFIRM, WAITING_WORKER, RECORDED, ABSENT, EXCUSED, DISPUTED }
+
+    /**
+     * «قادم» or «حضر» on the work day itself: the host may record the day, a request the worker confirms (RECORD).
+     * «أتمّ» by the worker: confirm or «لم يتم العمل» (CONFIRM); «أتمّ» by the host: waiting for the worker. «مسجَّل»
+     * and «موثّق»: nothing to press. «غائب» and «غائب بعذر»: nothing to press, the sentence that points to the excuse.
+     * Before the work date: nothing (the server refuses too).
+     */
+    fun hostDayAction(state: String?, completionStatus: String?, requestedByWorker: Boolean?, isWorkDay: Boolean,
+                      assignmentStatus: String): HostDayAction {
+        if (assignmentStatus !in listOf("ACCEPTED", "ACTIVE", "COMPLETED")) return HostDayAction.NONE
+        if (completionStatus == "DISPUTED") return HostDayAction.DISPUTED
+        return when (state) {
+            "ABSENT" -> HostDayAction.ABSENT
+            "EXCUSED" -> HostDayAction.EXCUSED
+            "RECORDED", "VERIFIED" -> HostDayAction.RECORDED
+            "DONE" -> if (requestedByWorker == true) HostDayAction.CONFIRM else HostDayAction.WAITING_WORKER
+            "ATTENDED", "UPCOMING" -> if (isWorkDay) HostDayAction.RECORD else HostDayAction.NONE
+            else -> HostDayAction.NONE
+        }
+    }
+
+    /** The worker's day screen: an absent or excused day offers no check-in and no finish. */
+    fun dayClosed(state: String?): Boolean = state == "ABSENT" || state == "EXCUSED"
 
     /**
      * The day screen's heading on a placement day, the same state the seat's calendar shows for the same day: «قادم»
