@@ -149,9 +149,11 @@ struct AssignmentDetailView: View {
 
     @ViewBuilder private var workSection: some View {
         let records = attendance ?? []
+        let closed = a.isPlacementDay && PlacementLogic.dayClosed(a.placements?.state)  // «غائب» / «غائب بعذر»: nothing to press
         // a placement day reads as its seat calendar does («قادم», «حضر», «أتمّ», «مسجَّل»); a daily task «العمل جارٍ»
-        Text(a.isPlacementDay ? PlacementLogic.dayHeading(attended: !records.isEmpty, completionStatus: completion?.status) : "العمل جارٍ")
+        Text(a.isPlacementDay ? (closed ? (a.placements?.stateDisplay ?? "") : PlacementLogic.dayHeading(attended: !records.isEmpty, completionStatus: completion?.status)) : "العمل جارٍ")
             .font(.wathb(16, .bold)).foregroundStyle(Brand.primary)
+        if closed { Text(PlacementLogic.DayWords.workerAbsent).font(.wathb(14)).foregroundStyle(Brand.error) }
 
         Text("الحضور").font(.wathb(14, .medium))
         ForEach(records) { r in
@@ -172,7 +174,7 @@ struct AssignmentDetailView: View {
         if attendance != nil && records.isEmpty {
             Text("لم يُسجَّل حضور بعد.").font(.wathb(13)).foregroundStyle(Brand.muted)
         }
-        if attendance != nil, completion == nil, completionLoaded, !records.contains(where: { $0.workDate.prefix(10) == today }) {
+        if !closed, attendance != nil, completion == nil, completionLoaded, !records.contains(where: { $0.workDate.prefix(10) == today }) {
             Button("سجّل حضوري اليوم") {
                 perform { _ = try await API.checkIn(a.id, workDate: today); attendance = try await API.attendance(a.id) }
             }
@@ -182,7 +184,9 @@ struct AssignmentDetailView: View {
         Divider()
 
         Text(a.isPlacementDay ? PlacementLogic.DayWords.finish : "إنهاء المهمة").font(.wathb(14, .medium))
-        if !completionLoaded {
+        if closed {
+            EmptyView()
+        } else if !completionLoaded {
             ProgressView()
         } else if let completion {
             completionStatus(completion)

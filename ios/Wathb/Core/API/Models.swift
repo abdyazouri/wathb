@@ -173,6 +173,14 @@ struct Assignment: Decodable, Identifiable, Hashable {
     var placementSeatId: Int? = nil
     /// The server's label of the worker's finish button («أتممت يوم عملي» on a placement day).
     var completionLabel: String? = nil
+    /// A placement day's state as the seat calendar shows it (UPCOMING, ATTENDED, DONE, RECORDED, VERIFIED, ABSENT, EXCUSED).
+    var placements: PlacementDayInfo? = nil
+}
+
+/// The `placements` object of a generated day's assignment JSON (docs/PLACEMENTS.md, section 9).
+struct PlacementDayInfo: Decodable, Hashable {
+    let state: String
+    let stateDisplay: String
 }
 
 struct Attendance: Decodable, Identifiable, Hashable {

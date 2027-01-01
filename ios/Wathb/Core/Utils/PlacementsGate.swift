@@ -179,9 +179,43 @@ enum PlacementLogic {
         static let noCancelHost = "لا يُلغى يوم من فرصة عمل ممتدة. إن لم يحضر العامل يُسجَّل غيابه تلقائيًا، ولإنهاء المقعد استخدم «طلب إنهاء المقعد»."
         /// Before the work date: «يبدأ ١ يناير ٢٠٢٧ الساعة ٨:٠٠ صباحًا», no dash.
         static func upcomingLine(date: String, time: String) -> String { "يبدأ \(date) الساعة \(time)" }
+        // the host's «المهام» card of a placement day (section 9: never recorded by the host alone)
+        static let hostConfirm = "تأكيد إتمام اليوم"
+        static let hostRecordDialog = "يُرسل تسجيلك إلى العامل ليؤكده، ويُسجَّل اليوم عند تأكيده. لا يُسجَّل اليوم من دون العامل."
+        static let hostRecordToast = "أُرسل التسجيل إلى العامل ليؤكده"
+        static let hostWaiting = "سجّلت إتمام اليوم، وهو بانتظار تأكيد العامل."
+        static let hostRecordedDone = "سُجِّل اليوم، ويُدفع أجره مع الفترة."
+        static let hostAbsent = "سُجِّل هذا اليوم غيابًا، ولا يُسجَّل إتمامه. للعامل أن يضيف عذرًا من صفحة مقعده."
+        static let hostExcused = "أضاف العامل عذرًا عن غيابه، ولا يُسجَّل اليوم."
+        static let workerAbsent = "سُجِّل هذا اليوم غيابًا، فلا يُسجَّل حضوره ولا إتمامه. إن كان لك عذر فأضفه من صفحة المقعد."
         static let all = [title, status, finish, host, byHost, request, sent, sentToast, hostRecorded, recorded, disputed, hostCard,
-                          upcoming, noCancelWorker, noCancelHost, upcomingLine(date: "٢ يناير ٢٠٢٧", time: "٨:٠٠ صباحًا")]
+                          upcoming, noCancelWorker, noCancelHost, upcomingLine(date: "٢ يناير ٢٠٢٧", time: "٨:٠٠ صباحًا"),
+                          hostConfirm, hostRecordDialog, hostRecordToast, hostWaiting, hostRecordedDone, hostAbsent, hostExcused, workerAbsent]
     }
+
+    /// What the host's card of a placement day offers, from the seat calendar's state (the server's `placements.state`).
+    enum HostDayAction { case none, record, confirm, waitingWorker, recorded, absent, excused, disputed }
+
+    /// «قادم» or «حضر» on the work day itself: the host may record the day, a request the worker confirms (record).
+    /// «أتمّ» by the worker: confirm or «لم يتم العمل»; «أتمّ» by the host: waiting for the worker. «مسجَّل» and «موثّق»:
+    /// nothing to press. «غائب» and «غائب بعذر»: nothing to press, the sentence that points to the excuse. Before the
+    /// work date: nothing (the server refuses too).
+    static func hostDayAction(state: String?, completionStatus: String?, requestedByWorker: Bool?, isWorkDay: Bool,
+                              assignmentStatus: String) -> HostDayAction {
+        guard ["ACCEPTED", "ACTIVE", "COMPLETED"].contains(assignmentStatus) else { return .none }
+        if completionStatus == "DISPUTED" { return .disputed }
+        switch state {
+        case "ABSENT": return .absent
+        case "EXCUSED": return .excused
+        case "RECORDED", "VERIFIED": return .recorded
+        case "DONE": return requestedByWorker == true ? .confirm : .waitingWorker
+        case "ATTENDED", "UPCOMING": return isWorkDay ? .record : .none
+        default: return .none
+        }
+    }
+
+    /// The worker's day screen: an absent or excused day offers no check-in and no finish.
+    static func dayClosed(_ state: String?) -> Bool { state == "ABSENT" || state == "EXCUSED" }
 
     /// The day screen's heading on a placement day, the same state the seat's calendar shows for the same day: «قادم»
     /// until the worker checks in, «حضر» after, «أتمّ» once the day is marked done, «مسجَّل» once the host confirmed it.

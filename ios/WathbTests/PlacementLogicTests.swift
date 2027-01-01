@@ -162,6 +162,26 @@ final class PlacementLogicTests: XCTestCase {
         XCTAssertTrue(PlacementLogic.DayWords.noCancelHost.contains("«طلب إنهاء المقعد»"))
     }
 
+    func testTheHostsCardOfAPlacementDayOffersAButtonOnlyWhereTheSeatCalendarsStateAllowsIt() {
+        func act(_ state: String?, _ completion: String?, _ byWorker: Bool?, _ workDay: Bool, _ status: String = "ACCEPTED") -> PlacementLogic.HostDayAction {
+            PlacementLogic.hostDayAction(state: state, completionStatus: completion, requestedByWorker: byWorker, isWorkDay: workDay, assignmentStatus: status)
+        }
+        XCTAssertEqual(act("UPCOMING", nil, nil, false), .none)           // before the work date
+        XCTAssertEqual(act("UPCOMING", nil, nil, true), .record)          // the work day: a request the worker confirms
+        XCTAssertEqual(act("ATTENDED", nil, nil, true), .record)
+        XCTAssertEqual(act("ATTENDED", nil, nil, false), .none)           // after the day: the cycle, not the host
+        XCTAssertEqual(act("DONE", "SUBMITTED", true, true, "ACTIVE"), .confirm)
+        XCTAssertEqual(act("DONE", "SUBMITTED", false, true, "ACTIVE"), .waitingWorker)
+        XCTAssertEqual(act("RECORDED", "CONFIRMED", true, false, "COMPLETED"), .recorded)
+        XCTAssertEqual(act("VERIFIED", "CONFIRMED", false, false, "COMPLETED"), .recorded)
+        XCTAssertEqual(act("ABSENT", nil, nil, true), .absent)
+        XCTAssertEqual(act("EXCUSED", nil, nil, false), .excused)
+        XCTAssertEqual(act("ATTENDED", "DISPUTED", true, true, "ACTIVE"), .disputed)
+        XCTAssertEqual(act("UPCOMING", nil, nil, true, "CANCELLED"), .none)
+        XCTAssertTrue(PlacementLogic.dayClosed("ABSENT")); XCTAssertTrue(PlacementLogic.dayClosed("EXCUSED")); XCTAssertFalse(PlacementLogic.dayClosed("DONE"))
+        XCTAssertTrue(PlacementLogic.DayWords.hostAbsent.contains("أن يضيف عذرًا"))
+    }
+
     func testTheProgrammesNameIsNeverPrefixedTwice() {
         XCTAssertEqual(PlacementLogic.programmeLine("برنامج التشغيل الممتد (مثال)"), "برنامج التشغيل الممتد (مثال)")
         XCTAssertEqual(PlacementLogic.programmeLine("الشتاء"), "برنامج الشتاء")
