@@ -139,10 +139,24 @@ final class PlacementLogicTests: XCTestCase {
         XCTAssertTrue(declared.contains("سُجِّل الدفع برقم العملية \u{2066}TEST-1001\u{2069}"))
         XCTAssertTrue(declared.contains("بانتظار تأكيد العامل"))
         XCTAssertFalse(declared.contains("إن وصلك المبلغ"))
-        // the worker keeps the server's sentences, and reads the due date in Arabic
+        // the worker keeps the server's sentences; the due date stands once on the card (its meta line), never in the sentence too
         XCTAssertEqual(PlacementLogic.periodMessage(pay("AWAITING_ACK", hint: "إن وصلك المبلغ كاملًا أكّده"), viewer: .worker), "إن وصلك المبلغ كاملًا أكّده")
-        XCTAssertTrue(PlacementLogic.periodMessage(pay("DUE"), viewer: .worker)!.contains("٣ فبراير ٢٠٢٧"))
-        XCTAssertTrue(PlacementLogic.periodMessage(pay("DUE"), viewer: .host)!.contains("سجّل رقم العملية قبل ٣ فبراير ٢٠٢٧"))
+        for viewer in [PeriodViewer.worker, .host, .admin] {
+            XCTAssertFalse(PlacementLogic.periodMessage(pay("DUE"), viewer: viewer)!.contains("٣ فبراير ٢٠٢٧"), "\(viewer) DUE")
+            XCTAssertFalse(PlacementLogic.periodMessage(pay("LATE", since: "2027-02-04"), viewer: viewer)!.contains("٣ فبراير ٢٠٢٧"), "\(viewer) LATE")
+        }
+        XCTAssertTrue(PlacementLogic.periodMessage(pay("DUE"), viewer: .host)!.contains("سجّل رقم العملية قبل الموعد"))
+    }
+
+    func testAPlacementDaysHeadingIsTheSeatCalendarsStateAndItsWordsNeverTheDailyOnes() {
+        XCTAssertEqual(PlacementLogic.dayHeading(attended: false, completionStatus: nil), "قادم")
+        XCTAssertEqual(PlacementLogic.dayHeading(attended: true, completionStatus: nil), "حضر")
+        XCTAssertEqual(PlacementLogic.dayHeading(attended: true, completionStatus: "SUBMITTED"), "أتمّ")
+        XCTAssertEqual(PlacementLogic.dayHeading(attended: true, completionStatus: "CONFIRMED"), "مسجَّل")
+        let dailyWords = [["صاحب", "العمل"].joined(separator: " "), "المهمة", "\u{2014}", "أجرك"]  // the daily screen's words and its dash
+        for w in PlacementLogic.DayWords.all { for d in dailyWords { XCTAssertFalse(w.contains(d), "\(w) holds \(d)") } }
+        XCTAssertTrue(PlacementLogic.DayWords.request.contains("يُدفع أجره مع الفترة"))
+        XCTAssertTrue(PlacementLogic.DayWords.hostCard.contains("ويطلب تأكيده"))
     }
 
     func testTheProgrammesNameIsNeverPrefixedTwice() {

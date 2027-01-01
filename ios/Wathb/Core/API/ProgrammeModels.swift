@@ -112,6 +112,8 @@ struct SuggestedBusiness: Decodable, Hashable, Identifiable {
 
 struct ProgrammeSummary: Decodable {
     struct Days: Decodable { let total, verified, otherProof, pending, awaitingAck, openDispute: Int }
+    /// A placement programme only: the portal dashboard's day numbers (recorded = unpaid + awaiting + disputed).
+    struct PlacementDays: Decodable { let recorded, unpaid, awaiting, disputed, verified, otherProof, absent, excused, open, outside: Int }
     struct Workers: Decodable { let listed, worked, minDays, maxDays: Int }
     struct Businesses: Decodable { let active, participating: Int }
     struct Budget: Decodable { let amount: Int; let display: String; let used: Money; let percent: Int }
@@ -130,6 +132,7 @@ struct ProgrammeSummary: Decodable {
     let budget: Budget
     let weeks: [Week]
     let attention: Attention
+    var placement: PlacementDays? = nil
 }
 
 struct SimulatedWeek: Decodable {

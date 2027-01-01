@@ -250,7 +250,8 @@ struct PeriodPay: Decodable, Identifiable, Hashable {
     var awaitsWorker: Bool { status == "AWAITING_ACK" }
     /// The host may record the transfer (and ask for an extension while not yet declared).
     var payable: Bool { status == "DUE" || status == "LATE" }
-    var canAskExtension: Bool { (status == "OPEN" || status == "DUE") && extensionRequest == nil }
+    /// Only a closed period that is due and unpaid (the server refuses a running one with «لا يُطلب التمديد قبل إغلاق الفترة»).
+    var canAskExtension: Bool { status == "DUE" && extensionRequest == nil }
     var period: String { periodDisplay ?? "\(periodStart) – \(periodEnd)" }
     var amountDisplay: String { totalAmountDisplay ?? "" }
     var title: String { placementTitle ?? "" }

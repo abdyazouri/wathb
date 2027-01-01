@@ -60,7 +60,7 @@ struct ProgrammeRow: View {
                 StatusBadge(text: ProgrammeLabels.stage(programme.stage), color: ProgrammeLabels.stageColor(programme.stage))
             }
             Text(programme.institution.name).font(.wathb(14)).foregroundStyle(Brand.muted)
-            Text("\(ProgrammeLabels.category(programme.category)) · \(ArabicFormat.date(programme.startDate)) – \(ArabicFormat.date(programme.endDate))")
+            Text(ProgrammeLabels.span(category: programme.category, start: programme.startDate, end: programme.endDate))
                 .font(.wathb(13)).foregroundStyle(Brand.muted)
         }
         .card()
@@ -220,7 +220,7 @@ struct ProgrammeWizardView: View {
                 DetailRow(label: "من يدفع للمنشآت", value: ProgrammeLabels.payer(model.payer))
             }
             DetailRow(label: "الفئة", value: ProgrammeLabels.category(model.category))
-            DetailRow(label: "المدة", value: "\(ArabicFormat.date(APIDate.string(model.startDate))) – \(ArabicFormat.date(APIDate.string(model.endDate)))")
+            DetailRow(label: "المدة", value: "من \(ArabicFormat.date(APIDate.string(model.startDate))) إلى \(ArabicFormat.date(APIDate.string(model.endDate)))")
             DetailRow(label: "الأجر المرجعي", value: amount(model.referenceWageAgorot))
             DetailRow(label: "حصة الدعم لليوم", value: amount(model.supportPerDayAgorot))
             DetailRow(label: "أيام التشغيل", value: "\(model.operatingDays.arabic) في الأسبوع")

@@ -143,7 +143,8 @@ struct BusinessTaskActionsView: View {
         Group {
             if active && workerAsked {
                 // The worker pressed «أتممت يوم عملي واطلب أجري».
-                Note(text: AppRules.text("completion_submitted_business", "أتمّ العامل يوم العمل ويطلب أجره. إن لم ترد خلال ٢٤ ساعة يتأكد الإتمام تلقائيًا."))
+                Note(text: a.isPlacementDay ? PlacementLogic.DayWords.hostCard
+                     : AppRules.text("completion_submitted_business", "أتمّ العامل يوم العمل ويطلب أجره. إن لم ترد خلال ٢٤ ساعة يتأكد الإتمام تلقائيًا."))
                 HStack(spacing: 8) {
                     Button(a.isPlacementDay ? "تأكيد إتمام اليوم" : "تأكيد ودفع الأجر") { actions.complete(a, nav: nav, reload: reload) }.buttonStyle(PrimaryButtonStyle())
                     Button("لم يتم العمل") { notDone = true }.buttonStyle(OutlineButtonStyle(color: Brand.error))

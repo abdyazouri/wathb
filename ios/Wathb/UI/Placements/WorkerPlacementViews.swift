@@ -247,7 +247,7 @@ final class SeatModel {
         busy = true
         Task {
             defer { busy = false }
-            do { try await action(); toast = success } catch { toast = error.localizedDescription }
+            do { try await action(); if !success.isEmpty { toast = success } } catch { toast = error.localizedDescription }
             await load(id)
         }
     }
@@ -259,8 +259,9 @@ final class SeatModel {
         _ = try await client.excuse(absence, kind: kind, note: note); toast = "أُضيف العذر"; await load(id)
     }
     /// Call only after the worker passed Face ID, or with their password (one confirmation for the period).
+    /// No toast on success: the period card itself says «أُكّد استلام أجر هذه الفترة», and a toast would cover «الانسحاب من المقعد».
     func confirmPeriod(_ id: Int, pay: Int, password: String?) {
-        perform(id, "أُكّد استلام أجر الفترة. أيامها الآن موثّقة.") { _ = try await self.client.confirmPeriod(pay, password: password) }
+        perform(id, "") { _ = try await self.client.confirmPeriod(pay, password: password) }
     }
     func reportPeriod(_ id: Int, pay: Int, category: String, description: String) async throws {
         _ = try await client.reportPeriod(pay, category: category, description: description); toast = "أُرسل بلاغك، ويحسمه مشرف وَثْب"; await load(id)

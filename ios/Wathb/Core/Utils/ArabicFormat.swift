@@ -36,21 +36,22 @@ extension String {
 extension Int {
     var arabic: String { String(self).arabicDigits }
 
-    /// The app's one money formatter from agorot: "١٬١٢٠ ₪", "١٬٢٥٠٫٥٠ ₪", "٨٠ ₪" (the same text the server writes for
-    /// its grouped Arabic amounts). Thousands are separated, whole amounts carry no fraction, and the shekel sign is
-    /// attached with a no-break space so it never wraps alone.
+    /// The app's one money formatter from agorot: "١,١٢٠ ₪", "١,٢٥٠.٥٠ ₪", "٨٠ ₪". Thousands are separated, whole amounts
+    /// carry no fraction, and the shekel sign is attached with a no-break space so it never wraps alone. The separators
+    /// are the plain comma and point: the app's font (Thmanyah Sans) has no glyph for «٬» (U+066C) or «٫» (U+066B), and
+    /// the system fallback drew them with a gap («٢ ,٠١٥»); between Arabic-Indic digits the comma sits tight.
     var shekels: String {
         let sign = self < 0 ? "-" : ""
         let abs = Swift.abs(self)
         var major = String(abs / 100)
         var grouped = ""
         while major.count > 3 {
-            grouped = "\u{066C}" + major.suffix(3) + grouped
+            grouped = "," + major.suffix(3) + grouped
             major = String(major.dropLast(3))
         }
         grouped = major + grouped
         let minor = abs % 100
-        let number = minor == 0 ? grouped : grouped + "\u{066B}" + String(format: "%02d", minor)
+        let number = minor == 0 ? grouped : grouped + "." + String(format: "%02d", minor)
         return sign + number.arabicDigits + "\u{00A0}₪"
     }
 

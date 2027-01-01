@@ -128,7 +128,7 @@ struct ProgrammeDetailView: View {
                 Spacer()
                 StatusBadge(text: ProgrammeLabels.stage(p.stage), color: ProgrammeLabels.stageColor(p.stage))
             }
-            Text("\(ProgrammeLabels.category(p.category)) · \(ArabicFormat.date(p.startDate)) – \(ArabicFormat.date(p.endDate))")
+            Text(ProgrammeLabels.span(category: p.category, start: p.startDate, end: p.endDate))
                 .font(.wathb(14)).foregroundStyle(Brand.muted)
         }
     }
@@ -197,16 +197,24 @@ struct ProgrammeDetailView: View {
         SectionHeading(title: "الملخّص")
         if let s = summary {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                stat("الأيام الموثّقة", s.days.verified.arabic)
-                stat("بإثبات آخر", s.days.otherProof.arabic)
-                stat("قيد الانتظار", s.days.pending.arabic,
-                     "بانتظار الإقرار \(s.days.awaitingAck.arabic) · اعتراض مفتوح \(s.days.openDispute.arabic)")
-                stat("الأجور المدفوعة", s.wagesPaid.display)
+                if let p = s.placement {
+                    // a placement programme: the portal dashboard's definitions, each day counted once
+                    stat("الأيام الموثّقة", p.verified.arabic, "بإثبات آخر \(p.otherProof.arabic)")
+                    stat("الأيام المسجَّلة", p.recorded.arabic,
+                         "لم يُدفع أجرها بعد \(p.unpaid.arabic) · بانتظار الإقرار \(p.awaiting.arabic) · اعتراض مفتوح \(p.disputed.arabic)")
+                    stat("أيام خارج المسجَّلة", p.outside.arabic, "غياب \(p.absent.arabic) · بعذر \(p.excused.arabic) · لم تُسجَّل بعد \(p.open.arabic)")
+                } else {
+                    stat("الأيام الموثّقة", s.days.verified.arabic)
+                    stat("بإثبات آخر", s.days.otherProof.arabic)
+                    stat("قيد الانتظار", s.days.pending.arabic,
+                         "بانتظار الإقرار \(s.days.awaitingAck.arabic) · اعتراض مفتوح \(s.days.openDispute.arabic)")
+                }
+                stat("الأجور المدفوعة", s.wagesPaid.amount.shekels)
                 stat("العمال", s.workers.worked.arabic,
                      s.workers.worked > 0 ? "من \(s.workers.minDays.arabic) إلى \(s.workers.maxDays.arabic) أيام" : nil)
                 stat("المنشآت النشطة", s.businesses.active.arabic, "من \(s.businesses.participating.arabic) مشاركة")
-                stat("حصة الدعم المستحقة", s.supportDue.display, "المدفوع منها \(s.supportPaid.display)")
-                stat("الميزانية المستخدمة", "\(s.budget.percent.arabic)٪", "من \(s.budget.display)")
+                stat("حصة الدعم المستحقة", s.supportDue.amount.shekels, "المدفوع منها \(s.supportPaid.amount.shekels)")
+                stat("الميزانية المستخدمة", "\(s.budget.percent.arabic)٪", "من \(s.budget.amount.shekels)")
             }
             if !s.weeks.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {

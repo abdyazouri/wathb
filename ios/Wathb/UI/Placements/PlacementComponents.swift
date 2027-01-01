@@ -174,6 +174,7 @@ struct ReasonSheet: View {
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
         }
+        .demoSheetInset()
         .environment(\.layoutDirection, .rightToLeft)
         .presentationDetents([.medium])
     }
@@ -211,6 +212,7 @@ struct ExcuseSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
             .onAppear { if kind.isEmpty { kind = kinds.first?.0 ?? "" } }
         }
+        .demoSheetInset()
         .environment(\.layoutDirection, .rightToLeft)
         .presentationDetents([.medium, .large])
     }
@@ -251,6 +253,7 @@ struct ReportPeriodSheet: View {
             .navigationTitle("أبلغ عن مشكلة في الأجر").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } } }
         }
+        .demoSheetInset()
         .environment(\.layoutDirection, .rightToLeft)
         .presentationDetents([.medium, .large])
     }
@@ -301,6 +304,7 @@ struct ExtensionRequestSheet: View {
                 if let due = PlacementLogic.isoDay(pay.effectiveDueDate) { until = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: due) ?? due }
             }
         }
+        .demoSheetInset()
         .environment(\.layoutDirection, .rightToLeft)
         .presentationDetents([.large])
     }

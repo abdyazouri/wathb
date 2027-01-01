@@ -43,7 +43,7 @@ struct AssignmentDetailView: View {
         .background(Brand.background)
         .refreshable { await load() }
         .task { await load() }
-        .navigationTitle("تفاصيل المهمة")
+        .navigationTitle(a.isPlacementDay ? PlacementLogic.DayWords.title : "تفاصيل المهمة")
         .navigationBarTitleDisplayMode(.inline)
         .toast($toast)
         .acknowledgeGate(gate) { id, password in
@@ -54,13 +54,15 @@ struct AssignmentDetailView: View {
             TextField("ملاحظات (اختياري)", text: $notes)
             Button("إرسال الطلب") {
                 let h = hours.asciiDigitsKeepingDot
-                perform("أُرسل طلب أجرك") {
+                perform(a.isPlacementDay ? PlacementLogic.DayWords.sentToast : "أُرسل طلب أجرك") {
                     completion = try await API.requestWage(a.id, hoursWorked: h.isEmpty ? nil : h, notes: notes.trimmed)
                 }
             }
             Button("إلغاء", role: .cancel) {}
         } message: {
+            if a.isPlacementDay { Text(PlacementLogic.DayWords.request) } else {
             Text(AppRules.text("completion_request_worker", "سيصل طلب أجرك إلى صاحب العمل الآن. إن لم يرد خلال ٢٤ ساعة يتأكد إتمام العمل تلقائيًا ويصبح أجرك مستحقًا."))
+            }
         }
         .alert("إلغاء المهمة", isPresented: $cancelling) {
             TextField("سبب الإلغاء (مطلوب)", text: $cancelReason)
@@ -84,8 +86,16 @@ struct AssignmentDetailView: View {
 
     private func contactCard(_ phone: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if a.isPlacementDay { Text(PlacementLogic.DayWords.host).font(.wathb(13, .medium)).foregroundStyle(Brand.muted) } else {
             Text("صاحب العمل").font(.wathb(13, .medium)).foregroundStyle(Brand.muted)
+            }
+            // a placement day: the host's name (already in the assignment JSON), the number under it
+            if a.isPlacementDay, !a.businessName.isEmpty {
+                Text(a.businessName).font(.wathb(17, .medium))
+                Text(phone.localPhone).font(.wathb(13)).foregroundStyle(Brand.muted).environment(\.layoutDirection, .leftToRight)
+            } else {
             Text(phone.localPhone).font(.wathb(17, .medium)).environment(\.layoutDirection, .leftToRight)
+            }
             HStack(spacing: 8) {
                 Button { if let u = Contact.call(phone) { openURL(u) } } label: { Label("اتصال", systemImage: "phone") }
                     .buttonStyle(OutlineButtonStyle())
@@ -98,7 +108,7 @@ struct AssignmentDetailView: View {
 
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("حالة المهمة").font(.wathb(13, .medium)).foregroundStyle(Brand.muted)
+            Text(a.isPlacementDay ? PlacementLogic.DayWords.status : "حالة المهمة").font(.wathb(13, .medium)).foregroundStyle(Brand.muted)
             if a.isPlacementDay { PlacementBadge() }
             switch a.status {
             case "OFFERED":
@@ -126,13 +136,20 @@ struct AssignmentDetailView: View {
 
     @ViewBuilder private var workSection: some View {
         let records = attendance ?? []
-        Text("العمل جارٍ").font(.wathb(16, .bold)).foregroundStyle(Brand.primary)
+        // a placement day reads as its seat calendar does («قادم», «حضر», «أتمّ», «مسجَّل»); a daily task «العمل جارٍ»
+        Text(a.isPlacementDay ? PlacementLogic.dayHeading(attended: !records.isEmpty, completionStatus: completion?.status) : "العمل جارٍ")
+            .font(.wathb(16, .bold)).foregroundStyle(Brand.primary)
 
         Text("الحضور").font(.wathb(14, .medium))
         ForEach(records) { r in
             let mine = r.submittedByPhone == a.workerPhone
+            if a.isPlacementDay {
+                Text("\(StatusLabels.label(StatusLabels.attendance, r.status)) · \(ArabicFormat.date(r.workDate))\(mine ? "" : " \(PlacementLogic.DayWords.byHost)")")
+                    .font(.wathb(15))
+            } else {
             Text("\(ArabicFormat.date(r.workDate)) — \(StatusLabels.label(StatusLabels.attendance, r.status))\(mine ? "" : " (سجّله صاحب العمل)")")
                 .font(.wathb(15))
+            }
             if !mine && r.status == "SUBMITTED" {
                 confirmOrDispute(
                     confirm: { perform { _ = try await API.confirmAttendance(a.id, record: r.id); attendance = try await API.attendance(a.id) } },
@@ -151,7 +168,7 @@ struct AssignmentDetailView: View {
 
         Divider()
 
-        Text("إنهاء المهمة").font(.wathb(14, .medium))
+        Text(a.isPlacementDay ? PlacementLogic.DayWords.finish : "إنهاء المهمة").font(.wathb(14, .medium))
         if !completionLoaded {
             ProgressView()
         } else if let completion {
@@ -170,17 +187,21 @@ struct AssignmentDetailView: View {
         switch c.status {
         case "SUBMITTED":
             if mine {
+                if a.isPlacementDay { Text(PlacementLogic.DayWords.sent).font(.wathb(15)) } else {
                 Text(AppRules.text("completion_sent_worker", "✓ أرسلت طلب أجرك. بانتظار صاحب العمل، ويتأكد تلقائيًا بعد ٢٤ ساعة إن لم يرد.")).font(.wathb(15))
+                }
             } else {
+                if a.isPlacementDay { Text(PlacementLogic.DayWords.hostRecorded).font(.wathb(15)) } else {
                 Text("سجّل صاحب العمل أن المهمة انتهت. هل هذا صحيح؟").font(.wathb(15))
+                }
                 confirmOrDispute(
                     confirm: { perform { completion = try await API.confirmCompletion(a.id); await reloadAssignmentAndWage() } },
                     dispute: { perform { completion = try await API.disputeCompletion(a.id) } })
             }
         case "CONFIRMED":
-            Text("✓ تم تأكيد إنهاء المهمة.").font(.wathb(15)).foregroundStyle(Brand.tertiary)
+            Text(a.isPlacementDay ? PlacementLogic.DayWords.recorded : "✓ تم تأكيد إنهاء المهمة.").font(.wathb(15)).foregroundStyle(Brand.tertiary)
         case "DISPUTED":
-            Text("تم الاعتراض على إتمام العمل، والنزاع لدى مشرف وَثْب.").font(.wathb(15)).foregroundStyle(Brand.error)
+            Text(a.isPlacementDay ? PlacementLogic.DayWords.disputed : "تم الاعتراض على إتمام العمل، والنزاع لدى مشرف وَثْب.").font(.wathb(15)).foregroundStyle(Brand.error)
         default:
             Text(StatusLabels.label(StatusLabels.completion, c.status)).font(.wathb(15))
         }
