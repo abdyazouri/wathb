@@ -32,9 +32,23 @@ def attention_counts(ledger, counts):
     }
 
 
+def placement_days(programme):
+    """A placement programme's day numbers, the same as its /org/ dashboard after PR #69 (placements.portal): recorded =
+    not yet paid + awaiting the worker + open dispute; absent, excused and not yet recorded apart. None otherwise."""
+    from placements import portal, reporting
+    if not reporting.portal_on(programme):
+        return None
+    n = reporting.dashboard_numbers(programme)
+    b = portal.recorded_breakdown(programme)
+    return {"recorded": n["recorded"], "unpaid": b["unpaid"], "awaiting": b["awaiting"], "disputed": b["disputed"],
+            "verified": n["verified"], "other_proof": n["other_proof"],
+            "absent": n["absent"], "excused": n["excused"], "open": n["open"], "outside": n["absent"] + n["excused"] + n["open"]}
+
+
 def summary(programme, ledger=None):
     ledger = ledger or L.Ledger(programme)
     c = L.count(ledger.days)
+    placement = placement_days(programme)
     stats = L.eligible_stats(programme, ledger.days)
     per_week = Counter(d.week for d in ledger.days if d.kind == L.VERIFIED)
     now_week = L.current_week(programme, ledger.today)
@@ -50,9 +64,13 @@ def summary(programme, ledger=None):
         "stage": programme.status,  # CANCELLED once cancelled before its start
         "week_number": L.week_number(programme, now_week),
         "weeks_total": len(ledger.weeks),
+        # a placement programme's pending is its recorded days (the ledger's pending would add the absent days)
         "days": {"total": c.total, "verified": c.verified, "other_proof": c.other_proof,
-                 "other_by_proof": dict(sorted(c.other_by_proof.items())), "pending": c.pending,
-                 "awaiting_ack": c.awaiting_ack, "open_dispute": c.open_dispute},
+                 "other_by_proof": dict(sorted(c.other_by_proof.items())),
+                 "pending": placement["recorded"] if placement else c.pending,
+                 "awaiting_ack": placement["awaiting"] if placement else c.awaiting_ack,
+                 "open_dispute": placement["disputed"] if placement else c.open_dispute},
+        "placement": placement,
         "wages_paid": money(c.wages_paid),
         "workers": {"listed": stats["listed"], "worked": stats["worked"], "min_days": stats["min_days"],
                     "max_days": stats["max_days"]},

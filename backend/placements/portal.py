@@ -21,7 +21,7 @@ from django.views.decorators.http import require_POST
 from observers.audit import client_ip
 from placements.days import gaza_date
 from placements import services
-from placements.models import PeriodPay, PeriodPayStatus, Speciality
+from placements.models import PeriodPay, PeriodPayStatus, PlacementSeat, Speciality
 from programmes import ledger as L
 from programmes.models import EligibleWorker, MemberRole
 from programmes.views import log, org_page, worker_label
@@ -380,8 +380,14 @@ def dashboard_extras(ctx, programme):
 def recorded_breakdown(programme):
     """The recorded days by what their wage waits for: {"unpaid", "awaiting", "disputed"}, summing to the dashboard's
     recorded count (a wage that exists and is neither verified nor cancelled)."""
+    from assignments.models import Assignment
+    from jobs.models import JobListing
     from wages.models import WageObligation, WageObligationStatus
-    statuses = Counter(WageObligation.objects.filter(assignment__job__placement_seat__placement__programme=programme)
+    # flat id lists instead of the five-table join: that join's plan ran for minutes on the test database
+    seat_ids = list(PlacementSeat.objects.filter(placement__programme=programme).values_list("pk", flat=True))
+    job_ids = list(JobListing.objects.filter(placement_seat_id__in=seat_ids).values_list("pk", flat=True))
+    task_ids = list(Assignment.objects.filter(job_id__in=job_ids).values_list("pk", flat=True))
+    statuses = Counter(WageObligation.objects.filter(assignment_id__in=task_ids)
                        .exclude(status__in=[WageObligationStatus.VERIFIED_PAID, WageObligationStatus.CANCELLED])
                        .values_list("status", flat=True))
     awaiting = statuses.pop(WageObligationStatus.AWAITING_ACK, 0)

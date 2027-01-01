@@ -23,7 +23,10 @@ What it creates (counts for a run on or after the 4th of the month):
   seat paused since the day after its due date; 4a's M-2 declared by the host and awaiting the test worker, so
   «تأكيد استلام الأجر» and «أبلغ عن مشكلة في الأجر» can be tried at once (4a's M-1 is paid and confirmed).
 - Extensions: 1a's M-3 pay had a technical request approved by the Wathb admin (then paid within the new date); 2b's
-  current unpaid pay has a technical request the admin rerouted, pending with the institution.
+  M-1 pay, closed on the first day of M0, got a technical request that evening, rerouted by the admin the next day and
+  still pending with the institution; nobody paid it, so it is late too (from the 4th of M0) and 2b's seat was paused
+  before the withdrawal. A request is asked only on a closed, due, unpaid period (placements.extensions), so on the
+  first day of a month the rerouted request does not exist yet. Every request and decision is dated inside the story.
 - A pending termination request on 2a after three unexcused absences; two absences on 2b in M-1, one excused.
 - 2b withdrew the day before T with a reason. 1a's worker records two ordinary days at the same host after P1 ended
   (the retention count, shown once the programme itself has ended).
@@ -397,15 +400,13 @@ class Story:
         on(plan.m1 + datetime.timedelta(days=1), 11, lambda now: self.pay("1c", plan.m2, now.date(), report_on=now.date() + datetime.timedelta(days=1)))
         on(plan.m1 + datetime.timedelta(days=1), 11, lambda now: self.pay("2b", plan.m2, now.date(), confirm_on=now.date() + datetime.timedelta(days=1)))
         # 2a: the pause came the day after the M-2 due date; the host asks to end the seat that afternoon
-        on(plan.e2 + datetime.timedelta(days=4), 17, lambda now: ending.request_termination(self.seat_of("2a"), self.host_of("2a").user,
-                                                                                            reason=TERMINATION_REASON, now=now))
+        on(plan.e2 + datetime.timedelta(days=4), 17, lambda now: self._request_termination("2a", now))
         # 2b: the excuse for the first absence, the same evening
         on(plan.absent_2b[0], 19, lambda now: self._excuse("2b", plan.absent_2b[0], now))
-        # M-1 pay of 2b: verified at the start of M0 (when T allows)
-        on(plan.m0 + datetime.timedelta(days=1), 11, lambda now: self.pay("2b", plan.m1, now.date(), confirm_on=now.date() + datetime.timedelta(days=1)))
-        # 2b: the host asks to pay the current period later for a technical reason, the admin reroutes it, the worker withdraws
-        on(plan.last - datetime.timedelta(days=1), 16, lambda now: self._extension_rerouted("2b", now))
-        on(plan.last, 17, lambda now: ending.withdraw_seat(self.seat_of("2b"), self.worker_of("2b"), WITHDRAWAL_REASON, now=now))
+        # 2b's M-1 pay closes on the first day of M0: that evening the host asks to pay it later for a technical reason,
+        # the admin reroutes it to the institution the next morning, nobody pays, and the worker withdraws before T
+        on(plan.m0, 16, lambda now: self._extension_rerouted("2b", now))
+        on(plan.last, 17, lambda now: self._withdraw("2b", now))
         # 4a, the test worker: offered and accepted two days before P4 starts; the M-2 pay declared by the host and left
         # for the worker to confirm or report by hand; the M-1 pay declared and confirmed
         on(plan.p4_start - datetime.timedelta(days=2), 10, self._seat_4a)
@@ -426,25 +427,40 @@ class Story:
         with mock.patch("django.utils.timezone.now", return_value=now):
             absence.excuse(row, self.worker_of(key), "ILLNESS", "وعكة صحية (بيانات عرض)")
 
+    def _request_termination(self, key, now):
+        from placements import ending
+        with mock.patch("django.utils.timezone.now", return_value=now):  # the request is dated inside the story
+            ending.request_termination(self.seat_of(key), self.host_of(key).user, reason=TERMINATION_REASON, now=now)
+
+    def _withdraw(self, key, now):
+        from placements import ending
+        with mock.patch("django.utils.timezone.now", return_value=now):
+            ending.withdraw_seat(self.seat_of(key), self.worker_of(key), WITHDRAWAL_REASON, now=now)
+
     def _extension_approved(self, key, period_start, now, due):
-        """A technical request on the M-3 pay, approved by the Wathb admin: seven more days."""
+        """A technical request on the M-3 pay (closed and due), approved by the Wathb admin the next day: seven more days."""
         from placements import extensions
         from placements.models import PeriodPay
         pp = PeriodPay.objects.get(seat=self.seat_of(key), period_start=period_start)
-        req = extensions.request_extension(pp, self.host_of(key).user, "APP_FAULT", due + datetime.timedelta(days=7),
-                                           note="تعذّر تسجيل التحويل من التطبيق يومين (بيانات عرض)", now=now)
-        extensions.admin_decide(req, self.admin, True, note="عطل مؤكد في التطبيق (بيانات عرض)",
-                                now=now + datetime.timedelta(hours=3))
+        with mock.patch("django.utils.timezone.now", return_value=now):  # created_at is the story's date, not the build's
+            req = extensions.request_extension(pp, self.host_of(key).user, "APP_FAULT", due + datetime.timedelta(days=7),
+                                               note="تعذّر تسجيل التحويل من التطبيق يومين (بيانات عرض)", now=now)
+        decided = now + datetime.timedelta(days=1)
+        with mock.patch("django.utils.timezone.now", return_value=decided):
+            extensions.admin_decide(req, self.admin, True, note="عطل مؤكد في التطبيق (بيانات عرض)", now=decided)
 
     def _extension_rerouted(self, key, now):
-        """A technical request on 2b's latest unpaid pay, rerouted by the admin: pending with the institution."""
+        """A technical request on 2b's pay that closed today (due in three days), rerouted by the admin the next
+        morning (the same evening when T is tomorrow): pending with the institution, never paid."""
         from placements import extensions
         from placements.models import PeriodPay
-        today = now.date()
-        pp = (PeriodPay.objects.filter(seat=self.seat_of(key), status__in=["OPEN", "DUE"]).order_by("-period_start").first())
-        if pp is None or today > pp.effective_due_date:
+        pp = PeriodPay.objects.filter(seat=self.seat_of(key), status="DUE").order_by("-period_start").first()
+        if pp is None or now.date() > pp.effective_due_date:
             return
-        req = extensions.request_extension(pp, self.host_of(key).user, "WALLET_UNAVAILABLE", pp.effective_due_date + datetime.timedelta(days=5),
-                                           note="خدمة المحفظة متوقفة في المنطقة (بيانات عرض)", now=now)
-        extensions.admin_decide(req, self.admin, False, note="السبب ليس تقنيًا من جهة وَثْب (بيانات عرض)",
-                                now=now + datetime.timedelta(hours=2))
+        with mock.patch("django.utils.timezone.now", return_value=now):
+            req = extensions.request_extension(pp, self.host_of(key).user, "WALLET_UNAVAILABLE", pp.effective_due_date + datetime.timedelta(days=5),
+                                               note="خدمة المحفظة متوقفة في المنطقة (بيانات عرض)", now=now)
+        next_morning = gaza(now.date() + datetime.timedelta(days=1), 9)
+        rerouted = next_morning if next_morning.date() <= self.plan.last else now + datetime.timedelta(hours=4)
+        with mock.patch("django.utils.timezone.now", return_value=rerouted):
+            extensions.admin_decide(req, self.admin, False, note="السبب ليس تقنيًا من جهة وَثْب (بيانات عرض)", now=rerouted)

@@ -31,6 +31,7 @@ MAX_EXTENSION_DAYS = 14  # one extension moves the due date at most two weeks pa
 MESSAGES = {
     "not_host": "تطلب التمديد الجهة المستضيفة لهذا المقعد فقط.",
     "not_unpaid": "لا يُطلب تمديد لفترة حالتها «{status}».",
+    "not_closed": "لا يُطلب التمديد قبل إغلاق الفترة: تُغلق بعد نهايتها، ثم يُطلب قبل موعد دفعها.",
     "after_due": "انقضى موعد الدفع ({due})؛ لا يُطلب التمديد بعده. يتبع الأجر المتأخر قواعده.",
     "already_requested": "طُلب تمديد لهذه الفترة مسبقًا (مرة واحدة لكل فترة).",
     "reason": "اختر سبب التمديد من القائمة.",
@@ -107,7 +108,9 @@ def request_extension(pp, host_user, reason_kind, requested_until, note="", ip=N
                                                                            "seat__placement__business__user", "seat__worker").get(pk=pp.pk)
     if pp.seat.placement.business.user_id != host_user.pk:
         raise ExtensionError("not_host")
-    if pp.status not in (PeriodPayStatus.OPEN, PeriodPayStatus.DUE):
+    if pp.status == PeriodPayStatus.OPEN:
+        raise ExtensionError("not_closed")
+    if pp.status != PeriodPayStatus.DUE:
         raise ExtensionError("not_unpaid", status=pp.get_status_display())
     due = pp.effective_due_date
     if today > due:

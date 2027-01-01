@@ -170,7 +170,7 @@ class NeverBrowsedTests(DayBase):
 
     def test_but_they_are_in_the_programme_records_and_the_seat_days(self):
         from programmes import ledger as L
-        self.assertEqual(len(L.days(self.programme)), 1)
+        self.assertEqual(len(L.days(self.programme, today=self.day)), 1)  # the day may be ahead (a Friday run picks Sunday)
         data = api(self.worker).get(f"/api/v1/placements/seats/{self.seat.pk}/days/").json()
         self.assertEqual(data["days"][0]["state"], "UPCOMING")
         self.assertEqual(api(self.host_user).get(f"/api/v1/placements/seats/{self.seat.pk}/days/").status_code, 200)

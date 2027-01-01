@@ -58,9 +58,13 @@ LATE_MESSAGE = ("تأخر أجر الفترة {period} عن موعده ({due}) �
 REPORT_HINT = "إن وصلك المبلغ كاملًا أكّده مرة واحدة عن الفترة كلها. إن كان ناقصًا أو لم يصل فأبلغ من هنا، ويحسم المشرف الأمر."
 # The same two moments in the host's and the admin's words (period_pay_json picks by the viewer's role): the host is
 # told what to do, never what the worker reads.
-HOST_LATE_MESSAGE = ("تأخر أجر الفترة {period} عن موعده ({due}) منذ {since}. المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، "
+# On the period card the due date already stands in the line above it, so these say «منذ» only.
+WORKER_LATE_CARD = ("تأخر أجر الفترة {period} عن موعده منذ {since}. أُبلغت المؤسسة ووَثْب، وتوقفت أيام العمل حتى يُسجَّل الدفع. "
+                    "حين تعلن الجهة المستضيفة الدفع يصلك إشعار لتأكيد الاستلام؛ وإن كان المبلغ ناقصًا أو لم يصل فاضغط "
+                    "«أبلغ عن مشكلة في الأجر» من صفحة الفترة.")
+HOST_LATE_MESSAGE = ("تأخر أجر الفترة {period} عن موعده منذ {since}. المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، "
                      "والأيام الفائتة أثناء التوقف لا تُحتسب. أُبلغت المؤسسة ووَثْب.")
-ADMIN_LATE_MESSAGE = ("تأخر أجر الفترة {period} عن موعده ({due}) منذ {since}. المقعد متوقف حتى تسجّل {host} الدفع، "
+ADMIN_LATE_MESSAGE = ("تأخر أجر الفترة {period} عن موعده منذ {since}. المقعد متوقف حتى تسجّل {host} الدفع، "
                       "وأُبلغت المؤسسة.")
 HOST_DECLARED_HINT = "سُجِّل الدفع برقم العملية {reference}. بانتظار تأكيد العامل مرة واحدة عن الفترة كلها."
 ADMIN_DECLARED_HINT = "سجّلت {host} الدفع برقم العملية {reference}، وبانتظار تأكيد العامل مرة واحدة عن الفترة كلها."
@@ -648,7 +652,7 @@ def _message(pp, viewer, moment):
     texts = {"late": {"BUSINESS": HOST_LATE_MESSAGE, "ADMIN": ADMIN_LATE_MESSAGE},
              "declared": {"BUSINESS": HOST_DECLARED_HINT, "ADMIN": ADMIN_DECLARED_HINT}}[moment]
     if role not in texts:
-        return REPORT_HINT if moment == "declared" else LATE_MESSAGE.format(**_values(pp))
+        return REPORT_HINT if moment == "declared" else WORKER_LATE_CARD.format(**_values(pp))
     return texts[role].format(**_values(pp, reference=isolated(pp.transaction_reference)))
 
 

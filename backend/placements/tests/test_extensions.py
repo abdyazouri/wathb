@@ -69,6 +69,31 @@ class AskingTests(ExtensionBase):
         self.pp.refresh_from_db()
         self.assertEqual(self.pp.effective_due_date, self.due)
 
+    def test_no_request_on_a_running_period_only_on_a_closed_due_one(self):
+        """The host asks only once the period closed (DUE) and before its due date: a running (OPEN) period refuses
+        with a plain Arabic sentence, on the server as on the client."""
+        work, start, end = self.last_full_week()
+        today = datetime.date.today()
+        current_start, current_end = periods.period_bounds(self.programme, today)
+        # a recorded day of the current week: its pay is OPEN
+        day = next((d for d in [current_start + datetime.timedelta(days=i) for i in range(7)]
+                    if d <= today and self.placement.is_working_day(d)), None)
+        if day is None:
+            self.skipTest("no working day of the current week has come yet")
+        self.record(day)
+        periods.tick(gaza(today, 10))
+        open_pay = periods.PeriodPay.objects.get(seat=self.seat, period_start=current_start)
+        self.assertEqual(open_pay.status, PeriodPayStatus.OPEN)
+        r = api(self.host_user).post(f"{PP}{open_pay.pk}/extension/", {"reason_kind": "CASH_SHORTAGE",
+                                                                        "requested_until": (current_end + datetime.timedelta(days=20)).isoformat()}, format="json")
+        self.assertEqual(r.status_code, 400, r.content[:300])
+        self.assertEqual(r.json()["error"], "not_closed")
+        self.assertIn("قبل إغلاق الفترة", r.json()["detail"])
+        self.assertFalse(PayExtensionRequest.objects.filter(period_pay=open_pay).exists())
+        self.assertIsNone(api(self.host_user).get(f"{PP}{open_pay.pk}/").json()["extension_request"])
+        # the closed, due pay still takes the request
+        self.assertEqual(self.ask()["status"], "PENDING")
+
     def test_after_the_due_date_or_once_declared_no_request(self):
         periods.tick(gaza(self.due + datetime.timedelta(days=1), 1))
         self.pp.refresh_from_db()
