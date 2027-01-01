@@ -29,7 +29,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from placements.models import (
-    HELD_SEAT_STATUSES, UNPAID_PERIOD_STATUSES, PeriodPay, PeriodPayDay, PeriodPayStatus, PlacementSeat, PlacementStatus,
+    HELD_SEAT_STATUSES, UNPAID_PERIOD_STATUSES, PeriodPay, PeriodPayDay, PeriodPayStatus, Placement, PlacementSeat, PlacementStatus,
     SeatStatus,
 )
 from programmes.models import MemberRole, PayPeriod
@@ -184,12 +184,8 @@ def tick(now=None):
 def _attach_recorded_days(now, today):
     """Every recorded day (a wage of a generated day, not yet paid) joins a period pay: its own period's while that
     pay has no declaration yet, otherwise the current period's."""
-    from wages.models import WageObligation
-    loose = (WageObligation.objects.filter(assignment__job__placement_seat__isnull=False, period_pay_day__isnull=True)
-             .exclude(status__in=["VERIFIED_PAID", "CANCELLED"])
-             .select_related("assignment__job__placement_seat__placement__programme").order_by("assignment__job__work_date"))
     attached = 0
-    for wage in loose:
+    for wage in _loose_wages():
         try:
             with transaction.atomic():
                 if _attach(wage, today, now):
@@ -197,6 +193,36 @@ def _attach_recorded_days(now, today):
         except Exception:
             logger.exception("Attaching wage %s to a period pay failed; retried on the next run", wage.pk)
     return attached
+
+
+def _loose_wages():
+    """The recorded wages of generated days with no period pay day yet, oldest work date first, each with its
+    assignment, job, seat, placement and programme already loaded. Flat id lists and lookups by primary key, never a
+    five-table join: on a freshly built database (the test one) the planner has no statistics and turns such a join
+    into a cross product of nested loops that runs for minutes."""
+    from assignments.models import Assignment
+    from jobs.models import JobListing
+    from programmes.models import Programme
+    from wages.models import WageObligation
+    jobs = {j.pk: j for j in JobListing.objects.filter(placement_seat__isnull=False)}
+    tasks = {t.pk: t for t in Assignment.objects.filter(job_id__in=list(jobs))}
+    wages = list(WageObligation.objects.filter(assignment_id__in=list(tasks), period_pay_day__isnull=True)
+                 .exclude(status__in=["VERIFIED_PAID", "CANCELLED"]))
+    seats = {s.pk: s for s in PlacementSeat.objects.filter(pk__in={jobs[tasks[w.assignment_id].job_id].placement_seat_id
+                                                                    for w in wages})}
+    placements = {p.pk: p for p in Placement.objects.filter(pk__in={s.placement_id for s in seats.values()})}
+    programmes = {p.pk: p for p in Programme.objects.filter(pk__in={p.programme_id for p in placements.values()})}
+    for placement in placements.values():
+        placement.programme = programmes[placement.programme_id]
+    for seat in seats.values():
+        seat.placement = placements[seat.placement_id]
+    for wage in wages:
+        task = tasks[wage.assignment_id]
+        job = jobs[task.job_id]
+        job.placement_seat = seats[job.placement_seat_id]
+        task.job = job
+        wage.assignment = task
+    return sorted(wages, key=lambda w: (w.assignment.job.work_date, w.pk))
 
 
 def _attach(wage, today, now):
