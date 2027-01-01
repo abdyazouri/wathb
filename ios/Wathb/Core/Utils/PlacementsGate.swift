@@ -173,7 +173,14 @@ enum PlacementLogic {
         static let recorded = "✓ سُجِّل اليوم."
         static let disputed = "اعتُرض على إتمام اليوم، والنزاع لدى مشرف وَثْب."
         static let hostCard = "أتمّ العامل يوم العمل ويطلب تأكيده. إن لم ترد خلال ٢٤ ساعة يُسجَّل اليوم تلقائيًا."
-        static let all = [title, status, finish, host, byHost, request, sent, sentToast, hostRecorded, recorded, disputed, hostCard]
+        static let upcoming = "قادم"
+        /// Where the daily screen offers «إلغاء المهمة»: a placement day is never cancelled one by one (the server refuses).
+        static let noCancelWorker = "لا يُلغى يوم من فرصة عمل ممتدة. إن تعذّر حضورك فأضف عذرًا من صفحة المقعد، وللخروج من الفرصة استخدم «الانسحاب من المقعد»."
+        static let noCancelHost = "لا يُلغى يوم من فرصة عمل ممتدة. إن لم يحضر العامل يُسجَّل غيابه تلقائيًا، ولإنهاء المقعد استخدم «طلب إنهاء المقعد»."
+        /// Before the work date: «يبدأ ١ يناير ٢٠٢٧ الساعة ٨:٠٠ صباحًا», no dash.
+        static func upcomingLine(date: String, time: String) -> String { "يبدأ \(date) الساعة \(time)" }
+        static let all = [title, status, finish, host, byHost, request, sent, sentToast, hostRecorded, recorded, disputed, hostCard,
+                          upcoming, noCancelWorker, noCancelHost, upcomingLine(date: "٢ يناير ٢٠٢٧", time: "٨:٠٠ صباحًا")]
     }
 
     /// The day screen's heading on a placement day, the same state the seat's calendar shows for the same day: «قادم»
