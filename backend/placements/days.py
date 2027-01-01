@@ -53,6 +53,44 @@ def is_placement_day(assignment):
     return assignment.job.placement_seat_id is not None
 
 
+# ── a generated day is never cancelled or edited one by one ──────────────────────
+# A seat ends through «الانسحاب من المقعد» (the worker) or «طلب إنهاء المقعد» (the host, decided by the programme);
+# a missed day is an absence with its excuse rule. Cancelling one day would leave it neither recorded nor absent, reopen
+# its listing through refresh_fill_status and skip the absence counter, so every daily endpoint that changes a task
+# or its opportunity refuses a generated day (refusal), for the worker, the host and the admin alike.
+NO_CANCEL = {
+    "WORKER": "لا يُلغى يوم من فرصة عمل ممتدة. إن تعذّر حضورك فأضف عذرًا من صفحة المقعد، وللخروج من الفرصة استخدم "
+              "«الانسحاب من المقعد».",
+    "BUSINESS": "لا يُلغى يوم من فرصة عمل ممتدة. إن لم يحضر العامل يُسجَّل غيابه تلقائيًا، ولإنهاء المقعد استخدم "
+                "«طلب إنهاء المقعد».",
+    "ADMIN": "لا يُلغى يوم من فرصة عمل ممتدة. يُنهى المقعد بطلب إنهاء من الجهة المستضيفة يقرر فيه مدير البرنامج، "
+             "أو بانسحاب العامل.",
+}
+NO_EDIT = {
+    "BUSINESS": "لا يُعدَّل يوم من فرصة عمل ممتدة: شروطه هي شروط المقعد. لإنهاء المقعد استخدم «طلب إنهاء المقعد».",
+    "ADMIN": "لا يُعدَّل يوم من فرصة عمل ممتدة: شروطه هي شروط المقعد.",
+}
+
+
+def refusal(job, role, change="cancel"):
+    """The Arabic sentence that refuses cancelling (change="cancel") or editing (change="edit") one generated day, by
+    the caller's role; None for an ordinary opportunity."""
+    if job.placement_seat_id is None:
+        return None
+    table = NO_EDIT if change == "edit" else NO_CANCEL
+    return table.get(role) or table["ADMIN"]
+
+
+def refused(job, role, change="cancel"):
+    """The 400 response for refusal(), or None."""
+    from rest_framework import status
+    from rest_framework.response import Response
+    message = refusal(job, role, change)
+    if message is None:
+        return None
+    return Response({"error": "placement_day", "detail": message}, status=status.HTTP_400_BAD_REQUEST)
+
+
 # ── the pay period and the recorded wage ─────────────────────────────────────────
 
 def period_end(programme, day):

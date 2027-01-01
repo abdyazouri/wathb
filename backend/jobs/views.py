@@ -129,6 +129,10 @@ class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
         instance = self.get_object()
+        from placements.days import refused
+        refusal = refused(instance, request.user.role, "edit")  # a generated placement day keeps the seat's terms
+        if refusal is not None:
+            return refusal
         write_ser = JobListingCreateSerializer(instance, data=request.data, partial=partial)
         write_ser.is_valid(raise_exception=True)
         if instance.status == JobListingStatus.PUBLISHED and request.user.role == Role.BUSINESS:
@@ -144,8 +148,12 @@ class JobDetailView(generics.RetrieveUpdateDestroyAPIView):
         return Response(JobListingSerializer(instance, context={"request": request}).data)
 
     def perform_destroy(self, instance):
+        from rest_framework.exceptions import ValidationError
+        from placements.days import refusal
+        message = refusal(instance, self.request.user.role, "edit")  # a generated day is FILLED, never a draft
+        if message is not None:
+            raise ValidationError(message)
         if instance.status != JobListingStatus.DRAFT:
-            from rest_framework.exceptions import ValidationError
             raise ValidationError("يمكن حذف المسودات فقط.")
         instance.delete()
 
@@ -186,6 +194,11 @@ class JobPublishView(APIView):
             job = JobListing.objects.get(pk=pk, business__user=request.user)
         except JobListing.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+
+        from placements.days import refused
+        refusal = refused(job, request.user.role, "edit")  # a generated day is FILLED, and FILLED may go back to PUBLISHED
+        if refusal is not None:
+            return refusal
 
         if not job.can_transition_to(JobListingStatus.PUBLISHED):
             return Response(
@@ -400,6 +413,11 @@ class JobCancelView(APIView):
             job = qs.get()
         except JobListing.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+
+        from placements.days import refused
+        refusal = refused(job, user.role)  # a generated placement day: never cancelled one by one
+        if refusal is not None:
+            return refusal
 
         if not job.can_transition_to(JobListingStatus.CANCELLED):
             return Response(

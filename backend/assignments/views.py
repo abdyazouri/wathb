@@ -150,6 +150,13 @@ class AssignmentCancelView(APIView):
         except Assignment.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
 
+        # A generated placement day is never cancelled one by one (placements.days): the seat ends through
+        # withdrawal or a termination request, and a missed day is an absence.
+        from placements.days import refused
+        refusal = refused(assignment.job, user.role)
+        if refusal is not None:
+            return refusal
+
         if assignment.status in (AssignmentStatus.COMPLETED, AssignmentStatus.CANCELLED):
             return Response({"detail": "لا يمكن إلغاء مهمة مكتملة أو ملغاة مسبقاً."}, status=status.HTTP_400_BAD_REQUEST)
 
