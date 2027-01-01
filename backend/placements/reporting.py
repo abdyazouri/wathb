@@ -42,12 +42,12 @@ def day_states(programme):
     for task in rows:
         wage = getattr(task, "wage_obligation", None)
         absence = absences.get(task.pk)
-        if wage is not None and wage.status == "VERIFIED_PAID":
+        if absence is not None:  # first, as placements.days.day_state reads it: an absent day is never recorded
+            states[task.pk] = EXCUSED if absence.excused else ABSENT
+        elif wage is not None and wage.status == "VERIFIED_PAID":
             states[task.pk] = VERIFIED if wage.proof_level == "WORKER_ACK" else OTHER_PROOF
         elif wage is not None and wage.status != "CANCELLED":
             states[task.pk] = RECORDED
-        elif absence is not None:
-            states[task.pk] = EXCUSED if absence.excused else ABSENT
         else:
             states[task.pk] = OPEN
     return states

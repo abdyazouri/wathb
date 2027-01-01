@@ -1,14 +1,21 @@
 """Placements, phase 3 (docs/PLACEMENTS.md, section 9): absent days and excuses.
 
-A generated day whose hours ended (the placement's end time, Gaza time) with no attendance confirmation becomes
+A generated day whose hours ended (the placement's end time, Gaza time) with no act of the worker (attended) becomes
 ABSENT: a PlacementAbsence row, once, from the scheduled cycle (yawmiyati.cycle, before the supported-day step that
 opens completions, so an absent day never gets a completion or a wage). The seat goes on. The worker may add one
 excuse from their phone; the host and the institution see it. The termination threshold counts the latest run of
 consecutive absent days without an excuse (unexcused_streak). Nothing here touches a money state.
+
+A placement day is never recorded by the host alone: a completion the host submits is a request the worker must
+confirm (no 24-hour auto-confirmation of it), and it does not keep the day from becoming absent. When the day turns
+absent, that pending request is dropped (and a host-submitted attendance still unconfirmed is cancelled), so an absent
+day never holds a completion or a wage (inconsistent_days). An absent or excused day refuses attendance, completion
+and confirmation from everyone (refused_absent).
 """
 import logging
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from placements.models import ExcuseKind, PlacementAbsence
@@ -29,6 +36,18 @@ HOST_ABSENT_TITLE = "غياب العامل يوم {day}"
 HOST_ABSENT_BODY = "لم يسجّل العامل حضوره في «{title}» يوم {day}، فسُجِّل اليوم غيابًا ولا أجر له. يستمر المقعد."
 HOST_EXCUSE_TITLE = "عذر عن غياب يوم {day}"
 HOST_EXCUSE_BODY = "أضاف العامل عذرًا عن غيابه في «{title}» يوم {day}: {kind}. {note}"
+HOST_ABSENT_DROPPED = " لم يؤكد العامل تسجيلك لإتمام اليوم، فلم يُسجَّل."
+# an absent or excused day refuses attendance, completion and confirmation, by the caller's role
+ABSENT_REFUSED = {
+    "WORKER": "سُجِّل هذا اليوم غيابًا، فلا يُسجَّل حضوره ولا إتمامه. إن كان لك عذر فأضفه من صفحة المقعد.",
+    "BUSINESS": "سُجِّل هذا اليوم غيابًا، ولا يُسجَّل إتمامه. للعامل أن يضيف عذرًا من صفحة مقعده.",
+    "ADMIN": "سُجِّل هذا اليوم غيابًا، ولا يُسجَّل حضوره ولا إتمامه.",
+}
+# the host's record of a placement day: on the work day only, and only a request until the worker confirms it
+HOST_RECORD_ON_THE_DAY = "تسجّل الجهة المستضيفة اليوم في يوم العمل نفسه فقط، ويؤكده العامل."
+HOST_RECORD_WAITING = "سجّلت إتمام هذا اليوم، وهو بانتظار تأكيد العامل. لا يُسجَّل اليوم إلا بتأكيده."
+WORKER_HOST_RECORDED_TITLE = "تسجيل إتمام اليوم: {title}"
+WORKER_HOST_RECORDED_BODY = "سجّلت الجهة المستضيفة إتمام اليوم. هل هذا صحيح؟ أكّده من صفحة اليوم؛ لا يُسجَّل اليوم من دون تأكيدك."
 
 
 class AbsenceError(Exception):
@@ -39,11 +58,48 @@ class AbsenceError(Exception):
 
 
 def attended(assignment):
-    """The worker confirmed attendance (submitted or confirmed), or the day already has a completion record."""
+    """The worker's own act on the day: an attendance record the worker submitted (or confirmed, when the host
+    submitted it), or a completion the worker submitted or confirmed. A record the host alone made, or a 24-hour
+    auto-confirmation, never counts: a placement day is never recorded by the host alone."""
     from assignments.models import AttendanceStatus, CompletionRecord
-    if assignment.attendance_records.filter(status__in=[AttendanceStatus.SUBMITTED, AttendanceStatus.CONFIRMED]).exists():
+    mine = Q(submitted_by_id=assignment.worker_id) | Q(confirmed_by_id=assignment.worker_id)
+    if assignment.attendance_records.filter(status__in=[AttendanceStatus.SUBMITTED, AttendanceStatus.CONFIRMED]).filter(mine).exists():
         return True
-    return CompletionRecord.objects.filter(assignment=assignment).exists()
+    return CompletionRecord.objects.filter(assignment=assignment).filter(mine).exists()
+
+
+def absence_of(assignment):
+    """The day's PlacementAbsence row, or None."""
+    try:
+        return assignment.placement_absence
+    except Exception:
+        return None
+
+
+def refusal(assignment, role):
+    """The sentence that refuses attendance, completion or confirmation on an absent or excused generated day, by the
+    caller's role; None for an ordinary day or a day not marked absent."""
+    if assignment.job.placement_seat_id is None or absence_of(assignment) is None:
+        return None
+    return ABSENT_REFUSED.get(role) or ABSENT_REFUSED["ADMIN"]
+
+
+def refused_absent(assignment, role):
+    """The 400 response for refusal(), or None."""
+    from rest_framework import status
+    from rest_framework.response import Response
+    message = refusal(assignment, role)
+    if message is None:
+        return None
+    return Response({"error": "placement_absent", "detail": message}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def inconsistent_days():
+    """Generated days that hold both an absence and a completion or a wage: the repair check, always empty."""
+    from assignments.models import Assignment
+    rows = (Assignment.objects.filter(job__placement_seat__isnull=False, placement_absence__isnull=False)
+            .filter(Q(completion_record__isnull=False) | Q(wage_obligation__isnull=False)))
+    return list(rows.values_list("pk", flat=True))
 
 
 def is_unattended_placement_day(assignment):
@@ -87,9 +143,20 @@ def _mark(assignment, now):
     from yawmiyati.money import ar_date
     seat = assignment.job.placement_seat
     day = assignment.job.work_date
+    from assignments.models import AttendanceRecord, AttendanceStatus, CompletionRecord
+    dropped = False
     try:
         with transaction.atomic():
             absence = PlacementAbsence.objects.create(seat=seat, assignment=assignment, work_date=day)
+            # the host's pending record (the worker never confirmed it) goes with the absence, and so does a
+            # host-submitted attendance the worker never confirmed: an absent day holds no completion
+            for record in CompletionRecord.objects.filter(assignment=assignment):
+                audit(None, "placement_host_record_dropped", "CompletionRecord", str(record.pk), seat_id=seat.pk,
+                      assignment_id=str(assignment.pk), work_date=str(day), submitted_by=str(record.submitted_by_id))
+                record.delete()
+                dropped = True
+            AttendanceRecord.objects.filter(assignment=assignment, status=AttendanceStatus.SUBMITTED) \
+                .exclude(submitted_by_id=assignment.worker_id).update(status=AttendanceStatus.CANCELLED)
     except IntegrityError:  # marked by another run at the same moment
         return None
     audit(None, "placement_day_absent", "PlacementAbsence", absence.pk, seat_id=seat.pk, placement_id=seat.placement_id,
@@ -98,7 +165,8 @@ def _mark(assignment, now):
     _notify(assignment.worker, "WORKER_ABSENCE", WORKER_ABSENT_TITLE.format(day=ar_date(day)),
             WORKER_ABSENT_BODY.format(title=title), "PlacementAbsence", str(absence.pk))
     _notify(assignment.job.business.user, "WORKER_ABSENCE", HOST_ABSENT_TITLE.format(day=ar_date(day)),
-            HOST_ABSENT_BODY.format(title=title, day=ar_date(day)), "PlacementAbsence", str(absence.pk))
+            HOST_ABSENT_BODY.format(title=title, day=ar_date(day)) + (HOST_ABSENT_DROPPED if dropped else ""),
+            "PlacementAbsence", str(absence.pk))
     return absence
 
 

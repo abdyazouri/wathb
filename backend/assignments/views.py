@@ -2,6 +2,7 @@ import datetime
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
@@ -224,6 +225,11 @@ class AttendanceListCreateView(APIView):
         if assignment.status not in (AssignmentStatus.ACCEPTED, AssignmentStatus.ACTIVE):
             return Response({"detail": "يمكن تسجيل الحضور للمهام المقبولة أو النشطة فقط."}, status=status.HTTP_400_BAD_REQUEST)
 
+        from placements.absence import refused_absent
+        refusal = refused_absent(assignment, request.user.role)  # an absent placement day takes no attendance
+        if refusal is not None:
+            return refusal
+
         serializer = AttendanceSubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         record = serializer.save(assignment=assignment, submitted_by=request.user)
@@ -270,6 +276,11 @@ class AttendanceConfirmView(APIView):
 
         if record.status != AttendanceStatus.SUBMITTED:
             return Response({"detail": "يمكن تأكيد الحضور الذي بانتظار التأكيد فقط."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from placements.absence import refused_absent
+        refusal = refused_absent(assignment, request.user.role)  # an absent placement day takes no attendance
+        if refusal is not None:
+            return refusal
 
         record.status = AttendanceStatus.CONFIRMED
         record.confirmed_by = request.user
@@ -388,6 +399,15 @@ class CompletionView(APIView):
         if timezone.localdate() < assignment.job.work_date:
             return Response({"detail": "لا يمكن تسجيل إتمام اليوم قبل يوم العمل." if placement_day
                              else "لا يمكن طلب الأجر قبل يوم العمل."}, status=status.HTTP_400_BAD_REQUEST)
+        if placement_day:
+            from placements import absence as placement_absence
+            refusal = placement_absence.refused_absent(assignment, request.user.role)  # an absent day takes no completion
+            if refusal is not None:
+                return refusal
+            # the host's record is a request the worker confirms (docs/PLACEMENTS.md, section 9), on the day itself
+            if request.user.role == Role.BUSINESS and timezone.localdate() != assignment.job.work_date:
+                return Response({"error": "placement_day", "detail": placement_absence.HOST_RECORD_ON_THE_DAY},
+                                status=status.HTTP_400_BAD_REQUEST)
 
         serializer = CompletionSubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -413,6 +433,14 @@ class CompletionView(APIView):
                 f"العامل يطلب أجره: {assignment.job.title}",
                 f"أتمّ العامل يوم العمل ويطلب أجره {amount}. اختر «تأكيد ودفع الأجر» أو «لم يتم العمل». "
                 "إن لم ترد خلال ٢٤ ساعة يتأكد الإتمام تلقائيًا.",
+                "Assignment", str(assignment.pk),
+            )
+        elif placement_day:  # the host's record: only the worker's confirmation records the day
+            from placements import absence as placement_absence
+            _notify(
+                worker, "COMPLETION_SUBMITTED",
+                placement_absence.WORKER_HOST_RECORDED_TITLE.format(title=assignment.job.title),
+                placement_absence.WORKER_HOST_RECORDED_BODY,
                 "Assignment", str(assignment.pk),
             )
         else:
@@ -461,6 +489,11 @@ class CompletionConfirmView(APIView):
 
         if record.submitted_by == user:
             return Response({"detail": "لا يمكنك تأكيد إتمام سجّلته أنت."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from placements.absence import refused_absent
+        refusal = refused_absent(assignment, user.role)  # an absent placement day is never recorded
+        if refusal is not None:
+            return refusal
 
         record.status = CompletionStatus.CONFIRMED
         record.confirmed_by = user
@@ -589,8 +622,34 @@ class BusinessCompleteAssignmentView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # A placement day (docs/PLACEMENTS.md, section 9): never recorded by the host alone. An absent day refuses;
+        # with no record of the worker, the host's press is a request the worker confirms, on the work day only.
+        from placements.days import is_placement_day
+        placement_day = is_placement_day(assignment)
+        if placement_day:
+            from placements import absence as placement_absence
+            refusal = placement_absence.refused_absent(assignment, request.user.role)
+            if refusal is not None:
+                return refusal
+
         now = timezone.now()
         record = CompletionRecord.objects.select_for_update().filter(assignment=assignment).first()
+        if record is None and placement_day:
+            if timezone.localdate() != assignment.job.work_date:
+                return Response({"error": "placement_day", "detail": placement_absence.HOST_RECORD_ON_THE_DAY},
+                                status=status.HTTP_400_BAD_REQUEST)
+            record = CompletionRecord.objects.create(assignment=assignment, submitted_by=request.user)
+            assignment.status = AssignmentStatus.ACTIVE
+            assignment.save(update_fields=["status"])
+            _audit(request.user, "completion_submitted", "CompletionRecord", record.pk, {"by": request.user.role})
+            _notify(assignment.worker, "COMPLETION_SUBMITTED",
+                    placement_absence.WORKER_HOST_RECORDED_TITLE.format(title=assignment.job.title),
+                    placement_absence.WORKER_HOST_RECORDED_BODY, "Assignment", str(assignment.pk))
+            return Response(AssignmentSerializer(assignment).data)
+        if record is not None and placement_day and record.status == CompletionStatus.SUBMITTED \
+                and record.submitted_by_id == request.user.pk:
+            return Response({"error": "placement_day", "detail": placement_absence.HOST_RECORD_WAITING},
+                            status=status.HTTP_400_BAD_REQUEST)
         if record is None:
             # The worker did not press «أتممت يوم عملي»; the business records it.
             record = CompletionRecord.objects.create(
@@ -700,24 +759,27 @@ def _auto_confirm_pending(assignment, now=None):
     from reserve import payouts
     now = now or timezone.now()
     cutoff = now - datetime.timedelta(hours=24)
+    # a placement day is never recorded by the host alone: what the host submitted waits for the worker, never the clock
+    host_pk = assignment.job.business.user_id if assignment.job.placement_seat_id is not None else None
+    by_the_clock = Q() if host_pk is None else ~Q(submitted_by_id=host_pk)
 
     for record_pk in list(AttendanceRecord.objects.filter(
         assignment=assignment,
         status=AttendanceStatus.SUBMITTED,
         submitted_at__lte=cutoff,
-    ).values_list("pk", flat=True)):
+    ).filter(by_the_clock).values_list("pk", flat=True)):
         run_item("attendance confirmation", record_pk,
                  lambda: _auto_confirm_attendance(assignment, record_pk, now))
 
     if payouts.week_for(assignment.job) is not None:
-        comp = CompletionRecord.objects.filter(assignment=assignment, status=CompletionStatus.SUBMITTED).first()
+        comp = CompletionRecord.objects.filter(assignment=assignment, status=CompletionStatus.SUBMITTED).filter(by_the_clock).first()
         comp_pk = comp.pk if comp and now >= payouts.confirm_cutoff(assignment.job, comp.submitted_at) else None
     else:
         comp_pk = CompletionRecord.objects.filter(
             assignment=assignment,
             status=CompletionStatus.SUBMITTED,
             submitted_at__lte=cutoff,
-        ).values_list("pk", flat=True).first()
+        ).filter(by_the_clock).values_list("pk", flat=True).first()
     if comp_pk is None:
         return
     if not run_item("completion confirmation", comp_pk, lambda: _auto_confirm_completion(assignment, comp_pk, now)):

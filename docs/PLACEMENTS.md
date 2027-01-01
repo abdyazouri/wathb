@@ -165,11 +165,27 @@ seat is accepted for today), not all at once. A paused, withdrawn or terminated 
    today. The host may dispute, as today.
 4. On confirmation a `WageObligation` is created for the day with `due_date` = last day of the pay period plus
    `pay_grace_days`. The day is now **recorded**.
+5. A day is never recorded by the host alone. On the work day itself the host may record a day for a worker who
+   worked without confirming attendance («تأكيد إتمام اليوم» with no record of the worker): that record is only a
+   request, told to the worker as «سجّلت الجهة المستضيفة إتمام اليوم. هل هذا صحيح؟», and the day is recorded only
+   when the worker confirms it. The clock never confirms a host-submitted record (attendance or completion) on a
+   placement day. The host cannot record before the work date, nor after it.
+6. Every path that records a day or creates its wage needs an act of the worker: the worker's completion confirmed
+   by the host, by the host's button, or by the 24-hour rule; the worker's attendance, after which the cycle opens
+   the completion as the worker and the 24-hour rule confirms it; or the host's request confirmed by the worker.
+   The admin records nothing (disputes are the admin's path).
 
 ## 9. Absence, excuse, termination, withdrawal (phase 3)
 
-- A generated day with no attendance confirmation by the end of its hours becomes ABSENT. No wage obligation is
-  created. The placement continues.
+- A generated day with no act of the worker by the end of its hours becomes ABSENT: an attendance the worker
+  submitted (or confirmed when the host submitted it), or a completion the worker submitted or confirmed. A record
+  the host alone made does not keep the day from turning absent; when the day turns absent, the host's pending
+  request is dropped (audited, the host told) and a host-submitted attendance still unconfirmed is cancelled. No
+  wage obligation is created. The placement continues.
+- An ABSENT or EXCUSED day can never receive attendance, a completion or a wage, from the worker, the host or the
+  admin: «سُجِّل هذا اليوم غيابًا، ولا يُسجَّل إتمامه. للعامل أن يضيف عذرًا من صفحة مقعده.» (the host), and the
+  worker's and admin's sentences alike (`placements.absence.ABSENT_REFUSED`). No generated day ever holds both an
+  absence and a completion or a wage (`placements.absence.inconsistent_days`, checked by the tests).
 - The worker can add an excuse to an absent day from their phone: kind (illness, family, security or road
   closure, other) and a short note. Excuses are visible to the host and to the institution.
 - When a seat has `absence_threshold_days` consecutive absent days without an excuse, the host may send a

@@ -90,6 +90,10 @@ class AssignmentSerializer(serializers.ModelSerializer):
             seat_id = obj.job.placement_seat_id
             data["placement_seat_id"] = seat_id
             data["completion_label"] = "أتممت يوم عملي" if seat_id else "أتممت يوم عملي واطلب أجري"
+            if seat_id:  # the day's state as the seat calendar shows it, so the host's card reads the same
+                from placements.days import DAY_LABELS, day_state
+                state = day_state(obj)
+                data["placements"] = {"state": state, "state_display": DAY_LABELS[state]}
         return data
 
 
