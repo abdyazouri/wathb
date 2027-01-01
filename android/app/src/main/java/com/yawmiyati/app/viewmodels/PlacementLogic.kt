@@ -127,6 +127,13 @@ object PlacementLogic {
         const val RECORDED = "✓ سُجِّل اليوم."
         const val DISPUTED = "اعتُرض على إتمام اليوم، والنزاع لدى مشرف وَثْب."
         const val HOST_CARD = "أتمّ العامل يوم العمل ويطلب تأكيده. إن لم ترد خلال ٢٤ ساعة يُسجَّل اليوم تلقائيًا."
+        const val UPCOMING = "قادم"
+        /** Where the daily screen offers «إلغاء المهمة»: a placement day is never cancelled one by one (the server refuses). */
+        const val NO_CANCEL_WORKER = "لا يُلغى يوم من فرصة عمل ممتدة. إن تعذّر حضورك فأضف عذرًا من صفحة المقعد، وللخروج من الفرصة استخدم «الانسحاب من المقعد»."
+        const val NO_CANCEL_HOST = "لا يُلغى يوم من فرصة عمل ممتدة. إن لم يحضر العامل يُسجَّل غيابه تلقائيًا، ولإنهاء المقعد استخدم «طلب إنهاء المقعد»."
+
+        /** Before the work date: «يبدأ ١ يناير ٢٠٢٧ الساعة ٨:٠٠ صباحًا», no dash. */
+        fun upcomingLine(date: String, time: String): String = "يبدأ $date الساعة $time"
     }
 
     /**

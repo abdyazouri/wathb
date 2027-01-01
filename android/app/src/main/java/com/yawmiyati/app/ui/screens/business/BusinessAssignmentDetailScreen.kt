@@ -48,6 +48,8 @@ import com.yawmiyati.app.viewmodels.AssignmentWorkActionState
 import com.yawmiyati.app.viewmodels.BusinessAssignmentViewModel
 import com.yawmiyati.app.ui.utils.StatusLabels
 import com.yawmiyati.app.ui.components.Refreshable
+import com.yawmiyati.app.data.placements.isPlacementDay
+import com.yawmiyati.app.viewmodels.PlacementLogic
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -256,6 +258,14 @@ fun BusinessAssignmentDetailScreen(
                     }
                 }
     
+                // A placement day is never cancelled one by one: «طلب إنهاء المقعد» instead (the server refuses the cancel).
+                if (loaded?.isPlacementDay == true) {
+                    if (currentStatus in listOf("OFFERED", "ACCEPTED")) Text(
+                        PlacementLogic.DayWords.NO_CANCEL_HOST,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else
                 // Cancel button (OFFERED or ACCEPTED only)
                 if (currentStatus in listOf("OFFERED", "ACCEPTED")) {
                     OutlinedButton(

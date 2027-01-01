@@ -288,6 +288,12 @@ struct BusinessAssignmentDetailView: View {
                 }
                 .card()
 
+                // A placement day is never cancelled one by one: «طلب إنهاء المقعد» instead (the server refuses the cancel).
+                if a.isPlacementDay {
+                    if a.status == "OFFERED" || a.status == "ACCEPTED" {
+                        Text(PlacementLogic.DayWords.noCancelHost).font(.wathb(14)).foregroundStyle(Brand.muted)
+                    }
+                } else
                 // An offer can be withdrawn any time; an accepted task only before its work day.
                 if a.status == "OFFERED" || (a.status == "ACCEPTED" && !a.workDayReached(today: Gaza.today())) {
                     Button(a.status == "OFFERED" ? "سحب العرض" : "إلغاء المهمة") { cancelReason = ""; cancelling = true }

@@ -11,8 +11,10 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import BusinessProfile, Role, User, WorkerProfile
+from assignments.models import Assignment
 from audit.models import AuditEvent
 from fund.models import DailyPayment, Donation, PoolEntry
+from jobs.models import JobListing
 from placements import demo_seed
 from placements.models import (ExtensionStatus, PayExtensionRequest, PeriodPay, PeriodPayStatus, Placement, PlacementAbsence,
                                PlacementApplication, PlacementSeat, PlacementStatus, SeatStatus, TerminationRequest,
@@ -137,9 +139,12 @@ class DemoSeedTests(TestCase):
         disputed = pays.get(status=PeriodPayStatus.DISPUTED)
         self.assertEqual(disputed.seat, self.seat("1c"))
         self.assertTrue(all(w.status == "DISPUTED" for w in WageObligation.objects.filter(period_pay_day__period_pay=disputed)))
-        # every transfer carries a TEST- reference (the wages first, then their declarations: a flat query each)
-        wage_ids = list(WageObligation.objects.filter(assignment__job__placement_seat__placement__programme=self.programme)
-                        .values_list("pk", flat=True))
+        # every transfer carries a TEST- reference: flat id lists step by step (a five-table join on the never-analysed
+        # test database turns into a cross product of nested loops that runs for minutes)
+        seat_ids = list(PlacementSeat.objects.filter(placement__programme=self.programme).values_list("pk", flat=True))
+        job_ids = list(JobListing.objects.filter(placement_seat_id__in=seat_ids).values_list("pk", flat=True))
+        task_ids = list(Assignment.objects.filter(job_id__in=job_ids).values_list("pk", flat=True))
+        wage_ids = list(WageObligation.objects.filter(assignment_id__in=task_ids).values_list("pk", flat=True))
         declarations = list(PaymentDeclaration.objects.filter(wage_obligation_id__in=wage_ids))
         self.assertTrue(declarations)
         self.assertTrue(all(d.transaction_reference.startswith("TEST-") for d in declarations))

@@ -157,6 +157,9 @@ final class PlacementLogicTests: XCTestCase {
         for w in PlacementLogic.DayWords.all { for d in dailyWords { XCTAssertFalse(w.contains(d), "\(w) holds \(d)") } }
         XCTAssertTrue(PlacementLogic.DayWords.request.contains("يُدفع أجره مع الفترة"))
         XCTAssertTrue(PlacementLogic.DayWords.hostCard.contains("ويطلب تأكيده"))
+        XCTAssertEqual(PlacementLogic.DayWords.upcomingLine(date: "٢ يناير ٢٠٢٧", time: "٨:٠٠ صباحًا"), "يبدأ ٢ يناير ٢٠٢٧ الساعة ٨:٠٠ صباحًا")
+        XCTAssertTrue(PlacementLogic.DayWords.noCancelWorker.contains("«الانسحاب من المقعد»"))
+        XCTAssertTrue(PlacementLogic.DayWords.noCancelHost.contains("«طلب إنهاء المقعد»"))
     }
 
     func testTheProgrammesNameIsNeverPrefixedTwice() {

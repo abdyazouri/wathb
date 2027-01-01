@@ -33,6 +33,12 @@ struct AssignmentDetailView: View {
             VStack(spacing: 16) {
                 if let phone = a.businessPhone, !phone.isEmpty { contactCard(phone) }
                 statusCard
+                // A placement day is never cancelled one by one: the seat's exits instead (the server refuses the cancel).
+                if a.isPlacementDay {
+                    if a.canWorkerCancel(today: today) {
+                        Text(PlacementLogic.DayWords.noCancelWorker).font(.wathb(14)).foregroundStyle(Brand.muted)
+                    }
+                } else
                 if a.canWorkerCancel(today: today) {
                     Button("إلغاء المهمة") { cancelReason = ""; cancelling = true }
                         .buttonStyle(OutlineButtonStyle(color: Brand.error)).disabled(busy)
@@ -116,8 +122,15 @@ struct AssignmentDetailView: View {
             case "ACCEPTED", "ACTIVE":
                 // The work section (check-in, «أتممت يوم عملي واطلب أجري») opens on the work day.
                 if !a.workDayReached(today: today) {
+                    if a.isPlacementDay {
+                        // a placement day before its date reads as its seat calendar does: «قادم», then when it starts
+                        Text(PlacementLogic.DayWords.upcoming).font(.wathb(16, .bold)).foregroundStyle(Brand.primary)
+                        Text(PlacementLogic.DayWords.upcomingLine(date: ArabicFormat.date(a.jobWorkDate), time: ArabicFormat.time(a.jobStartTime)))
+                            .font(.wathb(16)).foregroundStyle(Brand.tertiary)
+                    } else {
                     Text("مقبولة — تبدأ \(ArabicFormat.date(a.jobWorkDate)) الساعة \(ArabicFormat.time(a.jobStartTime))")
                         .font(.wathb(16)).foregroundStyle(Brand.tertiary)
+                    }
                 } else {
                     workSection
                 }

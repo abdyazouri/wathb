@@ -205,10 +205,10 @@ private fun Details(p: ProgrammeInfo) {
             DetailLine("مسار التمويل", ProgrammeLabels.fundingPath(p.fundingPath))
             if (p.fundingPath != "FUND") p.payerDisplay?.let { DetailLine("من يدفع للمنشآت", it) }
             p.cancelledOn?.let { DetailLine("أُلغي", formatArabicDate(it)) }
-            DetailLine("الأجر المرجعي", p.referenceDailyWage.display.toArabicNumerals())
-            DetailLine("حصة الدعم لليوم", p.supportPerDay.display.toArabicNumerals())
+            DetailLine("الأجر المرجعي", p.referenceDailyWage.amount.toShekels())
+            DetailLine("حصة الدعم لليوم", p.supportPerDay.amount.toShekels())
             DetailLine("أيام التشغيل", "${p.operatingDaysPerWeek.toArabic()} في الأسبوع")
-            DetailLine("الميزانية", p.supportBudget.display.toArabicNumerals())
+            DetailLine("الميزانية", p.supportBudget.amount.toShekels())
             DetailLine("الأهلية", p.eligibilityDisplay)
             DetailLine("طريقة دفع الحصة", p.sharePaymentMethod)
         }

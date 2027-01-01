@@ -138,10 +138,10 @@ struct ProgrammeDetailView: View {
             DetailRow(label: "مسار التمويل", value: ProgrammeLabels.fundingPath(p.fundingPath))
             if p.fundingPath != "FUND", let payer = p.payerDisplay { DetailRow(label: "من يدفع للمنشآت", value: payer) }
             if let cancelled = p.cancelledOn { DetailRow(label: "أُلغي", value: ArabicFormat.date(cancelled)) }
-            DetailRow(label: "الأجر المرجعي", value: p.referenceDailyWage.display)
-            DetailRow(label: "حصة الدعم لليوم", value: p.supportPerDay.display)
+            DetailRow(label: "الأجر المرجعي", value: p.referenceDailyWage.amount.shekels)
+            DetailRow(label: "حصة الدعم لليوم", value: p.supportPerDay.amount.shekels)
             DetailRow(label: "أيام التشغيل", value: "\(p.operatingDaysPerWeek.arabic) في الأسبوع")
-            DetailRow(label: "الميزانية", value: p.supportBudget.display)
+            DetailRow(label: "الميزانية", value: p.supportBudget.amount.shekels)
             DetailRow(label: "الأهلية", value: p.eligibilityDisplay)
             DetailRow(label: "طريقة دفع الحصة", value: p.sharePaymentMethod)
         }

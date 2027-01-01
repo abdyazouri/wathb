@@ -225,6 +225,10 @@ class AdminReportResolveView(APIView):
             elif action == ReportAction.CANCEL_JOB:
                 if report.target_type != ReportTarget.JOB:
                     return Response({"detail": "هذا البلاغ ليس عن فرصة عمل."}, status=status.HTTP_400_BAD_REQUEST)
+                from placements.days import refused
+                refusal = refused(report.job, request.user.role)  # a generated placement day: never cancelled one by one
+                if refusal is not None:
+                    return refusal
                 if not report.job.can_transition_to(JobListingStatus.CANCELLED):
                     return Response({"detail": f"لا يمكن إلغاء فرصة عمل حالتها «{report.job.get_status_display()}»."},
                                     status=status.HTTP_400_BAD_REQUEST)
