@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yawmiyati.app.ui.components.ConfirmCancelDialog
@@ -240,6 +241,17 @@ fun WorkerAssignmentDetailScreen(
                                 val current = assignment
                                 // The work section (check-in, «أتممت يوم عملي واطلب أجري») opens on the work day.
                             if (current != null && !current.workDayReached(now.toLocalDate())) {
+                                    if (current.isPlacementDay) {
+                                        // a placement day before its date reads as its seat calendar does: «قادم», then when it starts
+                                        Text(PlacementLogic.DayWords.UPCOMING, style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            PlacementLogic.DayWords.upcomingLine(formatArabicDate(current.jobWorkDate.orEmpty()),
+                                                formatArabicTime(current.jobStartTime.orEmpty())),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    } else
                                     Text(
                                         "مقبولة — تبدأ ${formatArabicDate(current.jobWorkDate.orEmpty())} " +
                                             "الساعة ${formatArabicTime(current.jobStartTime.orEmpty())}",
@@ -352,6 +364,11 @@ fun WorkerAssignmentDetailScreen(
                     }
                 }
     
+                // A placement day is never cancelled one by one: the seat's exits instead (the server refuses the cancel).
+                val placementTask = assignment?.takeIf { it.isPlacementDay }
+                if (placementTask != null) {
+                    if (placementTask.canWorkerCancel(now.toLocalDate())) Muted(PlacementLogic.DayWords.NO_CANCEL_WORKER)
+                } else
                 // Cancel: accepted, and only before the work day (the server refuses after).
                 if (assignment?.canWorkerCancel(now.toLocalDate()) ?: (status == "ACCEPTED")) {
                     OutlinedButton(

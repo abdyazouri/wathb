@@ -143,11 +143,16 @@ class PlacementLogicTest {
         assertEquals("أتمّ", PlacementLogic.dayHeading(attended = true, completionStatus = "SUBMITTED"))
         assertEquals("مسجَّل", PlacementLogic.dayHeading(attended = true, completionStatus = "CONFIRMED"))
         val words = listOf(PlacementLogic.DayWords.TITLE, PlacementLogic.DayWords.STATUS, PlacementLogic.DayWords.FINISH, PlacementLogic.DayWords.HOST,
-            PlacementLogic.DayWords.REQUEST, PlacementLogic.DayWords.SENT, PlacementLogic.DayWords.SENT_TOAST, PlacementLogic.DayWords.HOST_CARD)
+            PlacementLogic.DayWords.REQUEST, PlacementLogic.DayWords.SENT, PlacementLogic.DayWords.SENT_TOAST, PlacementLogic.DayWords.HOST_CARD,
+            PlacementLogic.DayWords.UPCOMING, PlacementLogic.DayWords.NO_CANCEL_WORKER, PlacementLogic.DayWords.NO_CANCEL_HOST,
+            PlacementLogic.DayWords.upcomingLine("٢ يناير ٢٠٢٧", "٨:٠٠ صباحًا"))
         val dailyWords = listOf(listOf("صاحب", "العمل").joinToString(" "), "المهمة", "\u2014", "أجرك")  // the daily screen's words and its dash
         for (w in words) for (d in dailyWords) assertFalse("$w holds $d", w.contains(d))
         assertTrue(PlacementLogic.DayWords.REQUEST.contains("يُدفع أجره مع الفترة"))
         assertTrue(PlacementLogic.DayWords.HOST_CARD.contains("ويطلب تأكيده"))
+        assertEquals("يبدأ ٢ يناير ٢٠٢٧ الساعة ٨:٠٠ صباحًا", PlacementLogic.DayWords.upcomingLine("٢ يناير ٢٠٢٧", "٨:٠٠ صباحًا"))
+        assertTrue(PlacementLogic.DayWords.NO_CANCEL_WORKER.contains("«الانسحاب من المقعد»"))
+        assertTrue(PlacementLogic.DayWords.NO_CANCEL_HOST.contains("«طلب إنهاء المقعد»"))
     }
 
     @Test fun `the programme's name is never prefixed twice`() {
