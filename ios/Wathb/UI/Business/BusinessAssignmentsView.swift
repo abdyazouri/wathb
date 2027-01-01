@@ -11,8 +11,11 @@ final class BusinessTaskActions {
     func complete(_ a: Assignment, nav: BusinessNav, reload: @escaping () async -> Void) {
         run(reload) {
             let done = try await API.businessComplete(a.id)
-            // A generated day of a placement is paid by period from the seat, never from «تحويل الأجر».
-            if let wage = done.wageObligationId, !done.isPlacementDay { nav.open(.payment(wage)) } else { self.toast = done.isPlacementDay ? "سُجِّل اليوم، ويُدفع أجره مع الفترة" : "تم تأكيد إتمام العمل" }
+            // A generated day of a placement is paid by period from the seat, never from «تحويل الأجر»; the host's own
+            // record of it is a request the worker confirms.
+            if let wage = done.wageObligationId, !done.isPlacementDay { nav.open(.payment(wage)) } else if done.isPlacementDay {
+                self.toast = done.completionStatus == "SUBMITTED" ? PlacementLogic.DayWords.hostRecordToast : "سُجِّل اليوم، ويُدفع أجره مع الفترة"
+            } else { self.toast = "تم تأكيد إتمام العمل" }
         }
     }
 
@@ -105,7 +108,9 @@ struct BusinessTaskCard: View {
                     HStack(alignment: .top) {
                         Text(a.jobTitle).font(.wathb(17, .medium))
                         Spacer()
+                        if a.isPlacementDay, let day = a.placements { StatusBadge(text: day.stateDisplay, color: Brand.primary) } else {
                         StatusBadge(text: StatusLabels.label(StatusLabels.assignment, a.status), color: businessTaskColor(a.status))
+                        }
                     }
                     Text("العامل: \(a.workerPhone.localPhone)").font(.wathb(14)).foregroundStyle(Brand.muted)
                     if let d = a.jobWorkDate, !d.isEmpty {
@@ -141,7 +146,10 @@ struct BusinessTaskActionsView: View {
         let active = ["ACCEPTED", "ACTIVE"].contains(a.status)
         let workerAsked = a.completionStatus == "SUBMITTED" && a.completionRequestedByWorker == true
         Group {
-            if active && workerAsked {
+            if a.isPlacementDay {
+                // a placement day reads its seat calendar's state, and is never recorded by the host alone
+                placementDay
+            } else if active && workerAsked {
                 // The worker pressed «أتممت يوم عملي واطلب أجري».
                 Note(text: a.isPlacementDay ? PlacementLogic.DayWords.hostCard
                      : AppRules.text("completion_submitted_business", "أتمّ العامل يوم العمل ويطلب أجره. إن لم ترد خلال ٢٤ ساعة يتأكد الإتمام تلقائيًا."))
@@ -169,12 +177,37 @@ struct BusinessTaskActionsView: View {
                 Text("✓ تم تأكيد إتمام العمل").font(.wathb(13)).foregroundStyle(Brand.muted)
             }
         }
-        .alert("تأكيد إتمام العمل", isPresented: $confirmComplete) {
-            Button("تأكيد") { actions.complete(a, nav: nav, reload: reload) }
-            Button("إلغاء", role: .cancel) {}
+        .alert(a.isPlacementDay ? PlacementLogic.DayWords.hostConfirm : "تأكيد إتمام العمل", isPresented: $confirmComplete) {
+            Button(a.isPlacementDay ? PlacementLogic.DayWords.hostConfirm : "تأكيد") { actions.complete(a, nav: nav, reload: reload) }
+            Button(a.isPlacementDay ? "تراجع" : "إلغاء", role: .cancel) {}
         } message: {
-            Text(a.isPlacementDay ? "يُسجَّل اليوم ويُدفع أجره مع أجر الفترة من صفحة المقعد."
+            Text(a.isPlacementDay ? PlacementLogic.DayWords.hostRecordDialog
                  : "سيتم تأكيد إتمام العمل ويصبح الأجر مستحقًا اليوم، ثم تفتح شاشة «تحويل الأجر».")
+        }
+    }
+
+    /// The seat calendar's state decides what the host may press (PlacementLogic.hostDayAction).
+    @ViewBuilder private var placementDay: some View {
+        let action = PlacementLogic.hostDayAction(state: a.placements?.state, completionStatus: a.completionStatus,
+                                                  requestedByWorker: a.completionRequestedByWorker,
+                                                  isWorkDay: a.jobWorkDate.map { String($0.prefix(10)) } == Gaza.today(),
+                                                  assignmentStatus: a.status)
+        switch action {
+        case .record:
+            LoadingButton(title: PlacementLogic.DayWords.hostConfirm, loading: actions.busy) { confirmComplete = true }
+        case .confirm:
+            Note(text: PlacementLogic.DayWords.hostCard)
+            HStack(spacing: 8) {
+                Button(PlacementLogic.DayWords.hostConfirm) { actions.complete(a, nav: nav, reload: reload) }.buttonStyle(PrimaryButtonStyle())
+                Button("لم يتم العمل") { notDone = true }.buttonStyle(OutlineButtonStyle(color: Brand.error))
+            }
+            .disabled(actions.busy)
+        case .waitingWorker: Text(PlacementLogic.DayWords.hostWaiting).font(.wathb(14)).foregroundStyle(Brand.muted)
+        case .recorded: Text(PlacementLogic.DayWords.hostRecordedDone).font(.wathb(14)).foregroundStyle(Brand.tertiary)
+        case .absent: Text(PlacementLogic.DayWords.hostAbsent).font(.wathb(14)).foregroundStyle(Brand.error)
+        case .excused: Text(PlacementLogic.DayWords.hostExcused).font(.wathb(14)).foregroundStyle(Brand.muted)
+        case .disputed: Text(PlacementLogic.DayWords.disputed).font(.wathb(14)).foregroundStyle(Brand.error)
+        case .none: EmptyView()
         }
     }
 }
@@ -268,8 +301,9 @@ struct BusinessAssignmentDetailView: View {
                 .card()
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("حالة المهمة").font(.wathb(13, .medium)).foregroundStyle(Brand.muted)
+                    Text(a.isPlacementDay ? PlacementLogic.DayWords.status : "حالة المهمة").font(.wathb(13, .medium)).foregroundStyle(Brand.muted)
                     Text(a.jobTitle).font(.wathb(17, .bold))
+                    if a.isPlacementDay, let day = a.placements { StatusBadge(text: day.stateDisplay, color: Brand.primary) }
                     if let d = a.jobWorkDate, let s = a.jobStartTime, let e = a.jobEndTime {
                         Text("\(ArabicFormat.date(d)) · \(ArabicFormat.time(s)) – \(ArabicFormat.time(e))")
                             .font(.wathb(14)).foregroundStyle(Brand.muted)

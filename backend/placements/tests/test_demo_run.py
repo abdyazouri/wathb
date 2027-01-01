@@ -219,7 +219,10 @@ class PlacementLifeTests(TestCase):
             task = Assignment.objects.get(job__placement_seat=seat, job__work_date=day)
             self.record(day, task.pk)
             cycle.run(gaza(day, 15))
-        self.run_cycle_through(days_a[4] + datetime.timedelta(days=1), self.month_b)
+        # through the last day of the month, then the morning of the first: the period closes, the day of the first is
+        # generated but its hours have not ended (the worker records it in step 11; an absent day is never recorded)
+        self.run_cycle_through(days_a[4] + datetime.timedelta(days=1), self.month_b - datetime.timedelta(days=1))
+        cycle.run(gaza(self.month_b, 7))
         pay1 = PeriodPay.objects.get(seat=seat, period_start=self.month_a)
         self.assertEqual((pay1.status, pay1.days.count(), pay1.total_amount, pay1.due_date),
                          (PeriodPayStatus.DUE, 4, 4 * WAGE, self.end_a + datetime.timedelta(days=3)))

@@ -196,10 +196,17 @@ fun BusinessAssignmentDetailScreen(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            "حالة المهمة",
+                            if (loaded?.isPlacementDay == true) PlacementLogic.DayWords.STATUS else "حالة المهمة",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val placementTask = loaded?.takeIf { it.isPlacementDay }
+                        if (placementTask != null) {
+                            placementTask.placements?.let { PlacementDayBadge(it.stateDisplay) }
+                            PlacementDayHostSection(placementTask, isActionLoading,
+                                onComplete = { viewModel.businessComplete(assignmentId) },
+                                onNotDone = { category, notes -> viewModel.disputeCompletion(assignmentId, category, notes) })
+                        } else
                         when (currentStatus) {
                             "OFFERED" -> {
                                 Text("بانتظار قبول العامل", style = MaterialTheme.typography.bodyLarge)

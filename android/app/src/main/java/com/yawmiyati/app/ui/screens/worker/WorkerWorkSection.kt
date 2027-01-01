@@ -54,6 +54,9 @@ fun WorkerWorkSection(
     finishLabel: String = DEFAULT_FINISH_LABEL,
     /** A generated day of a placement seat: the day's words and the seat calendar's state, never the daily text. */
     placementDay: Boolean = false,
+    /** The server's `placements.state` and its label: an absent or excused day offers nothing to press. */
+    dayState: String? = null,
+    dayStateDisplay: String? = null,
 ) {
     var showFinishDialog by remember { mutableStateOf(false) }
     val records = (attendanceState as? WorkerAttendanceUiState.Success)?.records.orEmpty()
@@ -74,7 +77,8 @@ fun WorkerWorkSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // a placement day reads as its seat calendar does («قادم», «حضر», «أتمّ», «مسجَّل»); a daily task «العمل جارٍ»
-        val heading = if (placementDay) PlacementLogic.dayHeading(records.isNotEmpty(), completion?.status) else "العمل جارٍ"
+        val closed = placementDay && PlacementLogic.dayClosed(dayState)  // «غائب» / «غائب بعذر»: nothing to press
+        val heading = if (placementDay) (if (closed) dayStateDisplay.orEmpty() else PlacementLogic.dayHeading(records.isNotEmpty(), completion?.status)) else "العمل جارٍ"
         Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary)
 
@@ -86,7 +90,8 @@ fun WorkerWorkSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val checkedInToday = records.any { it.workDate.take(10) == today }
-        if (!checkedInToday && completion == null && attendanceState !is WorkerAttendanceUiState.Loading) {
+        if (closed) Text(PlacementLogic.DayWords.WORKER_ABSENT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        if (!closed && !checkedInToday && completion == null && attendanceState !is WorkerAttendanceUiState.Loading) {
             OutlinedButton(onClick = onCheckIn, enabled = !isLoading, modifier = Modifier.fillMaxWidth()) {
                 Text("سجّل حضوري اليوم")
             }
@@ -97,6 +102,7 @@ fun WorkerWorkSection(
         // ── Finishing the job ──
         Text(if (placementDay) PlacementLogic.DayWords.FINISH else "إنهاء المهمة", style = MaterialTheme.typography.labelLarge)
         when {
+            closed -> Unit
             completionState is WorkerCompletionUiState.Loading -> Unit
             completionState is WorkerCompletionUiState.Error ->
                 Text(completionState.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

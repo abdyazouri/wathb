@@ -205,7 +205,7 @@ def _loose_wages():
     from programmes.models import Programme
     from wages.models import WageObligation
     jobs = {j.pk: j for j in JobListing.objects.filter(placement_seat__isnull=False)}
-    tasks = {t.pk: t for t in Assignment.objects.filter(job_id__in=list(jobs))}
+    tasks = {t.pk: t for t in Assignment.objects.filter(job_id__in=list(jobs), placement_absence__isnull=True)}
     wages = list(WageObligation.objects.filter(assignment_id__in=list(tasks), period_pay_day__isnull=True)
                  .exclude(status__in=["VERIFIED_PAID", "CANCELLED"]))
     seats = {s.pk: s for s in PlacementSeat.objects.filter(pk__in={jobs[tasks[w.assignment_id].job_id].placement_seat_id

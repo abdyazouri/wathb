@@ -15,7 +15,7 @@ from assignments.models import Assignment
 from audit.models import AuditEvent
 from fund.models import DailyPayment, Donation, PoolEntry
 from jobs.models import JobListing
-from placements import demo_seed
+from placements import absence, demo_seed
 from placements.models import (ExtensionStatus, PayExtensionRequest, PeriodPay, PeriodPayStatus, Placement, PlacementAbsence,
                                PlacementApplication, PlacementSeat, PlacementStatus, SeatStatus, TerminationRequest,
                                TerminationRequestStatus)
@@ -29,6 +29,12 @@ ON = dict(PLACEMENTS_ENABLED=True, ELIGIBILITY_HASH_KEY=HASH_KEY, DEMO_MODE=True
 TODAY = datetime.date(2026, 12, 31)  # a Thursday, late in the month: every state of the story is reachable
 
 
+def _sample_task_ids():
+    """The sample programme's tasks as flat id steps (a four-table join crawls on the never-analysed test database)."""
+    job_ids = list(JobListing.objects.filter(programme__name=sample_seed.PROGRAMME).values_list("pk", flat=True))
+    return list(Assignment.objects.filter(job_id__in=job_ids).values_list("pk", flat=True))
+
+
 def snapshot():
     """Everything the seed must not touch: the rows of the other programmes and every money row."""
     return {
@@ -37,7 +43,7 @@ def snapshot():
         "support_payments": SupportPayment.objects.count(), "statement_lines": StatementLine.objects.count(),
         "weekly_statements": WeeklyStatement.objects.count(), "daily_payments": DailyPayment.objects.count(),
         "donations": Donation.objects.count(), "pool": PoolEntry.objects.count(),
-        "sample_wages": sorted(WageObligation.objects.filter(assignment__job__programme__name=sample_seed.PROGRAMME)
+        "sample_wages": sorted(WageObligation.objects.filter(assignment_id__in=_sample_task_ids())
                                .values_list("pk", "status", "proof_level")),
     }
 
@@ -206,6 +212,10 @@ class DemoSeedTests(TestCase):
         self.assertIsNone(summary(self.sample)["placements"])
 
     # ── what it leaves alone, and running twice ─────────────────────────────
+
+    def test_no_generated_day_is_both_absent_and_recorded(self):
+        """The repair check (docs/PLACEMENTS.md, section 9): an absent day never holds a completion or a wage."""
+        self.assertEqual(absence.inconsistent_days(), [])
 
     def test_touches_nothing_else_and_runs_once(self):
         self.assertEqual(snapshot(), self.before)

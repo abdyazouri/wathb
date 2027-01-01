@@ -363,6 +363,14 @@ data class AssignmentResponse(
     @SerializedName("placement_seat_id") val placementSeatId: Int? = null,
     /** «أتممت يوم عملي» on a placement day, «أتممت يوم عملي واطلب أجري» on an ordinary one; null from older servers. */
     @SerializedName("completion_label") val completionLabel: String? = null,
+    /** A placement day's state as the seat calendar shows it (UPCOMING, ATTENDED, DONE, RECORDED, VERIFIED, ABSENT, EXCUSED). */
+    val placements: PlacementDayInfo? = null,
+)
+
+/** The `placements` object of a generated day's assignment JSON (docs/PLACEMENTS.md, section 9). */
+data class PlacementDayInfo(
+    val state: String,
+    @SerializedName("state_display") val stateDisplay: String,
 )
 
 // Sent by business when acting on a job application

@@ -145,6 +145,9 @@ class PlacementLogicTest {
         val words = listOf(PlacementLogic.DayWords.TITLE, PlacementLogic.DayWords.STATUS, PlacementLogic.DayWords.FINISH, PlacementLogic.DayWords.HOST,
             PlacementLogic.DayWords.REQUEST, PlacementLogic.DayWords.SENT, PlacementLogic.DayWords.SENT_TOAST, PlacementLogic.DayWords.HOST_CARD,
             PlacementLogic.DayWords.UPCOMING, PlacementLogic.DayWords.NO_CANCEL_WORKER, PlacementLogic.DayWords.NO_CANCEL_HOST,
+            PlacementLogic.DayWords.HOST_CONFIRM, PlacementLogic.DayWords.HOST_RECORD_DIALOG, PlacementLogic.DayWords.HOST_RECORD_TOAST,
+            PlacementLogic.DayWords.HOST_WAITING, PlacementLogic.DayWords.HOST_RECORDED_DONE, PlacementLogic.DayWords.HOST_ABSENT,
+            PlacementLogic.DayWords.HOST_EXCUSED, PlacementLogic.DayWords.WORKER_ABSENT,
             PlacementLogic.DayWords.upcomingLine("٢ يناير ٢٠٢٧", "٨:٠٠ صباحًا"))
         val dailyWords = listOf(listOf("صاحب", "العمل").joinToString(" "), "المهمة", "\u2014", "أجرك")  // the daily screen's words and its dash
         for (w in words) for (d in dailyWords) assertFalse("$w holds $d", w.contains(d))
@@ -153,6 +156,24 @@ class PlacementLogicTest {
         assertEquals("يبدأ ٢ يناير ٢٠٢٧ الساعة ٨:٠٠ صباحًا", PlacementLogic.DayWords.upcomingLine("٢ يناير ٢٠٢٧", "٨:٠٠ صباحًا"))
         assertTrue(PlacementLogic.DayWords.NO_CANCEL_WORKER.contains("«الانسحاب من المقعد»"))
         assertTrue(PlacementLogic.DayWords.NO_CANCEL_HOST.contains("«طلب إنهاء المقعد»"))
+    }
+
+    @Test fun `the host's card of a placement day offers a button only where the seat calendar's state allows it`() {
+        val act = PlacementLogic::hostDayAction
+        assertEquals(PlacementLogic.HostDayAction.NONE, act("UPCOMING", null, null, false, "ACCEPTED"))          // before the work date
+        assertEquals(PlacementLogic.HostDayAction.RECORD, act("UPCOMING", null, null, true, "ACCEPTED"))         // the work day: a request the worker confirms
+        assertEquals(PlacementLogic.HostDayAction.RECORD, act("ATTENDED", null, null, true, "ACCEPTED"))
+        assertEquals(PlacementLogic.HostDayAction.NONE, act("ATTENDED", null, null, false, "ACCEPTED"))          // after the day: the cycle, not the host
+        assertEquals(PlacementLogic.HostDayAction.CONFIRM, act("DONE", "SUBMITTED", true, true, "ACTIVE"))
+        assertEquals(PlacementLogic.HostDayAction.WAITING_WORKER, act("DONE", "SUBMITTED", false, true, "ACTIVE"))
+        assertEquals(PlacementLogic.HostDayAction.RECORDED, act("RECORDED", "CONFIRMED", true, false, "COMPLETED"))
+        assertEquals(PlacementLogic.HostDayAction.RECORDED, act("VERIFIED", "CONFIRMED", false, false, "COMPLETED"))
+        assertEquals(PlacementLogic.HostDayAction.ABSENT, act("ABSENT", null, null, true, "ACCEPTED"))
+        assertEquals(PlacementLogic.HostDayAction.EXCUSED, act("EXCUSED", null, null, false, "ACCEPTED"))
+        assertEquals(PlacementLogic.HostDayAction.DISPUTED, act("ATTENDED", "DISPUTED", true, true, "ACTIVE"))
+        assertEquals(PlacementLogic.HostDayAction.NONE, act("UPCOMING", null, null, true, "CANCELLED"))
+        assertTrue(PlacementLogic.dayClosed("ABSENT")); assertTrue(PlacementLogic.dayClosed("EXCUSED")); assertFalse(PlacementLogic.dayClosed("DONE"))
+        assertTrue(PlacementLogic.DayWords.HOST_ABSENT.contains("أن يضيف عذرًا"))
     }
 
     @Test fun `the programme's name is never prefixed twice`() {
