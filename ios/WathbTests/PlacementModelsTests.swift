@@ -74,7 +74,8 @@ final class PlacementModelsTests: XCTestCase {
         let late = PlacementFixtures.periodPay(status: "LATE")
         XCTAssertTrue(late.isLate); XCTAssertTrue(late.payable); XCTAssertFalse(late.canAskExtension)  // too late to ask
         let open = PlacementFixtures.periodPay(status: "OPEN")
-        XCTAssertTrue(open.canAskExtension); XCTAssertFalse(open.payable)
+        XCTAssertFalse(open.canAskExtension); XCTAssertFalse(open.payable)  // a running period: not yet closed, nothing to extend
+        XCTAssertTrue(PlacementFixtures.periodPay(status: "DUE").canAskExtension)
         XCTAssertTrue(PlacementFixtures.periodPay(status: "AWAITING_ACK").awaitsWorker)
     }
 

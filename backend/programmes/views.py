@@ -493,7 +493,7 @@ def dashboard(request, member, programme, ctx):
     now_week = L.current_week(programme, ledger.today)
     per_week = Counter(d.week for d in ledger.days if d.kind == L.VERIFIED)
     peak = max(per_week.values(), default=0) or 1
-    chart = [{"label": f"{t['week']} {fmt.n(i + 1)}", "value": fmt.n(per_week.get(w, 0)),
+    chart = [{"label": fmt.n(i + 1), "value": fmt.n(per_week.get(w, 0)),
               "height": round(per_week.get(w, 0) * 100 / peak), "title": f"{fmt.period(w, w + datetime.timedelta(days=6))}: {fmt.n(per_week.get(w, 0))}"}
              for i, w in enumerate(weeks)]
     other_detail = " · ".join(f"{t['proofs'].get(k, k)} {fmt.n(v)}" for k, v in sorted(c.other_by_proof.items()))

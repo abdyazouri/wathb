@@ -20,6 +20,12 @@ enum ProgrammeLabels {
     static func category(_ v: String) -> String {
         AppRules.labels("category", [:])[v] ?? (v.isEmpty ? "—" : v)
     }
+
+    /// «البناء · من ١ يناير ٢٠٢٧ إلى ٢٨ يناير ٢٠٢٧»: start first whatever the bidi run, and no category when there is none.
+    static func span(category: String, start: String, end: String) -> String {
+        let dates = "من \(ArabicFormat.date(start)) إلى \(ArabicFormat.date(end))"
+        return category.isEmpty ? dates : "\(self.category(category)) · \(dates)"
+    }
     static func kind(_ v: String) -> String { label(kinds, v) }
     static func role(_ v: String) -> String { label(roles, v) }
     static func fundingPath(_ v: String) -> String { label(fundingPaths, v) }

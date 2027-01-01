@@ -43,9 +43,10 @@ finds the programme and changes nothing. It adds only; the /org/ demo programme,
 What it creates, dated from the day it runs (T): one programme «برنامج التشغيل الممتد (مثال)» under the sample
 institution (kind PLACEMENT, list eligibility, the institution pays, monthly periods, 3 grace days, threshold 3),
 two hosts of different kinds (a company and an association), nine listed workers under pseudonyms, four placements
-and nine seats, with every state on the portal: nine verified periods, two awaiting the worker, one disputed, one
-late with its seat paused, one technical extension approved by Wathb, one technical extension rerouted and pending
-with the institution, one pending termination request, two absences (one excused), one withdrawal, one completed
+and nine seats, with every state on the portal: eight verified periods, two awaiting the worker, one disputed, two
+late (one with its seat paused, one on the withdrawn seat), one technical extension approved by Wathb, one technical
+extension rerouted and pending with the institution on that late pay (asked the evening its period closed, rerouted
+the next morning; nobody paid it), one pending termination request, two absences (one excused), one withdrawal, one completed
 placement whose worker then recorded two ordinary days at the same host (the retention count, shown by the portal
 once the programme itself has ended). Every transfer reference starts with `TEST-`; every name says «مثال»; no
 figure in it may be presented as real.
@@ -76,12 +77,12 @@ Passwords are set only in Render's environment, read by the seed, and never writ
 
 | Where | What to see |
 |---|---|
-| Portal, «البداية» or `/org/?programme=<id>` | A second programme in the switcher: «برنامج التشغيل الممتد (مثال)». The dashboard cards: recorded days and verified days as two numbers, seats by status (مكتمل ٣، متوقف: أجر متأخر ١، انسحب ١، مقبول ٢، مقعد معروض ١), one late period pay, one open extension request, one open termination request; the attention list links to each. |
+| Portal, «البداية» or `/org/?programme=<id>` | A second programme in the switcher: «برنامج التشغيل الممتد (مثال)». The dashboard cards: recorded days and verified days as two numbers, seats by status (مكتمل ٣، متوقف: أجر متأخر ١، انسحب ١، مقبول ٢، مقعد معروض ١، نشط ١), two late period pays, one open extension request, one open termination request; the attention list links to each. The admin app's programme summary shows the same day numbers («الأيام المسجَّلة» with its three parts, «أيام خارج المسجَّلة»). |
 | Portal, «فرص العمل الممتدة» | Four placements with their hosts, dates, wage and seats; under each seat its days (generated, attended, recorded), absences and excuses, and each period pay with its status (مدفوع ومؤكَّد، بانتظار تأكيد العامل، متنازَع عليه، متأخر) and extension. |
 | Worker app, the test worker | «مهامي»: the seat «عامل مشتل (مثال)» with its days, today's included whatever the weekday; «أجور الفترات» on the seat screen: the month before last «بانتظار تأكيد العامل» with both buttons, last month «مدفوع ومؤكَّد», this month «الفترة جارية». |
 | Host app | «الأجور»: the test worker's declared period among the periods of the association's seats, in the host's words («سُجِّل الدفع برقم العملية … بانتظار تأكيد العامل»). |
 | Portal, «طلبات الإنهاء» | The pending request on the paused seat, with the absent days; «قبول» / «رفض» for the manager only. |
-| Portal, «طلبات التمديد» | The approved technical request (decided by وَثْب) and the rerouted one pending with the institution. |
+| Portal, «طلبات التمديد» | The approved technical request (decided by وَثْب) and the rerouted one pending with the institution, each dated before its own reroute or decision. |
 | Portal, «كشف الفترة» | Per host and per month: verified days, other-proof days, wages confirmed, support owed. |
 | Portal, «الكشوف» | The weekly ledger: the verified placement days count like any supported day. |
 | Portal, «التقارير» | Per month: recorded versus verified, absences and excuses, late pays, extensions, terminations and withdrawals. |
@@ -105,7 +106,7 @@ iPhone shows the same screens and strings but is unverified (see the top of this
 | 7 | Worker | Open today's day («افتح اليوم»): check in, then «أتممت يوم عملي» (not «واطلب أجري»). | The day shows «حضر» then «أتمّ». No wage buttons on the day. | «المهام» shows the day under «أيام فرص العمل الممتدة», apart from the daily tasks, with «تأكيد إتمام اليوم». | Day log: the recorded / verified column. | |
 | 8 | Host | «تأكيد إتمام اليوم». | The day shows «مسجَّل»; on the day screen the note that its wage is paid with the period, and «أجور الفترات من صفحة المقعد». No «تحويل الأجر» opens. | The toast «سُجِّل اليوم، ويُدفع أجره مع الفترة». «الأجور» does not list the day; the section «أجور فرص العمل الممتدة» shows the period once it closes. | The seat's period pay «الفترة جارية» with one day and its amount. | |
 | 9 | Host | On the paused seat (seeded, late period): «تحويل أجر الفترة» on the period screen, type a `TEST-` transaction number, «حوّلت أجر الفترة». | (Seeded worker, no phone.) | The period becomes «بانتظار تأكيد العامل»; the seat resumes «نشط» from the next day; no day is created for the paused days. | The late pay card goes to zero; the seat shows نشط; «الكشوف» unchanged until the worker confirms. | |
-| 10 | Admin | The rerouted extension is already with the institution. For a fresh technical request: the host asks «طلب تمديد موعد الدفع» with a technical reason on an unpaid period; the admin decides with one call (the apps have no screen for it). | Notification of the request and later of the decision, with the date. | The request shows under the period card with its state. | «طلبات التمديد»: the request, who decides it, the days asked. | Approve or reroute with the API call in section 5. |
+| 10 | Admin | The rerouted extension is already with the institution. For a fresh technical request: the host asks «طلب تمديد موعد الدفع» with a technical reason on a closed period that is due and unpaid (the button exists only there; a running period refuses with «لا يُطلب التمديد قبل إغلاق الفترة»); the admin decides with one call (the apps have no screen for it). | Notification of the request and later of the decision, with the date. | The request shows under the period card with its state. | «طلبات التمديد»: the request, who decides it, the days asked. | Approve or reroute with the API call in section 5. |
 | 11 | Institution | «طلبات التمديد»: «قبول» on the rerouted request (manager only). | Notification «قُبل تمديد موعد الدفع إلى …». | The period's due date moves. | The request shows «مقبول · المؤسسة». | |
 | 12 | Institution | «طلبات الإنهاء»: «قبول» or «رفض» on the pending request. | (Seeded worker.) | Notification to the host. | The seat becomes «أُنهي» on approval, or stays as it was. | |
 | 13 | Worker | On the seeded seat's screen, the period «بانتظار تأكيد العامل» (the month before last, declared by the host): «تأكيد استلام الأجر» through Face ID or fingerprint (or the password), or «أبلغ عن مشكلة في الأجر». | Confirmed: «مدفوع ومؤكَّد», its days «موثّق». Reported: «متنازَع عليه». | «الأجور» shows the period confirmed or disputed. | «فرص العمل الممتدة»: the period in its new state. | On a report, «نزاعات الأجور»: one card for the period (its amount, its days, the status), marked «فرصة عمل ممتدة»; settle with «الدفع تم (الفترة)» or «الدفع لم يتم (الفترة)», never day by day. |

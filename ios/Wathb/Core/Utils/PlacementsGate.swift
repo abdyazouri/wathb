@@ -118,44 +118,71 @@ enum PlacementLogic {
     /// report, the host is told what to record and what the pause means, the admin reads who waits for whom. The
     /// server's sentence (late_message, report_hint) comes first: it is already written for the viewer's role.
     static func periodMessage(_ pp: PeriodPay, viewer: PeriodViewer = .worker) -> String? {
-        let due = ArabicFormat.date(pp.effectiveDueDate)
         let since = (pp.lateSince ?? "").isEmpty ? "" : " منذ \(ArabicFormat.date(pp.lateSince))"
         let reference = (pp.transactionReference ?? "").isEmpty ? "" : " برقم العملية \(pp.transactionReference!.ltrIsolated)"
         let declared = pp.status == "AWAITING_ACK" || pp.status == "DECLARED"
         switch viewer {
         case .worker:
             if pp.isLate, let m = pp.lateMessage, !m.isEmpty { return m }
-            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده (\(due))\(since). أُبلغت المؤسسة ووَثْب، وتوقفت أيام العمل حتى يُسجَّل الدفع." }
+            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده\(since). أُبلغت المؤسسة ووَثْب، وتوقفت أيام العمل حتى يُسجَّل الدفع." }
             if pp.awaitsWorker, let h = pp.reportHint, !h.isEmpty { return h }
             if declared { return "أعلنت الجهة المستضيفة دفع أجر الفترة. أكّد الاستلام مرة واحدة عن الفترة كلها، أو أبلغ إن كان ناقصًا أو لم يصل." }
             switch pp.status {
             case "DISPUTED": return "أبلغت عن مشكلة في أجر هذه الفترة، ويحسمها مشرف وَثْب."
             case "VERIFIED": return "أُكّد استلام أجر هذه الفترة. أيامها الآن موثّقة."
             case "OPEN": return "الفترة جارية: يُجمع أجر أيامها المسجَّلة ويُدفع بعد نهايتها."
-            case "DUE": return "أُغلقت الفترة. موعد الدفع \(due)."
+            case "DUE": return "أُغلقت الفترة، وأجرها مستحق في موعده المذكور أعلاه."
             default: return nil
             }
         case .host:
-            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده (\(due))\(since). المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، والأيام الفائتة أثناء التوقف لا تُحتسب. أُبلغت المؤسسة ووَثْب." }
+            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده\(since). المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، والأيام الفائتة أثناء التوقف لا تُحتسب. أُبلغت المؤسسة ووَثْب." }
             if declared { return "سُجِّل الدفع\(reference). بانتظار تأكيد العامل مرة واحدة عن الفترة كلها." }
             switch pp.status {
             case "DISPUTED": return "أبلغ العامل أن الأجر ناقص أو لم يصل. يحسم مشرف وَثْب نزاع أيام الفترة."
             case "VERIFIED": return "أكّد العامل استلام أجر الفترة. أيامها الآن موثّقة."
             case "OPEN": return "الفترة جارية: يُجمع أجر أيامها المسجَّلة، وتُغلق بعد نهايتها."
-            case "DUE": return "أُغلقت الفترة. حوّل المبلغ كاملًا إلى محفظة العامل وسجّل رقم العملية قبل \(due)."
+            case "DUE": return "أُغلقت الفترة. حوّل المبلغ كاملًا إلى محفظة العامل وسجّل رقم العملية قبل الموعد المذكور أعلاه."
             default: return nil
             }
         case .admin:
-            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده (\(due))\(since). المقعد متوقف حتى تسجّل الجهة المستضيفة الدفع، وأُبلغت المؤسسة." }
+            if pp.isLate { return "تأخر أجر هذه الفترة عن موعده\(since). المقعد متوقف حتى تسجّل الجهة المستضيفة الدفع، وأُبلغت المؤسسة." }
             if declared { return "سجّلت الجهة المستضيفة الدفع\(reference)، وبانتظار تأكيد العامل مرة واحدة عن الفترة كلها." }
             switch pp.status {
             case "DISPUTED": return "أبلغ العامل عن مشكلة في أجر الفترة. يُحسم النزاع عن أيام الفترة كلها من «نزاعات الأجور»."
             case "VERIFIED": return "أكّد العامل استلام أجر الفترة. أيامها موثّقة."
             case "OPEN": return "الفترة جارية لدى الجهة المستضيفة، وتُغلق بعد نهايتها."
-            case "DUE": return "أُغلقت الفترة، وموعد دفعها \(due)."
+            case "DUE": return "أُغلقت الفترة، وأجرها مستحق لدى الجهة المستضيفة في الموعد المذكور أعلاه."
             default: return nil
             }
         }
+    }
+
+    // MARK: a generated day, on the worker's day screen
+
+    /// The words of a placement day; the daily screen keeps its own words, never changed there.
+    enum DayWords {
+        static let title = "يوم العمل"
+        static let status = "حالة اليوم"
+        static let finish = "إتمام اليوم"
+        static let host = "الجهة المستضيفة"
+        static let byHost = "(سجّلته الجهة المستضيفة)"
+        static let request = "سيصل طلب تأكيد يومك إلى الجهة المستضيفة. إن لم ترد خلال ٢٤ ساعة يُسجَّل اليوم تلقائيًا، ويُدفع أجره مع الفترة."
+        static let sent = "✓ أرسلت طلب تأكيد يومك. بانتظار الجهة المستضيفة، ويُسجَّل تلقائيًا بعد ٢٤ ساعة إن لم ترد."
+        static let sentToast = "أُرسل طلب تأكيد اليوم"
+        static let hostRecorded = "سجّلت الجهة المستضيفة إتمام اليوم. هل هذا صحيح؟"
+        static let recorded = "✓ سُجِّل اليوم."
+        static let disputed = "اعتُرض على إتمام اليوم، والنزاع لدى مشرف وَثْب."
+        static let hostCard = "أتمّ العامل يوم العمل ويطلب تأكيده. إن لم ترد خلال ٢٤ ساعة يُسجَّل اليوم تلقائيًا."
+        static let all = [title, status, finish, host, byHost, request, sent, sentToast, hostRecorded, recorded, disputed, hostCard]
+    }
+
+    /// The day screen's heading on a placement day, the same state the seat's calendar shows for the same day: «قادم»
+    /// until the worker checks in, «حضر» after, «أتمّ» once the day is marked done, «مسجَّل» once the host confirmed it.
+    /// It changes nothing about when check-in is allowed.
+    static func dayHeading(attended: Bool, completionStatus: String?) -> String {
+        if completionStatus == "CONFIRMED" { return "مسجَّل" }
+        if completionStatus == "SUBMITTED" { return "أتمّ" }
+        return attended ? "حضر" : "قادم"
     }
 
     /// «قررته المؤسسة» or «قرره مشرف وَثْب»: who decided an extension, with the right agreement.

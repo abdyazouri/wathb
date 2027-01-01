@@ -173,11 +173,15 @@ struct WageRequestStatus: View {
         switch assignment.completionStatus {
         case "SUBMITTED":
             if byWorker {
+                if assignment.isPlacementDay { Text(PlacementLogic.DayWords.sent).font(.wathb(15)).foregroundStyle(Brand.tertiary) } else {
                 Text(AppRules.text("completion_sent_worker", "✓ أرسلت طلب أجرك. بانتظار صاحب العمل، ويتأكد تلقائيًا بعد ٢٤ ساعة."))
                     .font(.wathb(15)).foregroundStyle(Brand.tertiary)
+                }
             } else {
+                if assignment.isPlacementDay { Text(PlacementLogic.DayWords.hostRecorded).font(.wathb(15)).foregroundStyle(Brand.primary) } else {
                 Text("سجّل صاحب العمل إتمام العمل — أكّده أو اعترض من صفحة المهمة.")
                     .font(.wathb(15)).foregroundStyle(Brand.primary)
+                }
             }
         case "DISPUTED":
             Text(byWorker ? "قال صاحب العمل إن العمل لم يتم، والنزاع لدى مشرف وَثْب."

@@ -56,7 +56,33 @@ enum DemoBanner {
     }
 }
 
+/// A page sheet is presented outside the app window's root controller, so the strip can cover its first points (about
+/// ten on a large detent): this gives the presented controller the overlap as a top inset once it is on screen, and
+/// nothing when the sheet sits lower (a medium detent) or outside the Demo build.
+struct DemoSheetInset: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            guard DemoBanner.isOn, let window = view.window else { return }
+            var sheet: UIViewController = self
+            while let parent = sheet.parent { sheet = parent }  // the sheet's own hosting controller
+            guard sheet.presentingViewController != nil else { return }
+            let top = sheet.view.convert(CGPoint.zero, to: window).y
+            let overlap = max(0, window.safeAreaInsets.top + DemoBanner.height - top)
+            if abs(sheet.additionalSafeAreaInsets.top - overlap) > 0.5 { sheet.additionalSafeAreaInsets.top = overlap }
+        }
+    }
+}
+
 extension View {
+    /// On a sheet's root: its content starts below the demo strip (nothing outside the Demo build).
+    @ViewBuilder func demoSheetInset() -> some View {
+        if DemoBanner.isOn { background(DemoSheetInset().frame(width: 0, height: 0)) } else { self }
+    }
+
     /// Installs the strip and keeps its height free at the top in the Demo build (through the window's safe area,
     /// see DemoBanner); nothing in the others.
     @ViewBuilder func demoBannerSpace() -> some View {

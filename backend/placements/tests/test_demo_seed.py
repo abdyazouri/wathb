@@ -126,14 +126,13 @@ class DemoSeedTests(TestCase):
     def test_period_pays_extensions_absences_and_the_termination_request(self):
         pays = PeriodPay.objects.filter(seat__placement__programme=self.programme)
         statuses = sorted(pays.values_list("status", flat=True))
-        self.assertEqual(statuses.count(PeriodPayStatus.VERIFIED), 9)
+        self.assertEqual(statuses.count(PeriodPayStatus.VERIFIED), 8)
         self.assertEqual(statuses.count(PeriodPayStatus.AWAITING_ACK), 2)  # 1b's M-2 and the test worker's M-2
         self.assertEqual(statuses.count(PeriodPayStatus.DISPUTED), 1)
-        self.assertEqual(statuses.count(PeriodPayStatus.LATE), 1)
-        self.assertEqual(statuses.count(PeriodPayStatus.OPEN), 2)  # 2b's current month (with the rerouted request) and 4a's
-        late = pays.get(status=PeriodPayStatus.LATE)
-        self.assertEqual((late.seat, late.seat.status, late.late_since), (self.seat("2a"), SeatStatus.PAUSED_UNPAID,
-                                                                           self.plan.e2 + datetime.timedelta(days=4)))
+        self.assertEqual(statuses.count(PeriodPayStatus.LATE), 2)  # 2a's M-2 (seat paused) and 2b's M-1 (the rerouted request)
+        self.assertEqual(statuses.count(PeriodPayStatus.OPEN), 2)  # 2b's days of this month before the pause, and 4a's
+        late = pays.get(status=PeriodPayStatus.LATE, seat=self.seat("2a"))
+        self.assertEqual((late.seat.status, late.late_since), (SeatStatus.PAUSED_UNPAID, self.plan.e2 + datetime.timedelta(days=4)))
         self.assertEqual(set(pays.filter(status=PeriodPayStatus.AWAITING_ACK).values_list("seat", flat=True)), {self.seat("1b").pk, self.seat("4a").pk})
         disputed = pays.get(status=PeriodPayStatus.DISPUTED)
         self.assertEqual(disputed.seat, self.seat("1c"))
@@ -153,6 +152,15 @@ class DemoSeedTests(TestCase):
         self.assertEqual(approved.period_pay.extended_until, approved.requested_until)
         rerouted = requests.get(status=ExtensionStatus.REROUTED)
         self.assertEqual((rerouted.technical, rerouted.decider, rerouted.period_pay.seat), (True, "INSTITUTION", self.seat("2b")))
+        self.assertEqual((rerouted.period_pay.period_start, rerouted.period_pay.status), (self.plan.m1, PeriodPayStatus.LATE))
+        # every request is dated inside the story, before its own decision (never at build time)
+        from placements.days import gaza_date
+        self.assertEqual(gaza_date(approved.created_at), self.plan.m2 + datetime.timedelta(days=1))
+        self.assertLess(approved.created_at, approved.decided_at)
+        self.assertLess(gaza_date(approved.created_at), gaza_date(approved.decided_at))
+        self.assertEqual(gaza_date(rerouted.created_at), self.plan.m0)
+        self.assertLess(gaza_date(rerouted.created_at), gaza_date(rerouted.rerouted_at))
+        self.assertEqual(gaza_date(TerminationRequest.objects.get(seat=self.seat("2a")).created_at), self.plan.e2 + datetime.timedelta(days=4))  # the termination request too
         # absences: three or more unexcused in a row on 2a (the termination request), two on 2b with one excused
         self.assertEqual(TerminationRequest.objects.filter(seat__placement__programme=self.programme).count(), 1)
         req = TerminationRequest.objects.get(seat=self.seat("2a"))
@@ -171,6 +179,26 @@ class DemoSeedTests(TestCase):
         before = sorted(PP.objects.filter(seat__placement__programme=self.programme).values_list("pk", "status"))
         periods.tick(demo_seed.gaza(TODAY, 9))
         self.assertEqual(before, sorted(PP.objects.filter(seat__placement__programme=self.programme).values_list("pk", "status")))
+
+    def test_the_admin_summary_and_the_portal_dashboard_count_the_same_days(self):
+        """The admin app's «قيد الانتظار» card is the portal's recorded days (unpaid + awaiting + disputed), with the
+        absent, excused and not-yet-recorded days apart; never the ledger's pending that adds the absences."""
+        from placements import portal, reporting
+        from programmes.summary import summary
+        with mock.patch("django.utils.timezone.now", return_value=demo_seed.gaza(TODAY, 12)):
+            s = summary(self.programme)
+            n = reporting.dashboard_numbers(self.programme)
+            b = portal.recorded_breakdown(self.programme)
+        p = s["placements"]  # under the additive key an unaware client ignores (docs/PLACEMENTS_ISOLATION.md)
+        self.assertEqual(p["recorded"], n["recorded"])
+        self.assertEqual(p["recorded"], b["unpaid"] + b["awaiting"] + b["disputed"])
+        self.assertEqual((p["unpaid"], p["awaiting"], p["disputed"]), (b["unpaid"], b["awaiting"], b["disputed"]))
+        self.assertEqual((p["absent"], p["excused"], p["open"]), (n["absent"], n["excused"], n["open"]))
+        self.assertEqual(p["outside"], n["absent"] + n["excused"] + n["open"])
+        self.assertEqual((s["days"]["pending"], s["days"]["awaiting_ack"], s["days"]["open_dispute"]), (n["recorded"], b["awaiting"], b["disputed"]))
+        self.assertGreater(p["unpaid"], 0)
+        # an ordinary programme carries no placement block and keeps the ledger's pending
+        self.assertIsNone(summary(self.sample)["placements"])
 
     # ── what it leaves alone, and running twice ─────────────────────────────
 
@@ -275,5 +303,6 @@ class DemoSeedEarlyMonthTests(TestCase):
         self.assertGreaterEqual(pays.filter(status=PeriodPayStatus.VERIFIED).count(), 7)
         rerouted = PayExtensionRequest.objects.get(status=ExtensionStatus.REROUTED, period_pay__seat__placement__programme=programme)
         self.assertLessEqual(today, rerouted.period_pay.effective_due_date)
+        self.assertEqual(rerouted.period_pay.status, PeriodPayStatus.DUE)  # asked on a closed, due period
         self.assertEqual(PlacementSeat.objects.filter(placement__programme=programme).count(), 9)
         self.assertEqual(TerminationRequest.objects.filter(seat__placement__programme=programme, status="PENDING").count(), 1)

@@ -121,13 +121,14 @@ fun formatArabicDayMonth(isoDate: String): String {
 fun String.toArabicAmountDisplay(): String = replace("ILS", "₪").toArabicNumerals()
 
 private const val NBSP = '\u00A0'
-private const val ARABIC_THOUSANDS = "\u066C"  // «٬»
-private const val ARABIC_DECIMAL = "\u066B"    // «٫»
+// The app's font (Thmanyah Sans) has no glyph for «٬» (U+066C) or «٫» (U+066B): the system fallback drew them with a
+// gap («٢ ,٠١٥»). The plain comma and point, which the font carries, sit tight between Arabic-Indic digits.
+private const val ARABIC_THOUSANDS = ","
+private const val ARABIC_DECIMAL = "."
 
 /**
- * The app's one money formatter from agorot: "١٬١٢٠ ₪", "١٬٢٥٠٫٥٠ ₪", "٨٠ ₪" (the same text the server writes for its
- * grouped Arabic amounts). Thousands are separated, whole amounts carry no fraction, and the shekel sign is attached
- * with a no-break space so it never wraps alone.
+ * The app's one money formatter from agorot: "١,١٢٠ ₪", "١,٢٥٠.٥٠ ₪", "٨٠ ₪". Thousands are separated, whole amounts
+ * carry no fraction, and the shekel sign is attached with a no-break space so it never wraps alone.
  */
 fun Long.toShekels(): String {
     val sign = if (this < 0) "-" else ""

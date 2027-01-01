@@ -122,7 +122,15 @@ data class ProgrammeSummary(
     val budget: Budget,
     val weeks: List<Week>,
     val attention: Attention,
+    /** A placement programme only: the portal dashboard's day numbers (recorded = unpaid + awaiting + disputed). */
+    val placements: PlacementDays? = null,
 ) {
+    data class PlacementDays(
+        val recorded: Int = 0, val unpaid: Int = 0, val awaiting: Int = 0, val disputed: Int = 0,
+        val verified: Int = 0, @SerializedName("other_proof") val otherProof: Int = 0,
+        val absent: Int = 0, val excused: Int = 0, val open: Int = 0, val outside: Int = 0,
+    )
+
     data class Days(
         val total: Int,
         val verified: Int,

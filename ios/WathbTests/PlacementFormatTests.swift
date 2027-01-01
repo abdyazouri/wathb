@@ -5,20 +5,24 @@ import XCTest
 final class PlacementFormatTests: XCTestCase {
     private let nbsp = "\u{00A0}"
 
-    func testAmountsCarryTheThousandsSeparatorAndNoFractionWhenWhole() {
-        XCTAssertEqual(112000.shekels, "١٬١٢٠\(nbsp)₪")
-        XCTAssertEqual(154000.shekels, "١٬٥٤٠\(nbsp)₪")
+    // the separators are the plain comma and point: the app's font has no glyph for «٬» or «٫», and the fallback drew
+    // «٢ ,٠١٥» with a gap; between Arabic-Indic digits the comma sits tight and keeps the number in one run
+    func testAmountsCarryTheThousandsSeparatorNoStraySpaceAndNoFractionWhenWhole() {
+        XCTAssertEqual(112000.shekels, "١,١٢٠\(nbsp)₪")
+        XCTAssertEqual(201500.shekels, "٢,٠١٥\(nbsp)₪")
         XCTAssertEqual(8000.shekels, "٨٠\(nbsp)₪")
-        XCTAssertEqual(125050.shekels, "١٬٢٥٠٫٥٠\(nbsp)₪")
-        XCTAssertEqual(123456700.shekels, "١٬٢٣٤٬٥٦٧\(nbsp)₪")
+        XCTAssertEqual(125050.shekels, "١,٢٥٠.٥٠\(nbsp)₪")
+        XCTAssertEqual(123456700.shekels, "١,٢٣٤,٥٦٧\(nbsp)₪")
         XCTAssertEqual(0.shekels, "٠\(nbsp)₪")
-        XCTAssertEqual((-4999).shekels, "-٤٩٫٩٩\(nbsp)₪")
+        XCTAssertEqual((-4999).shekels, "-٤٩.٩٩\(nbsp)₪")
+        XCTAssertFalse(201500.shekels.contains(" "))  // no space inside the number
+        XCTAssertFalse(201500.shekels.contains("\u{066C}"))
     }
 
     func testTheMonthlyEstimateIsAWholeNumberOfShekelsOnOneLine() {
-        XCTAssertEqual(173333.wholeShekels, "١٬٧٣٣\(nbsp)₪")  // 1733.33 → 1733
+        XCTAssertEqual(173333.wholeShekels, "١,٧٣٣\(nbsp)₪")  // 1733.33 → 1733
         XCTAssertEqual(86667.wholeShekels, "٨٦٧\(nbsp)₪")     // 866.67 → 867
-        XCTAssertEqual("تقدير شهري للاطلاع: \(173333.wholeShekels)", "تقدير شهري للاطلاع: ١٬٧٣٣\(nbsp)₪")
+        XCTAssertEqual("تقدير شهري للاطلاع: \(173333.wholeShekels)", "تقدير شهري للاطلاع: ١,٧٣٣\(nbsp)₪")
     }
 
     func testATransactionReferenceIsShownExactlyAsTypedIsolatedAndLeftToRight() {
