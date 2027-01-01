@@ -197,7 +197,7 @@ struct ProgrammeDetailView: View {
         SectionHeading(title: "الملخّص")
         if let s = summary {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                if let p = s.placement {
+                if let p = s.placements {
                     // a placement programme: the portal dashboard's definitions, each day counted once
                     stat("الأيام الموثّقة", p.verified.arabic, "بإثبات آخر \(p.otherProof.arabic)")
                     stat("الأيام المسجَّلة", p.recorded.arabic,

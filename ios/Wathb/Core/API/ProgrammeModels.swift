@@ -132,7 +132,7 @@ struct ProgrammeSummary: Decodable {
     let budget: Budget
     let weeks: [Week]
     let attention: Attention
-    var placement: PlacementDays? = nil
+    var placements: PlacementDays? = nil
 }
 
 struct SimulatedWeek: Decodable {

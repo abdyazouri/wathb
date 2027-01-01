@@ -241,7 +241,7 @@ private fun MembershipCard(p: ProgrammeInfo, m: ProgrammeMembership, onEnd: () -
 
 @Composable
 private fun SummaryGrid(s: ProgrammeSummary) {
-    val p = s.placement
+    val p = s.placements
     val dayCards = if (p != null) listOf(
         // a placement programme: the portal dashboard's definitions, each day counted once
         Triple("الأيام الموثّقة", p.verified.toArabic(), "بإثبات آخر ${p.otherProof.toArabic()}"),

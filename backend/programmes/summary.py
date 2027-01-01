@@ -70,7 +70,7 @@ def summary(programme, ledger=None):
                  "pending": placement["recorded"] if placement else c.pending,
                  "awaiting_ack": placement["awaiting"] if placement else c.awaiting_ack,
                  "open_dispute": placement["disputed"] if placement else c.open_dispute},
-        "placement": placement,
+        "placements": placement,  # the documented additive subtree: an unaware client ignores it
         "wages_paid": money(c.wages_paid),
         "workers": {"listed": stats["listed"], "worked": stats["worked"], "min_days": stats["min_days"],
                     "max_days": stats["max_days"]},

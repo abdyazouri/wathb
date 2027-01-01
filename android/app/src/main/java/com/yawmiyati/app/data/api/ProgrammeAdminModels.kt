@@ -123,7 +123,7 @@ data class ProgrammeSummary(
     val weeks: List<Week>,
     val attention: Attention,
     /** A placement programme only: the portal dashboard's day numbers (recorded = unpaid + awaiting + disputed). */
-    val placement: PlacementDays? = null,
+    val placements: PlacementDays? = null,
 ) {
     data class PlacementDays(
         val recorded: Int = 0, val unpaid: Int = 0, val awaiting: Int = 0, val disputed: Int = 0,

@@ -160,7 +160,7 @@ class DemoSeedTests(TestCase):
         self.assertLess(gaza_date(approved.created_at), gaza_date(approved.decided_at))
         self.assertEqual(gaza_date(rerouted.created_at), self.plan.m0)
         self.assertLess(gaza_date(rerouted.created_at), gaza_date(rerouted.rerouted_at))
-        self.assertEqual(gaza_date(req.created_at), self.plan.e2 + datetime.timedelta(days=4))  # the termination request too
+        self.assertEqual(gaza_date(TerminationRequest.objects.get(seat=self.seat("2a")).created_at), self.plan.e2 + datetime.timedelta(days=4))  # the termination request too
         # absences: three or more unexcused in a row on 2a (the termination request), two on 2b with one excused
         self.assertEqual(TerminationRequest.objects.filter(seat__placement__programme=self.programme).count(), 1)
         req = TerminationRequest.objects.get(seat=self.seat("2a"))
@@ -189,15 +189,16 @@ class DemoSeedTests(TestCase):
             s = summary(self.programme)
             n = reporting.dashboard_numbers(self.programme)
             b = portal.recorded_breakdown(self.programme)
-        self.assertEqual(s["placement"]["recorded"], n["recorded"])
-        self.assertEqual(s["placement"]["recorded"], b["unpaid"] + b["awaiting"] + b["disputed"])
-        self.assertEqual((s["placement"]["unpaid"], s["placement"]["awaiting"], s["placement"]["disputed"]), (b["unpaid"], b["awaiting"], b["disputed"]))
-        self.assertEqual((s["placement"]["absent"], s["placement"]["excused"], s["placement"]["open"]), (n["absent"], n["excused"], n["open"]))
-        self.assertEqual(s["placement"]["outside"], n["absent"] + n["excused"] + n["open"])
+        p = s["placements"]  # under the additive key an unaware client ignores (docs/PLACEMENTS_ISOLATION.md)
+        self.assertEqual(p["recorded"], n["recorded"])
+        self.assertEqual(p["recorded"], b["unpaid"] + b["awaiting"] + b["disputed"])
+        self.assertEqual((p["unpaid"], p["awaiting"], p["disputed"]), (b["unpaid"], b["awaiting"], b["disputed"]))
+        self.assertEqual((p["absent"], p["excused"], p["open"]), (n["absent"], n["excused"], n["open"]))
+        self.assertEqual(p["outside"], n["absent"] + n["excused"] + n["open"])
         self.assertEqual((s["days"]["pending"], s["days"]["awaiting_ack"], s["days"]["open_dispute"]), (n["recorded"], b["awaiting"], b["disputed"]))
-        self.assertGreater(s["placement"]["unpaid"], 0)
+        self.assertGreater(p["unpaid"], 0)
         # an ordinary programme carries no placement block and keeps the ledger's pending
-        self.assertIsNone(summary(self.sample)["placement"])
+        self.assertIsNone(summary(self.sample)["placements"])
 
     # ── what it leaves alone, and running twice ─────────────────────────────
 
