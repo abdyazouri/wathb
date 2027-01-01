@@ -224,7 +224,8 @@ data class PeriodPayResponse(
     val awaitsWorker: Boolean get() = status == "AWAITING_ACK"
     /** The host may record the transfer (and ask for an extension while not yet declared). */
     val payable: Boolean get() = status == "DUE" || status == "LATE"
-    val canAskExtension: Boolean get() = (status == "OPEN" || status == "DUE") && extensionRequest == null
+    /** Only a closed period that is due and unpaid (the server refuses a running one with «لا يُطلب التمديد قبل إغلاق الفترة»). */
+    val canAskExtension: Boolean get() = status == "DUE" && extensionRequest == null
 }
 
 // ── the worker's qualification (section 7) ────────────────────────────────────

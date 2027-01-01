@@ -200,7 +200,8 @@ private fun BusinessAssignmentCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "أتمّ العامل يوم العمل ويطلب أجره. إن لم ترد خلال ٢٤ ساعة يتأكد الإتمام تلقائيًا.",
+                            if (assignment.isPlacementDay) PlacementLogic.DayWords.HOST_CARD
+                            else "أتمّ العامل يوم العمل ويطلب أجره. إن لم ترد خلال ٢٤ ساعة يتأكد الإتمام تلقائيًا.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)

@@ -128,10 +128,26 @@ class PlacementLogicTest {
         assertTrue(declared.contains("سُجِّل الدفع برقم العملية \u2066TEST-1001\u2069"))
         assertTrue(declared.contains("بانتظار تأكيد العامل"))
         assertFalse(declared.contains("إن وصلك المبلغ"))
-        // the worker keeps the server's sentences, and reads the due date in Arabic
+        // the worker keeps the server's sentences; the due date stands once on the card (its meta line), never in the sentence too
         assertEquals("إن وصلك المبلغ كاملًا أكّده", PlacementLogic.periodMessage(periodPay(status = "AWAITING_ACK").copy(reportHint = "إن وصلك المبلغ كاملًا أكّده"), PeriodViewer.WORKER))
-        assertTrue(PlacementLogic.periodMessage(periodPay(status = "DUE"), PeriodViewer.WORKER)!!.contains("٣ فبراير ٢٠٢٧"))
-        assertTrue(PlacementLogic.periodMessage(periodPay(status = "DUE"), PeriodViewer.HOST)!!.contains("سجّل رقم العملية قبل ٣ فبراير ٢٠٢٧"))
+        for (viewer in PeriodViewer.values()) {
+            assertFalse("$viewer DUE", PlacementLogic.periodMessage(periodPay(status = "DUE"), viewer)!!.contains("٣ فبراير ٢٠٢٧"))
+            assertFalse("$viewer LATE", PlacementLogic.periodMessage(periodPay(status = "LATE").copy(lateSince = "2027-02-04"), viewer)!!.contains("٣ فبراير ٢٠٢٧"))
+        }
+        assertTrue(PlacementLogic.periodMessage(periodPay(status = "DUE"), PeriodViewer.HOST)!!.contains("سجّل رقم العملية قبل الموعد"))
+    }
+
+    @Test fun `a placement day's heading is the seat calendar's state, and its words never the daily ones`() {
+        assertEquals("قادم", PlacementLogic.dayHeading(attended = false, completionStatus = null))
+        assertEquals("حضر", PlacementLogic.dayHeading(attended = true, completionStatus = null))
+        assertEquals("أتمّ", PlacementLogic.dayHeading(attended = true, completionStatus = "SUBMITTED"))
+        assertEquals("مسجَّل", PlacementLogic.dayHeading(attended = true, completionStatus = "CONFIRMED"))
+        val words = listOf(PlacementLogic.DayWords.TITLE, PlacementLogic.DayWords.STATUS, PlacementLogic.DayWords.FINISH, PlacementLogic.DayWords.HOST,
+            PlacementLogic.DayWords.REQUEST, PlacementLogic.DayWords.SENT, PlacementLogic.DayWords.SENT_TOAST, PlacementLogic.DayWords.HOST_CARD)
+        val dailyWords = listOf(listOf("صاحب", "العمل").joinToString(" "), "المهمة", "\u2014", "أجرك")  // the daily screen's words and its dash
+        for (w in words) for (d in dailyWords) assertFalse("$w holds $d", w.contains(d))
+        assertTrue(PlacementLogic.DayWords.REQUEST.contains("يُدفع أجره مع الفترة"))
+        assertTrue(PlacementLogic.DayWords.HOST_CARD.contains("ويطلب تأكيده"))
     }
 
     @Test fun `the programme's name is never prefixed twice`() {

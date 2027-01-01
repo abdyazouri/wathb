@@ -27,6 +27,7 @@ import com.yawmiyati.app.data.api.AttendanceResponse
 import com.yawmiyati.app.data.api.CompletionResponse
 import com.yawmiyati.app.ui.utils.StatusLabels
 import com.yawmiyati.app.ui.utils.formatArabicDate
+import com.yawmiyati.app.viewmodels.PlacementLogic
 import com.yawmiyati.app.viewmodels.WorkerAttendanceUiState
 import com.yawmiyati.app.viewmodels.WorkerCompletionUiState
 
@@ -51,6 +52,8 @@ fun WorkerWorkSection(
     onDisputeCompletion: () -> Unit,
     /** The server's completion_label: «أتممت يوم عملي» on a placement day (its wage comes with the period). */
     finishLabel: String = DEFAULT_FINISH_LABEL,
+    /** A generated day of a placement seat: the day's words and the seat calendar's state, never the daily text. */
+    placementDay: Boolean = false,
 ) {
     var showFinishDialog by remember { mutableStateOf(false) }
     val records = (attendanceState as? WorkerAttendanceUiState.Success)?.records.orEmpty()
@@ -60,6 +63,7 @@ fun WorkerWorkSection(
     if (showFinishDialog) {
         FinishTaskDialog(
             title = finishLabel,
+            body = if (placementDay) PlacementLogic.DayWords.REQUEST else null,
             onDismiss = { showFinishDialog = false },
             onConfirm = { hours, notes ->
                 showFinishDialog = false
@@ -69,12 +73,14 @@ fun WorkerWorkSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("العمل جارٍ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+        // a placement day reads as its seat calendar does («قادم», «حضر», «أتمّ», «مسجَّل»); a daily task «العمل جارٍ»
+        val heading = if (placementDay) PlacementLogic.dayHeading(records.isNotEmpty(), completion?.status) else "العمل جارٍ"
+        Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary)
 
         // ── Attendance ──
         Text("الحضور", style = MaterialTheme.typography.labelLarge)
-        records.forEach { r -> AttendanceRow(r, mine(r.submittedByPhone), isLoading, onConfirmAttendance, onDisputeAttendance) }
+        records.forEach { r -> AttendanceRow(r, mine(r.submittedByPhone), isLoading, onConfirmAttendance, onDisputeAttendance, placementDay) }
         if (attendanceState is WorkerAttendanceUiState.Empty) {
             Text("لم يُسجَّل حضور بعد.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -89,7 +95,7 @@ fun WorkerWorkSection(
         HorizontalDivider()
 
         // ── Finishing the job ──
-        Text("إنهاء المهمة", style = MaterialTheme.typography.labelLarge)
+        Text(if (placementDay) PlacementLogic.DayWords.FINISH else "إنهاء المهمة", style = MaterialTheme.typography.labelLarge)
         when {
             completionState is WorkerCompletionUiState.Loading -> Unit
             completionState is WorkerCompletionUiState.Error ->
@@ -103,7 +109,7 @@ fun WorkerWorkSection(
                     Text(finishLabel)
                 }
             }
-            else -> CompletionStatus(completion, mine(completion.submittedByPhone), isLoading, onConfirmCompletion, onDisputeCompletion)
+            else -> CompletionStatus(completion, mine(completion.submittedByPhone), isLoading, onConfirmCompletion, onDisputeCompletion, placementDay)
         }
     }
 }
@@ -115,9 +121,11 @@ private fun AttendanceRow(
     isLoading: Boolean,
     onConfirm: (String) -> Unit,
     onDispute: (String) -> Unit,
+    placementDay: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
+            if (placementDay) "${StatusLabels.attendance(record.status)} · ${formatArabicDate(record.workDate)}" + (if (mine) "" else " ${PlacementLogic.DayWords.BY_HOST}") else
             "${formatArabicDate(record.workDate)} — ${StatusLabels.attendance(record.status)}" +
                 if (mine) "" else " (سجّله صاحب العمل)",
             style = MaterialTheme.typography.bodyMedium
@@ -135,18 +143,22 @@ private fun CompletionStatus(
     isLoading: Boolean,
     onConfirm: () -> Unit,
     onDispute: () -> Unit,
+    placementDay: Boolean = false,
 ) {
+    val w = PlacementLogic.DayWords
     when (record.status) {
         "SUBMITTED" -> if (mine) {
+            if (placementDay) Text(w.SENT, style = MaterialTheme.typography.bodyMedium) else
             Text("✓ أرسلت طلب أجرك. بانتظار صاحب العمل، ويتأكد تلقائيًا بعد ٢٤ ساعة إن لم يرد.",
                 style = MaterialTheme.typography.bodyMedium)
         } else {
+            if (placementDay) Text(w.HOST_RECORDED, style = MaterialTheme.typography.bodyMedium) else
             Text("سجّل صاحب العمل أن المهمة انتهت. هل هذا صحيح؟", style = MaterialTheme.typography.bodyMedium)
             ConfirmOrDispute(isLoading, onConfirm, onDispute)
         }
-        "CONFIRMED" -> Text("✓ تم تأكيد إنهاء المهمة.", color = MaterialTheme.colorScheme.tertiary,
+        "CONFIRMED" -> Text(if (placementDay) w.RECORDED else "✓ تم تأكيد إنهاء المهمة.", color = MaterialTheme.colorScheme.tertiary,
             style = MaterialTheme.typography.bodyMedium)
-        "DISPUTED" -> Text("تم الاعتراض على إتمام العمل، والنزاع لدى مشرف وَثْب.", color = MaterialTheme.colorScheme.error,
+        "DISPUTED" -> Text(if (placementDay) w.DISPUTED else "تم الاعتراض على إتمام العمل، والنزاع لدى مشرف وَثْب.", color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium)
         else -> Text(StatusLabels.completion(record.status), style = MaterialTheme.typography.bodyMedium)
     }
@@ -166,7 +178,9 @@ private fun ConfirmOrDispute(isLoading: Boolean, onConfirm: () -> Unit, onDisput
 }
 
 @Composable
-private fun FinishTaskDialog(onDismiss: () -> Unit, onConfirm: (hoursWorked: String?, notes: String) -> Unit, title: String = DEFAULT_FINISH_LABEL) {
+private fun FinishTaskDialog(onDismiss: () -> Unit, onConfirm: (hoursWorked: String?, notes: String) -> Unit, title: String = DEFAULT_FINISH_LABEL,
+                             /** A placement day's own sentence; null keeps the daily one. */
+                             body: String? = null) {
     var hours by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     AlertDialog(
@@ -174,6 +188,7 @@ private fun FinishTaskDialog(onDismiss: () -> Unit, onConfirm: (hoursWorked: Str
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (body != null) Text(body) else
                 Text("سيصل طلب أجرك إلى صاحب العمل الآن. إن لم يرد خلال ٢٤ ساعة يتأكد إتمام العمل تلقائيًا ويصبح أجرك مستحقًا.")
                 OutlinedTextField(
                     value = hours,

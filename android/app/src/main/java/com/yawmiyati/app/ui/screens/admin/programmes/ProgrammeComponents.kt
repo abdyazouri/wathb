@@ -128,9 +128,12 @@ internal fun stageColor(stage: String): Color = when (stage) {
 @Composable
 internal fun StageBadge(stage: String) = AdminBadge(ProgrammeLabels.stage(stage), stageColor(stage))
 
-/** «البناء · ١ يناير ٢٠٢٧ – ٢٨ يناير ٢٠٢٧» */
-internal fun programmeSpan(p: ProgrammeInfo) =
-    "${ProgrammeLabels.category(p.category, p.categoryDisplay)} · ${formatArabicDate(p.startDate)} – ${formatArabicDate(p.endDate)}"
+/** «البناء · من ١ يناير ٢٠٢٧ إلى ٢٨ يناير ٢٠٢٧»: start first whatever the bidi run, and no category when there is none. */
+internal fun programmeSpan(p: ProgrammeInfo): String {
+    val dates = "من ${formatArabicDate(p.startDate)} إلى ${formatArabicDate(p.endDate)}"
+    val category = if (p.category.isBlank() && p.categoryDisplay.isBlank()) "" else ProgrammeLabels.category(p.category, p.categoryDisplay)
+    return if (category.isBlank()) dates else "$category · $dates"
+}
 
 /** A programme in a list: name, stage, institution, category and dates. */
 @Composable

@@ -68,6 +68,7 @@ import com.yawmiyati.app.ui.screens.admin.reserve.WakingLoading
 import com.yawmiyati.app.ui.theme.WathbGoldLight
 import com.yawmiyati.app.ui.utils.formatArabicDate
 import com.yawmiyati.app.ui.utils.toArabic
+import com.yawmiyati.app.ui.utils.toShekels
 import com.yawmiyati.app.ui.utils.toArabicNumerals
 import com.yawmiyati.app.viewmodels.Loadable
 import com.yawmiyati.app.viewmodels.ProgrammeDetailViewModel
@@ -240,17 +241,27 @@ private fun MembershipCard(p: ProgrammeInfo, m: ProgrammeMembership, onEnd: () -
 
 @Composable
 private fun SummaryGrid(s: ProgrammeSummary) {
-    val stats = listOf(
+    val p = s.placement
+    val dayCards = if (p != null) listOf(
+        // a placement programme: the portal dashboard's definitions, each day counted once
+        Triple("الأيام الموثّقة", p.verified.toArabic(), "بإثبات آخر ${p.otherProof.toArabic()}"),
+        Triple("الأيام المسجَّلة", p.recorded.toArabic(),
+            "لم يُدفع أجرها بعد ${p.unpaid.toArabic()} · بانتظار الإقرار ${p.awaiting.toArabic()} · اعتراض مفتوح ${p.disputed.toArabic()}"),
+        Triple("أيام خارج المسجَّلة", p.outside.toArabic(),
+            "غياب ${p.absent.toArabic()} · بعذر ${p.excused.toArabic()} · لم تُسجَّل بعد ${p.open.toArabic()}"),
+    ) else listOf(
         Triple("الأيام الموثّقة", s.days.verified.toArabic(), null),
         Triple("بإثبات آخر", s.days.otherProof.toArabic(), null),
         Triple("قيد الانتظار", s.days.pending.toArabic(),
             "بانتظار الإقرار ${s.days.awaitingAck.toArabic()} · اعتراض مفتوح ${s.days.openDispute.toArabic()}"),
-        Triple("الأجور المدفوعة", s.wagesPaid.display.toArabicNumerals(), null),
+    )
+    val stats = dayCards + listOf(
+        Triple("الأجور المدفوعة", s.wagesPaid.amount.toShekels(), null),
         Triple("العمال", s.workers.worked.toArabic(),
             if (s.workers.worked > 0) "من ${s.workers.minDays.toArabic()} إلى ${s.workers.maxDays.toArabic()} أيام" else null),
         Triple("المنشآت النشطة", s.businesses.active.toArabic(), "من ${s.businesses.participating.toArabic()} مشاركة"),
-        Triple("حصة الدعم المستحقة", s.supportDue.display.toArabicNumerals(), "المدفوع منها ${s.supportPaid.display.toArabicNumerals()}"),
-        Triple("الميزانية المستخدمة", "${s.budget.percent.toArabic()}٪", "من ${s.budget.display.toArabicNumerals()}"),
+        Triple("حصة الدعم المستحقة", s.supportDue.amount.toShekels(), "المدفوع منها ${s.supportPaid.amount.toShekels()}"),
+        Triple("الميزانية المستخدمة", "${s.budget.percent.toArabic()}٪", "من ${s.budget.amount.toShekels()}"),
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         stats.chunked(2).forEach { row ->

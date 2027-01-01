@@ -75,41 +75,70 @@ object PlacementLogic {
      * server's sentence (late_message, report_hint) comes first: it is already written for the viewer's role.
      */
     fun periodMessage(pp: PeriodPayResponse, viewer: PeriodViewer = PeriodViewer.WORKER): String? {
-        val due = formatArabicDate(pp.effectiveDueDate)
         val since = pp.lateSince?.takeIf { it.isNotBlank() }?.let { " منذ ${formatArabicDate(it)}" } ?: ""
         val reference = pp.transactionReference.takeIf { it.isNotBlank() }?.let { " برقم العملية ${it.ltrIsolated()}" } ?: ""
         val declared = pp.status == "AWAITING_ACK" || pp.status == "DECLARED"
         return when (viewer) {
             PeriodViewer.WORKER -> when {
                 pp.isLate && pp.lateMessage.isNotBlank() -> pp.lateMessage
-                pp.isLate -> "تأخر أجر هذه الفترة عن موعده ($due)$since. أُبلغت المؤسسة ووَثْب، وتوقفت أيام العمل حتى يُسجَّل الدفع."
+                pp.isLate -> "تأخر أجر هذه الفترة عن موعده$since. أُبلغت المؤسسة ووَثْب، وتوقفت أيام العمل حتى يُسجَّل الدفع."
                 pp.awaitsWorker && pp.reportHint.isNotBlank() -> pp.reportHint
                 declared -> "أعلنت الجهة المستضيفة دفع أجر الفترة. أكّد الاستلام مرة واحدة عن الفترة كلها، أو أبلغ إن كان ناقصًا أو لم يصل."
                 pp.status == "DISPUTED" -> "أبلغت عن مشكلة في أجر هذه الفترة، ويحسمها مشرف وَثْب."
                 pp.status == "VERIFIED" -> "أُكّد استلام أجر هذه الفترة. أيامها الآن موثّقة."
                 pp.status == "OPEN" -> "الفترة جارية: يُجمع أجر أيامها المسجَّلة ويُدفع بعد نهايتها."
-                pp.status == "DUE" -> "أُغلقت الفترة. موعد الدفع $due."
+                pp.status == "DUE" -> "أُغلقت الفترة، وأجرها مستحق في موعده المذكور أعلاه."
                 else -> null
             }
             PeriodViewer.HOST -> when {
-                pp.isLate -> "تأخر أجر هذه الفترة عن موعده ($due)$since. المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، والأيام الفائتة أثناء التوقف لا تُحتسب. أُبلغت المؤسسة ووَثْب."
+                pp.isLate -> "تأخر أجر هذه الفترة عن موعده$since. المقعد متوقف: سجّل الدفع ليستأنف العامل عمله، والأيام الفائتة أثناء التوقف لا تُحتسب. أُبلغت المؤسسة ووَثْب."
                 declared -> "سُجِّل الدفع$reference. بانتظار تأكيد العامل مرة واحدة عن الفترة كلها."
                 pp.status == "DISPUTED" -> "أبلغ العامل أن الأجر ناقص أو لم يصل. يحسم مشرف وَثْب نزاع أيام الفترة."
                 pp.status == "VERIFIED" -> "أكّد العامل استلام أجر الفترة. أيامها الآن موثّقة."
                 pp.status == "OPEN" -> "الفترة جارية: يُجمع أجر أيامها المسجَّلة، وتُغلق بعد نهايتها."
-                pp.status == "DUE" -> "أُغلقت الفترة. حوّل المبلغ كاملًا إلى محفظة العامل وسجّل رقم العملية قبل $due."
+                pp.status == "DUE" -> "أُغلقت الفترة. حوّل المبلغ كاملًا إلى محفظة العامل وسجّل رقم العملية قبل الموعد المذكور أعلاه."
                 else -> null
             }
             PeriodViewer.ADMIN -> when {
-                pp.isLate -> "تأخر أجر هذه الفترة عن موعده ($due)$since. المقعد متوقف حتى تسجّل الجهة المستضيفة الدفع، وأُبلغت المؤسسة."
+                pp.isLate -> "تأخر أجر هذه الفترة عن موعده$since. المقعد متوقف حتى تسجّل الجهة المستضيفة الدفع، وأُبلغت المؤسسة."
                 declared -> "سجّلت الجهة المستضيفة الدفع$reference، وبانتظار تأكيد العامل مرة واحدة عن الفترة كلها."
                 pp.status == "DISPUTED" -> "أبلغ العامل عن مشكلة في أجر الفترة. يُحسم النزاع عن أيام الفترة كلها من «نزاعات الأجور»."
                 pp.status == "VERIFIED" -> "أكّد العامل استلام أجر الفترة. أيامها موثّقة."
                 pp.status == "OPEN" -> "الفترة جارية لدى الجهة المستضيفة، وتُغلق بعد نهايتها."
-                pp.status == "DUE" -> "أُغلقت الفترة، وموعد دفعها $due."
+                pp.status == "DUE" -> "أُغلقت الفترة، وأجرها مستحق لدى الجهة المستضيفة في الموعد المذكور أعلاه."
                 else -> null
             }
         }
+    }
+
+    // ── a generated day, on the worker's day screen ──────────────────────────
+
+    /** The words of a placement day; the daily screen keeps its own words, never changed there. */
+    object DayWords {
+        const val TITLE = "يوم العمل"
+        const val STATUS = "حالة اليوم"
+        const val FINISH = "إتمام اليوم"
+        const val HOST = "الجهة المستضيفة"
+        const val BY_HOST = "(سجّلته الجهة المستضيفة)"
+        const val REQUEST = "سيصل طلب تأكيد يومك إلى الجهة المستضيفة. إن لم ترد خلال ٢٤ ساعة يُسجَّل اليوم تلقائيًا، ويُدفع أجره مع الفترة."
+        const val SENT = "✓ أرسلت طلب تأكيد يومك. بانتظار الجهة المستضيفة، ويُسجَّل تلقائيًا بعد ٢٤ ساعة إن لم ترد."
+        const val SENT_TOAST = "أُرسل طلب تأكيد اليوم"
+        const val HOST_RECORDED = "سجّلت الجهة المستضيفة إتمام اليوم. هل هذا صحيح؟"
+        const val RECORDED = "✓ سُجِّل اليوم."
+        const val DISPUTED = "اعتُرض على إتمام اليوم، والنزاع لدى مشرف وَثْب."
+        const val HOST_CARD = "أتمّ العامل يوم العمل ويطلب تأكيده. إن لم ترد خلال ٢٤ ساعة يُسجَّل اليوم تلقائيًا."
+    }
+
+    /**
+     * The day screen's heading on a placement day, the same state the seat's calendar shows for the same day: «قادم»
+     * until the worker checks in, «حضر» after, «أتمّ» once the day is marked done, «مسجَّل» once the host confirmed it.
+     * It changes nothing about when check-in is allowed.
+     */
+    fun dayHeading(attended: Boolean, completionStatus: String?): String = when {
+        completionStatus == "CONFIRMED" -> "مسجَّل"
+        completionStatus == "SUBMITTED" -> "أتمّ"
+        attended -> "حضر"
+        else -> "قادم"
     }
 
     /** «قررته المؤسسة» or «قرره مشرف وَثْب»: who decided an extension, with the right agreement. */

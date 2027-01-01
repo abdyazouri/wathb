@@ -124,8 +124,9 @@ class SeatViewModel(private val repository: PlacementsRepository = PlacementsRep
         perform("أُضيف العذر", reload = { load(seatId) }) { repository.excuse(absenceId, kind, note) }
 
     /** Call only after the worker passed BiometricPrompt, or with their [password] (one confirmation for the period). */
+    /** No snackbar on success: the period card itself says «أُكّد استلام أجر هذه الفترة», and a bar would cover «الانسحاب من المقعد». */
     fun confirmPeriod(seatId: Int, periodPayId: Int, password: String? = null) =
-        perform("أُكّد استلام أجر الفترة. أيامها الآن موثّقة.", reload = { load(seatId) }) { repository.confirmPeriod(periodPayId, password) }
+        perform("", reload = { load(seatId) }) { repository.confirmPeriod(periodPayId, password) }
 
     fun reportPeriod(seatId: Int, periodPayId: Int, category: String, description: String) =
         perform("أُرسل بلاغك، ويحسمه مشرف وَثْب", reload = { load(seatId) }) { repository.reportPeriod(periodPayId, category, description) }

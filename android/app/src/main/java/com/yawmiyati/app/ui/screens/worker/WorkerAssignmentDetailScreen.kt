@@ -58,6 +58,8 @@ import com.yawmiyati.app.viewmodels.canWorkerCancel
 import com.yawmiyati.app.viewmodels.hasStarted
 import com.yawmiyati.app.viewmodels.nowInGaza
 import com.yawmiyati.app.ui.components.Refreshable
+import com.yawmiyati.app.ui.screens.placements.Muted
+import com.yawmiyati.app.viewmodels.PlacementLogic
 import com.yawmiyati.app.viewmodels.workDayReached
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,7 +156,7 @@ fun WorkerAssignmentDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("تفاصيل المهمة") },
+                title = { Text(if (assignment?.isPlacementDay == true) PlacementLogic.DayWords.TITLE else "تفاصيل المهمة") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
@@ -180,12 +182,21 @@ fun WorkerAssignmentDetailScreen(
                 if (businessPhone.isNotBlank()) {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val placementDay = assignment?.isPlacementDay == true
                             Text(
+                                if (placementDay) PlacementLogic.DayWords.HOST else
                                 "صاحب العمل",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text(businessPhone, style = MaterialTheme.typography.titleMedium)
+                            // a placement day: the host's name (already in the assignment JSON), the number under it
+                            val hostName = assignment?.businessName.orEmpty()
+                            if (placementDay && hostName.isNotBlank()) {
+                                Text(hostName, style = MaterialTheme.typography.titleMedium)
+                                Muted(businessPhone)
+                            } else {
+                                Text(businessPhone, style = MaterialTheme.typography.titleMedium)
+                            }
                             val localPhone = if (businessPhone.startsWith("+970"))
                                 "0" + businessPhone.removePrefix("+970")
                             else businessPhone
@@ -216,7 +227,7 @@ fun WorkerAssignmentDetailScreen(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            "حالة المهمة",
+                            if (assignment?.isPlacementDay == true) PlacementLogic.DayWords.STATUS else "حالة المهمة",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -249,6 +260,7 @@ fun WorkerAssignmentDetailScreen(
                                         onConfirmCompletion = { viewModel.confirmCompletion(assignmentId) },
                                         onDisputeCompletion = { viewModel.disputeCompletion(assignmentId) },
                                         finishLabel = current?.completionLabel?.takeIf { it.isNotBlank() } ?: DEFAULT_FINISH_LABEL,
+                                        placementDay = current?.isPlacementDay == true,
                                     )
                                 }
                             }

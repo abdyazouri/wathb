@@ -348,7 +348,7 @@ private fun Review(form: ProgrammeForm) {
             DetailLine("مسار التمويل", ProgrammeLabels.fundingPath(form.fundingPath))
             if (form.fundingPath != "FUND") DetailLine("من يدفع للمنشآت", ProgrammeLabels.payer(form.payer))
             DetailLine("الفئة", ProgrammeLabels.category(form.category))
-            DetailLine("المدة", "${formatArabicDate(form.startDate.toString())} – ${formatArabicDate(form.endDate.toString())}")
+            DetailLine("المدة", "من ${formatArabicDate(form.startDate.toString())} إلى ${formatArabicDate(form.endDate.toString())}")
             DetailLine("الأجر المرجعي", Shekels.display(form.referenceWageAgorot))
             DetailLine("حصة الدعم لليوم", Shekels.display(form.supportPerDayAgorot))
             DetailLine("أيام التشغيل", "${form.operatingDays.toArabic()} في الأسبوع")

@@ -89,7 +89,8 @@ class PlacementModelsTest {
         val late = pp.copy(status = "LATE", extensionRequest = null)
         assertTrue(late.isLate); assertTrue(late.payable); assertFalse(late.canAskExtension)  // too late to ask
         val open = pp.copy(status = "OPEN", extensionRequest = null)
-        assertTrue(open.canAskExtension); assertFalse(open.payable)
+        assertFalse(open.canAskExtension); assertFalse(open.payable)  // a running period: not yet closed, nothing to extend
+        assertTrue(pp.copy(status = "DUE", extensionRequest = null).canAskExtension)
         assertTrue(pp.copy(status = "AWAITING_ACK").awaitsWorker)
     }
 

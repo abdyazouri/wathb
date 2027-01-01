@@ -1,5 +1,6 @@
 package com.yawmiyati.app.ui.screens.worker
 
+import com.yawmiyati.app.data.placements.isPlacementDay
 import com.yawmiyati.app.ui.screens.placements.WorkerPlacementSeats
 import com.yawmiyati.app.viewmodels.PlacementLogic
 import androidx.compose.foundation.layout.Arrangement
@@ -203,8 +204,10 @@ private fun WageRequestStatus(assignment: AssignmentResponse) {
     val byWorker = assignment.completionRequestedByWorker == true
     val (text, color) = when (assignment.completionStatus) {
         "SUBMITTED" -> if (byWorker) {
+            if (assignment.isPlacementDay) PlacementLogic.DayWords.SENT to MaterialTheme.colorScheme.tertiary else
             "✓ أرسلت طلب أجرك. بانتظار صاحب العمل، ويتأكد تلقائيًا بعد ٢٤ ساعة." to MaterialTheme.colorScheme.tertiary
         } else {
+            if (assignment.isPlacementDay) PlacementLogic.DayWords.HOST_RECORDED to MaterialTheme.colorScheme.primary else
             "سجّل صاحب العمل إتمام العمل — أكّده أو اعترض من صفحة المهمة." to MaterialTheme.colorScheme.primary
         }
         "DISPUTED" -> if (byWorker) {

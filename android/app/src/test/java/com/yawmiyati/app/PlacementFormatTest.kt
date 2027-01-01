@@ -7,27 +7,32 @@ import com.yawmiyati.app.ui.utils.ltrIsolated
 import com.yawmiyati.app.ui.utils.toShekels
 import com.yawmiyati.app.ui.utils.toWholeShekels
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** The numbers and dates of the placement screens after the first hand run: amounts, references, Gaza dates. */
 class PlacementFormatTest {
     private val nbsp = "\u00A0"
 
-    @Test fun `amounts carry the thousands separator and no fraction when whole`() {
-        assertEquals("١٬١٢٠$nbsp₪", 112000L.toShekels())
-        assertEquals("١٬٥٤٠$nbsp₪", 154000L.toShekels())
+    // the separators are the plain comma and point: the app's font has no glyph for «٬» or «٫», and the fallback drew
+    // «٢ ,٠١٥» with a gap; between Arabic-Indic digits the comma sits tight and keeps the number in one run
+    @Test fun `amounts carry the thousands separator, no stray space, and no fraction when whole`() {
+        assertEquals("١,١٢٠$nbsp₪", 112000L.toShekels())
+        assertEquals("٢,٠١٥$nbsp₪", 201500L.toShekels())
         assertEquals("٨٠$nbsp₪", 8000L.toShekels())
-        assertEquals("١٬٢٥٠٫٥٠$nbsp₪", 125050L.toShekels())
-        assertEquals("١٬٢٣٤٬٥٦٧$nbsp₪", 123456700L.toShekels())
+        assertEquals("١,٢٥٠.٥٠$nbsp₪", 125050L.toShekels())
+        assertEquals("١,٢٣٤,٥٦٧$nbsp₪", 123456700L.toShekels())
         assertEquals("٠$nbsp₪", 0L.toShekels())
-        assertEquals("-٤٩٫٩٩$nbsp₪", (-4999L).toShekels())
+        assertEquals("-٤٩.٩٩$nbsp₪", (-4999L).toShekels())
         assertEquals("٨٠$nbsp₪", 8000.toShekels())
+        assertFalse(201500L.toShekels().contains(" "))  // no space inside the number
+        assertFalse(201500L.toShekels().contains("\u066C"))
     }
 
     @Test fun `the monthly estimate is a whole number of shekels on one line`() {
-        assertEquals("١٬٧٣٣$nbsp₪", 173333L.toWholeShekels())  // 1733.33 → 1733
+        assertEquals("١,٧٣٣$nbsp₪", 173333L.toWholeShekels())  // 1733.33 → 1733
         assertEquals("٨٦٧$nbsp₪", 86667L.toWholeShekels())    // 866.67 → 867
-        assertEquals("تقدير شهري للاطلاع: ١٬٧٣٣$nbsp₪", "تقدير شهري للاطلاع: ${173333L.toWholeShekels()}")
+        assertEquals("تقدير شهري للاطلاع: ١,٧٣٣$nbsp₪", "تقدير شهري للاطلاع: ${173333L.toWholeShekels()}")
     }
 
     @Test fun `a transaction reference is shown exactly as typed, isolated and left to right`() {

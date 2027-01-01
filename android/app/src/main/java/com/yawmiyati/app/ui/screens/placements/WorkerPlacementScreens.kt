@@ -64,7 +64,7 @@ import com.yawmiyati.app.viewmodels.WorkerPlacementsViewModel
 fun PlacementActionEffect(action: PlacementAction, snackbar: SnackbarHostState, onReset: () -> Unit, onDone: () -> Unit = {}) {
     LaunchedEffect(action) {
         when (action) {
-            is PlacementAction.Done -> { snackbar.showSnackbar(action.message); onReset(); onDone() }
+            is PlacementAction.Done -> { if (action.message.isNotBlank()) snackbar.showSnackbar(action.message); onReset(); onDone() }
             is PlacementAction.Error -> { snackbar.showSnackbar(action.message); onReset() }
             else -> {}
         }
